@@ -1,5 +1,6 @@
 node_modules/
 public/build/
+especificacoes-kobra-x/
 config.json
 data/
 data-*/
