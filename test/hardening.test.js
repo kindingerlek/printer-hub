@@ -117,13 +117,13 @@ test('common expenses are admin-only, retry-safe and private to each member', as
     assert.equal((await hub.call(`/api/statement/${second.id}`, { cookie: a })).status, 404);
     assert.deepEqual((await hub.call('/api/statement', { cookie: op })).data, []);
     assert.equal((await hub.call('/api/statement')).status, 401);
-    const payment = { requestId: 'payment-request-0001', userId: first.id, kind: 'payment', cents: 100, description: 'Transferência' };
+    const payment = { requestId: 'payment-request-0001', userId: first.id, kind: 'payment', cents: 100, description: 'Transfer' };
     assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: op })).status, 403);
     assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: hub.admin })).status, 201);
     assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: hub.admin })).status, 200);
     assert.equal((await hub.call('/api/financial-entries', { body: { ...payment, cents: 200 }, cookie: hub.admin })).status, 409);
     assert.equal((await hub.call('/api/balance', { cookie: a })).data.cents, statementA.data[0].cents - 100);
-    const reverse = { requestId: 'reversal-request-001', userId: first.id, kind: 'reversal', originalId: `expense:${made.data.id}`, description: 'Correção' };
+    const reverse = { requestId: 'reversal-request-001', userId: first.id, kind: 'reversal', originalId: `expense:${made.data.id}`, description: 'Correction' };
     assert.equal((await hub.call('/api/financial-entries', { body: reverse, cookie: hub.admin })).status, 201);
     assert.equal((await hub.call('/api/financial-entries', { body: { ...reverse, requestId: 'reversal-request-002' }, cookie: hub.admin })).status, 409);
     assert.equal((await hub.call('/api/balance', { cookie: a })).data.cents, -100);
@@ -132,6 +132,91 @@ test('common expenses are admin-only, retry-safe and private to each member', as
     const review = await hub.call(`/api/member-statement/${second.id}`, { cookie: hub.admin });
     assert.equal(review.status, 200);
     assert.equal(review.data.balance, statementB.data[0].cents);
+    assert.equal((await hub.call('/api/statement?limit=0', { cookie: a })).status, 400);
+    assert.equal((await hub.call('/api/statement?limit=101', { cookie: a })).status, 400);
+    assert.equal((await hub.call(`/api/member-statement/${second.id}?limit=1&offset=1`, { cookie: hub.admin })).data.entries.length, 0);
+    assert.equal((await hub.call(`/api/member-statement/${second.id}?limit=1`, { cookie: a })).status, 403);
+  } finally { hub.stop(); }
+});
+
+test('print requests keep files private and decisions bind to the submitted version', async () => {
+  const hub = await startHub();
+  try {
+    for (const name of ['member-a', 'member-b']) await hub.call('/api/users', { body: { username: name, password: 'member-password', role: 'member' }, cookie: hub.admin });
+    const a = (await hub.call('/api/auth/login', { body: { username: 'member-a', password: 'member-password' } })).cookie;
+    const b = (await hub.call('/api/auth/login', { body: { username: 'member-b', password: 'member-password' } })).cookie;
+    await hub.call('/api/users', { body: { username: 'watcher', password: 'watcher-password', role: 'viewer' }, cookie: hub.admin });
+    const viewer = (await hub.call('/api/auth/login', { body: { username: 'watcher', password: 'watcher-password' } })).cookie;
+    assert.equal((await hub.call('/api/print-requests', { cookie: viewer, body: { title: 'No access', fileName: 'x', fileBase64: 'eA==' } })).status, 403);
+    const created = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Private part', notes: 'Test', fileName: 'part.gcode', fileBase64: Buffer.from('G1 X1\n').toString('base64') } });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.status, 'pending');
+    assert.equal(created.data.version, 1);
+    const url = `/api/print-requests/${created.data.id}`;
+    assert.equal((await hub.call(url, { cookie: b })).status, 404);
+    assert.equal((await hub.call(`${url}/file`, { cookie: b })).status, 404);
+    assert.deepEqual((await hub.call('/api/print-requests', { cookie: b })).data, []);
+    assert.equal((await hub.call('/api/library', { cookie: b })).status, 403);
+    assert.equal((await hub.call('/api/jobs.csv', { cookie: b })).status, 403);
+    assert.equal((await hub.call('/api/printers', { cookie: b })).status, 200);
+    assert.equal((await hub.call('/api/printers/sim/cancel', { cookie: b, body: {} })).status, 403);
+    const file = await fetch(`${hub.base}${url}/file`, { headers: { Cookie: a } });
+    assert.equal(await file.text(), 'G1 X1\n');
+    assert.equal((await hub.call(`${url}/file?version=2`, { cookie: a })).status, 409);
+    assert.equal((await hub.call(`${url}/file?version=1`, { cookie: b })).status, 404);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: a, body: { decision: 'approved', reason: '', version: 1 } })).status, 403);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'rejected', reason: '', version: 1 } })).status, 400);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 2 } })).status, 409);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1 } })).data.status, 'approved');
+    assert.deepEqual((await hub.call('/api/print-requests/queue', { cookie: b })).data.items, [{ position: 1, mine: false }]);
+    assert.equal((await hub.call('/api/print-requests/queue', { method: 'PUT', cookie: b, body: { revision: 1, order: [created.data.id], reason: 'test' } })).status, 403);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1 } })).status, 409);
+    const replacement = { version: 1, fileName: 'new.gcode', fileBase64: Buffer.from('G1 X2\n').toString('base64') };
+    assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: hub.admin })).status, 403);
+    assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: b })).status, 404);
+    const replaced = await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: a });
+    assert.equal(replaced.status, 200);
+    assert.equal(replaced.data.version, 2);
+    assert.equal(replaced.data.status, 'pending');
+    assert.equal((await hub.call(`${url}/file?version=1`, { cookie: a })).status, 409);
+    assert.deepEqual((await hub.call('/api/print-requests/queue', { cookie: b })).data.items, []);
+    assert.notEqual(replaced.data.fileSha256, created.data.fileSha256);
+    assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: a })).status, 409);
+    assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1 } })).status, 409);
+    const history = (await hub.call(`${url}/history`, { cookie: a })).data;
+    assert.equal(history.length, 2);
+    assert.equal(history[0].decision, null);
+    assert.equal(history[1].decision, 'approved');
+    assert.equal(history[1].fileSha256, created.data.fileSha256);
+    assert.equal((await hub.call(`${url}/history`, { cookie: b })).status, 404);
+    const invalid = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Invalid', fileName: 'x', fileBase64: 'AA=A' } });
+    assert.equal(invalid.status, 400);
+    const large = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Large file', fileName: 'large.gcode', fileBase64: Buffer.alloc(200000, 65).toString('base64') } });
+    assert.equal(large.status, 201);
+    assert.equal((await hub.call(`/api/print-requests/${large.data.id}/cancel`, { cookie: b, body: { version: 1 } })).status, 404);
+    const cancelled = await hub.call(`/api/print-requests/${large.data.id}/cancel`, { cookie: a, body: { version: 1 } });
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.data.status, 'cancelled');
+    assert.equal((await hub.call(`/api/print-requests/${large.data.id}/cancel`, { cookie: a, body: { version: 1 } })).status, 409);
+  } finally { hub.stop(); }
+});
+
+test('member debt summary limits transfers to the signed-in member', async () => {
+  const hub = await startHub();
+  try {
+    const users = [];
+    for (const name of ['member-a', 'member-b', 'member-c']) {
+      users.push((await hub.call('/api/users', { cookie: hub.admin, body: { username: name, password: 'member-password', role: 'member' } })).data);
+    }
+    const cookies = [];
+    for (const user of users) cookies.push((await hub.call('/api/auth/login', { body: { username: user.username, password: 'member-password' } })).cookie);
+    assert.equal((await hub.call('/api/expenses', { cookie: hub.admin, body: { requestId: 'expense-request-0001', description: 'Shared', totalCents: 1000, paidBy: users[1].id, members: [{ id: users[0].id, weight: '1' }] } })).status, 201);
+    assert.equal((await hub.call('/api/expenses', { cookie: hub.admin, body: { requestId: 'expense-request-0002', description: 'Other', totalCents: 500, paidBy: users[2].id, members: [{ id: users[1].id, weight: '1' }] } })).status, 201);
+    const all = (await hub.call('/api/debts', { cookie: hub.admin })).data.transfers;
+    assert.equal(all.reduce((sum, entry) => sum + entry.cents, 0), 1000);
+    const visible = (await hub.call('/api/debts', { cookie: cookies[2] })).data.transfers;
+    assert.ok(visible.every((entry) => entry.from === users[2].id || entry.to === users[2].id));
+    assert.equal((await hub.call('/api/debts')).status, 401);
   } finally { hub.stop(); }
 });
 

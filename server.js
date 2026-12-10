@@ -18,6 +18,7 @@ const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
+const { PrintRequests } = require('./lib/print-requests');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -58,13 +59,14 @@ library.startThumbs();
 const spools = new SpoolStore(dataDir, jobs);
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
+const printRequests = new PrintRequests(expenses.db);
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
 
 // ---- Live updates (Server-Sent Events) ---------------------------------------
 
-const clients = new Map(); // response -> session id
+const clients = new Map(); // response -> session and role
 // Finished jobs cleared from the hub (Clear): printer id -> file. The printer
 // shows as ready until it reports something else (a new job, or idle itself).
 const cleared = new Map();
@@ -80,11 +82,19 @@ function view(state) {
 const snapshot = () => [...printers.values()].map((p) => view(p.state));
 const broadcast = (event, data) => {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients.keys()) res.write(msg);
+  for (const [res, client] of clients) {
+    if (client.role === 'member' && !['printer', 'printers'].includes(event)) continue;
+    res.write(msg);
+  }
 };
 // Signing out (or being removed) ends that session's live stream right away.
 auth.on('revoked', (ids) => {
-  for (const [res, sid] of clients) if (ids.includes(sid)) { res.end(); clients.delete(res); }
+  for (const [res, client] of clients) if (ids.includes(client.sessionId)) { res.end(); clients.delete(res); }
+});
+// Reconnect streams after a role change so cached permissions cannot persist.
+auth.on('change', () => {
+  for (const res of clients.keys()) res.end();
+  clients.clear();
 });
 
 // "1h 23m 4s" / "1d 2h 3m" (slicer headers) -> seconds.
@@ -472,6 +482,25 @@ function readBody(req) {
   });
 }
 
+async function readRequestBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 28 * 1024 * 1024) throw Object.assign(new Error('Request too large'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new Error('Invalid JSON'); }
+}
+
+function decodeRequestFile(value) {
+  if (typeof value !== 'string' || value.length > 4 * Math.ceil(20 * 1024 * 1024 / 3) || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value)) throw new Error('Invalid file encoding');
+  const file = Buffer.from(value, 'base64');
+  if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
+  return file;
+}
+
 // Pipes an upstream camera/image URL through to the browser, so the page never
 // needs direct access to printer ports (and works from outside the LAN via this host).
 function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
@@ -509,6 +538,8 @@ const STATIC = {
   '/timelapses.js': ['public/timelapses.js', 'text/javascript; charset=utf-8'],
   '/profiles.js': ['public/profiles.js', 'text/javascript; charset=utf-8'],
   '/finance.js': ['public/finance.js', 'text/javascript; charset=utf-8'],
+  '/expense-split.js': ['lib/expense-split.js', 'text/javascript; charset=utf-8'],
+  '/requests.js': ['public/requests.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/login.js': ['public/login.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
@@ -585,6 +616,42 @@ async function handle(req, res) {
     return json(res, err.status || 400, { error: err.message });
   }
   if (!ctx) return json(res, 401, { error: 'Sign in required' }, { 'Set-Cookie': clearCookie(req) });
+  if (parts[1] === 'print-requests') {
+    try {
+      const actor = ctx.user;
+      if (parts.length === 2 && req.method === 'GET') return json(res, 200, printRequests.list(actor));
+      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'GET') return json(res, 200, printRequests.queue(actor));
+      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT') return json(res, 200, printRequests.reorder(actor, await readBody(req)));
+      if (parts.length === 2 && req.method === 'POST') {
+        const body = await readRequestBody(req);
+        return json(res, 201, printRequests.create(actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+      }
+      const item = parts[2] && printRequests.get(parts[2]);
+      const canRead = item && (item.ownerId === actor.id || ['operator', 'admin'].includes(actor.role));
+      if (!canRead) return json(res, 404, { error: 'Not found' });
+      if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
+      if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST') return json(res, 200, printRequests.decide(item.id, actor, await readBody(req)));
+      if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
+        if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
+        return json(res, 200, printRequests.cancel(item.id, actor, (await readBody(req)).version));
+      }
+      if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET') return json(res, 200, printRequests.history(item.id));
+      if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
+        if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
+        if (!['admin', 'operator', 'member'].includes(actor.role)) return json(res, 403, { error: 'Your role cannot update requests' });
+        const body = await readRequestBody(req);
+        return json(res, 200, printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+      }
+      if (parts.length === 4 && parts[3] === 'file' && req.method === 'GET') {
+        const requestedVersion = url.searchParams.get('version');
+        if (requestedVersion !== null && requestedVersion !== String(item.version)) return json(res, 409, { error: 'Request version changed' });
+        const file = Buffer.from(printRequests.file(item.id));
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(item.fileName)}`, 'Content-Length': file.length, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+        return res.end(file);
+      }
+      return json(res, 404, { error: 'Not found' });
+    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+  }
   if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
 
   if (parts[1] === 'expenses' && parts.length === 2 && req.method === 'POST') {
@@ -596,18 +663,34 @@ async function handle(req, res) {
   }
   if (parts[1] === 'statement' && parts.length === 2 && req.method === 'GET') {
     const rawOffset = url.searchParams.get('offset') ?? '0';
-    if (!/^\d{1,9}$/.test(rawOffset)) return json(res, 400, { error: 'Invalid offset' });
-    return json(res, 200, expenses.statement(ctx.user.id, Number(rawOffset)));
+    const rawLimit = url.searchParams.get('limit') ?? '100';
+    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) return json(res, 400, { error: 'Invalid pagination' });
+    return json(res, 200, expenses.statement(ctx.user.id, Number(rawOffset), Number(rawLimit)));
   }
   if (parts[1] === 'balance' && parts.length === 2 && req.method === 'GET') {
     return json(res, 200, { cents: expenses.balance(ctx.user.id) });
+  }
+  if (parts[1] === 'debts' && parts.length === 2 && req.method === 'GET') {
+    const result = expenses.debts();
+    const transfers = result.transfers.filter((entry) => ctx.user.role === 'admin' || entry.from === ctx.user.id || entry.to === ctx.user.id)
+      .map((entry) => ({ ...entry, fromName: auth.getUser(entry.from)?.username || 'Former member', toName: auth.getUser(entry.to)?.username || 'Former member' }));
+    return json(res, 200, { transfers, missingExpenses: result.missingExpenses, missingPayments: result.missingPayments });
+  }
+  if (parts[1] === 'debt-parties' && parts.length === 2) {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can identify financial parties' });
+    if (req.method === 'GET') return json(res, 200, expenses.missingParties());
+    if (req.method === 'POST') {
+      try { expenses.assignParty(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id)); return json(res, 200, { ok: true }); }
+      catch (err) { return json(res, err.status || 400, { error: err.message }); }
+    }
   }
   if (parts[1] === 'member-statement' && parts.length === 3 && req.method === 'GET') {
     if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can review another member’s statement' });
     if (!auth.getUser(parts[2])) return json(res, 404, { error: 'Unknown member' });
     const rawOffset = url.searchParams.get('offset') ?? '0';
-    if (!/^\d{1,9}$/.test(rawOffset)) return json(res, 400, { error: 'Invalid offset' });
-    return json(res, 200, { balance: expenses.balance(parts[2]), entries: expenses.statement(parts[2], Number(rawOffset)) });
+    const rawLimit = url.searchParams.get('limit') ?? '100';
+    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) return json(res, 400, { error: 'Invalid pagination' });
+    return json(res, 200, { balance: expenses.balance(parts[2]), entries: expenses.statement(parts[2], Number(rawOffset), Number(rawLimit)) });
   }
   if (parts[1] === 'financial-entries' && parts.length === 2 && req.method === 'POST') {
     if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register financial entries' });
@@ -622,11 +705,13 @@ async function handle(req, res) {
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write(`event: snapshot\ndata: ${JSON.stringify(snapshot())}\n\n`);
-    res.write(`event: jobs\ndata: ${JSON.stringify(jobs.list())}\n\n`);
-    res.write(`event: library\ndata: ${JSON.stringify(libraryView())}\n\n`);
-    res.write(`event: folders\ndata: ${JSON.stringify(library.folders())}\n\n`);
-    res.write(`event: spools\ndata: ${JSON.stringify(spools.list())}\n\n`);
-    clients.set(res, ctx.sessionId);
+    if (ctx.user.role !== 'member') {
+      res.write(`event: jobs\ndata: ${JSON.stringify(jobs.list())}\n\n`);
+      res.write(`event: library\ndata: ${JSON.stringify(libraryView())}\n\n`);
+      res.write(`event: folders\ndata: ${JSON.stringify(library.folders())}\n\n`);
+      res.write(`event: spools\ndata: ${JSON.stringify(spools.list())}\n\n`);
+    }
+    clients.set(res, { sessionId: ctx.sessionId, role: ctx.user.role });
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clients.delete(res); clearInterval(ping); });
     return;

@@ -21,7 +21,8 @@
       <a href="#printers" data-view="printers">Printers</a>
       <a href="#library" data-view="library">Library</a>
       <a href="#jobs" data-view="jobs">Job log</a>
-      <a href="#statement" data-view="statement">Extrato</a>
+      <a href="#requests" data-view="requests">Requests</a>
+      <a href="#statement" data-view="statement">Statement</a>
       <a href="#timelapses" data-view="timelapses">Timelapses</a>
       <a href="#settings" data-view="settings" id="nav-settings" hidden>Settings</a>
     </nav>
@@ -32,40 +33,97 @@
 
   <main id="grid" class="grid view" data-view="printers" aria-live="polite"></main>
 
-  <section class="view page narrow" data-view="statement" hidden>
-    <h2 class="page-h">Extrato</h2>
+  <section class="view page narrow" data-view="requests" hidden>
+    <h2 class="page-h">Print requests</h2>
     <section class="panel">
-      <h3>Saldo: <span id="finance-balance">—</span></h3>
-      <p class="dlg-hint">Saldo positivo é valor a pagar; saldo negativo é crédito.</p>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Origem</th><th>Descrição</th><th>Valor</th></tr></thead><tbody id="finance-rows"></tbody></table></div>
-      <button class="btn" type="button" id="finance-more" hidden>Mais lançamentos</button>
+      <h3>Approved requests queue</h3>
+      <p class="dlg-hint">The queue shows the planned order; it does not start prints.</p>
+      <div id="request-queue" aria-live="polite"></div>
+      <label id="request-queue-reason-label" hidden>Reason for reordering <input id="request-queue-reason" maxlength="1000"></label>
     </section>
-    <section class="panel" id="finance-admin" hidden>
-      <h3>Registrar despesa comum</h3>
-      <form class="form" id="finance-expense">
-        <label>Descrição <input name="description" maxlength="200" required></label>
-        <label>Total em centavos <input name="cents" type="number" min="1" step="1" required></label>
-        <fieldset><legend>Pesos dos sócios (em branco para não incluir)</legend><div id="finance-members"></div></fieldset>
-        <div><button class="btn primary" type="submit">Registrar despesa</button></div>
+    <section class="panel" id="request-create-panel">
+      <h3>New request</h3>
+      <form class="form" id="request-form">
+        <label>Title <input name="title" maxlength="120" required></label>
+        <label>Notes <textarea name="notes" maxlength="4000"></textarea></label>
+        <label class="dropzone small request-drop">
+          <input name="file" type="file" required>
+          <strong>Drop a file or click to choose</strong>
+          <span class="dlg-hint">One file, up to 20 MiB</span>
+          <span class="request-drop-name" aria-live="polite"></span>
+        </label>
+        <div><button class="btn primary" type="submit">Submit for review</button></div>
       </form>
-      <h3>Registrar pagamento</h3>
-      <form class="form" id="finance-payment">
-        <label>Sócio <select name="userId" required></select></label>
-        <label>Valor em centavos <input name="cents" type="number" min="1" step="1" required></label>
-        <label>Descrição <input name="description" maxlength="200" required></label>
-        <div><button class="btn primary" type="submit">Registrar</button></div>
-      </form>
-      <h3>Estornar lançamento</h3>
-      <form class="form" id="finance-reversal">
-        <label>Sócio <select name="userId" required></select></label>
-        <label>Identificador do lançamento <input name="originalId" required></label>
-        <label>Motivo <input name="description" maxlength="200" required></label>
-        <div><button class="btn primary" type="submit">Registrar estorno</button></div>
-      </form>
-      <p class="dlg-hint">O identificador aparece no extrato individual, abaixo da descrição. O lançamento original permanece registrado.</p>
-      <label>Consultar extrato de sócio <select id="finance-review-user"></select></label>
-      <div id="finance-review" aria-live="polite"></div>
     </section>
+    <section class="panel"><h3>Requests</h3><div id="request-list" aria-live="polite"></div></section>
+  </section>
+
+  <section class="view page finance-page" data-view="statement" hidden>
+    <header class="finance-heading"><div><h2 class="page-h">Statement</h2><p>Track shared costs, payments and account activity.</p></div>
+      <details class="finance-add" id="finance-add" hidden><summary class="btn primary" aria-label="Add financial entry">+ <span>Add entry</span></summary>
+        <div class="finance-add-menu"><button type="button" data-finance-action="expense">Shared expense</button><button type="button" data-finance-action="payment">Payment</button><button type="button" data-finance-action="reversal">Reverse an entry</button></div>
+      </details>
+    </header>
+    <div class="finance-overview">
+      <section class="panel finance-balance-card" aria-labelledby="finance-balance-title">
+        <h3 id="finance-balance-title">Your balance</h3>
+        <p class="finance-balance" id="finance-balance">—</p>
+        <p class="finance-caption">A positive balance is owed; a negative balance is a credit.</p>
+      </section>
+      <section class="panel finance-debts" aria-labelledby="finance-debts-title">
+        <div class="finance-card-head"><div><h3 id="finance-debts-title">Between members</h3><p>Suggested transfers after offsetting balances.</p></div></div>
+        <div id="finance-debts-list" aria-live="polite"></div>
+        <p class="finance-caption" id="finance-debts-missing" hidden></p>
+      </section>
+    </div>
+    <section class="panel finance-statement" aria-labelledby="finance-activity-title">
+      <div class="finance-card-head"><div><h3 id="finance-activity-title">Account activity</h3><p>Your expenses, payments and reversals</p></div></div>
+      <div class="table-wrap"><table class="table finance-table"><thead><tr><th>Date</th><th>Source</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody id="finance-rows"></tbody></table></div>
+      <p class="finance-empty" id="finance-empty" hidden>No entries yet.</p>
+      <nav class="finance-pagination" aria-label="Account activity pages"><button class="btn small" id="finance-prev" type="button">Previous</button><span id="finance-page" aria-live="polite"></span><button class="btn small" id="finance-next" type="button">Next</button></nav>
+    </section>
+    <div id="finance-admin" class="finance-admin" hidden>
+      <dialog id="finance-dialog" class="wide" aria-labelledby="finance-dialog-title">
+        <div class="dlg finance-dialog-content">
+          <div class="finance-dialog-head"><div><h3 id="finance-dialog-title"></h3><p id="finance-dialog-hint" class="finance-caption"></p></div><button class="btn small ghost" type="button" id="finance-dialog-close" aria-label="Close">✕</button></div>
+          <form class="form" id="finance-expense">
+            <label>Description <input name="description" maxlength="200" required></label>
+            <label>Paid by <select name="paidBy" required></select></label>
+            <label>Total in cents <input name="cents" type="number" min="1" step="1" required></label>
+            <fieldset class="finance-members"><legend>Member weights</legend><p class="finance-caption">Leave blank to exclude a member.</p>
+              <div class="finance-weights-wrap"><table class="table finance-weights"><thead><tr><th>Member name</th><th>Weight</th><th class="num">Computed value</th></tr></thead><tbody id="finance-members"></tbody></table></div>
+              <p class="finance-caption" id="finance-split-status" role="status"></p>
+            </fieldset>
+            <div class="finance-dialog-actions"><button class="btn primary" type="submit">Record expense</button></div>
+          </form>
+          <form class="form" id="finance-payment" hidden>
+            <label>Paid by <select name="userId" required></select></label>
+            <label>Paid to <select name="recipientId" required></select></label>
+            <label>Amount in cents <input name="cents" type="number" min="1" step="1" required></label>
+            <label>Description <input name="description" maxlength="200" required></label>
+            <div class="finance-dialog-actions"><button class="btn primary" type="submit">Record payment</button></div>
+          </form>
+          <form class="form" id="finance-reversal" hidden>
+            <label>Member <select name="userId" required></select></label>
+            <label>Entry ID <input name="originalId" required></label>
+            <label>Reason <input name="description" maxlength="200" required></label>
+            <p class="finance-caption">Find the entry ID below its description in the statement.</p>
+            <div class="finance-dialog-actions"><button class="btn primary" type="submit">Record reversal</button></div>
+          </form>
+        </div>
+      </dialog>
+      <section class="panel finance-review-card" id="finance-unassigned" hidden>
+        <div class="finance-card-head"><div><h3>Identify missing members</h3><p>These records are excluded from member transfers until identified.</p></div></div>
+        <div id="finance-unassigned-list"></div>
+      </section>
+      <section class="panel finance-review-card">
+        <div class="finance-card-head"><div><h3>Member statement</h3><p>Review an individual balance and its entries.</p></div>
+          <label class="finance-review-select">Member <select id="finance-review-user"></select></label>
+        </div>
+        <div id="finance-review" aria-live="polite"></div>
+        <nav class="finance-pagination" aria-label="Member statement pages"><button class="btn small" id="finance-review-prev" type="button">Previous</button><span id="finance-review-page" aria-live="polite"></span><button class="btn small" id="finance-review-next" type="button">Next</button></nav>
+      </section>
+    </div>
   </section>
 
   <section class="view ctl" data-view="control" hidden>
@@ -727,12 +785,13 @@
           <label>Role
             <select name="role">
               <option value="operator">Operator</option>
+              <option value="member">Member</option>
               <option value="viewer">Viewer</option>
               <option value="admin">Admin</option>
             </select>
           </label>
         </div>
-        <p class="dlg-hint"><strong>Admin</strong>: everything, including users. <strong>Operator</strong>: print, control printers, manage files, rolls and the job log. <strong>Viewer</strong>: watch status, cameras and logs only.</p>
+        <p class="dlg-hint"><strong>Admin</strong>: everything, including users. <strong>Operator</strong>: print, control printers, manage files, rolls and the job log. <strong>Member</strong>: monitor printers and submit or cancel their own requests. <strong>Viewer</strong>: watch status, cameras and logs only.</p>
         <p class="err" role="alert" hidden></p>
         <div><button class="btn primary" type="submit">Add user</button></div>
       </form>
@@ -875,7 +934,9 @@
   <script src="/setup.js"></script>
   <script src="/timelapses.js"></script>
   <script src="/profiles.js"></script>
+  <script src="/expense-split.js"></script>
   <script src="/finance.js"></script>
+  <script src="/requests.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

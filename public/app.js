@@ -304,7 +304,7 @@ function render(state) {
   q('.act-print').hidden = !(on && caps.files && ['idle', 'completed'].includes(s));
   q('.act-light').hidden = !(on && caps.light && state.light != null);
   q('.act-light').setAttribute('aria-checked', String(!!state.light));
-  q('.act-light').tabIndex = document.body.dataset.role === 'viewer' ? -1 : 0; // shown, not switchable
+  q('.act-light').tabIndex = ['viewer', 'member'].includes(document.body.dataset.role) ? -1 : 0; // shown, not switchable
   q('.act-light').title = state.light ? 'Light is on. Click to turn it off.' : 'Light is off. Click to turn it on.';
 
   setCrop(q('.cam'), state.cameraCrop);
@@ -379,7 +379,7 @@ function showView() {
   // The old Totals page is now a tab of the job log.
   if (location.hash === '#totals') history.replaceState(null, '', '#jobs/items');
   const [view, arg] = (location.hash.slice(1) || 'printers').split('/');
-  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'statement'].includes(view) ? view : 'printers';
+  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'statement', 'requests'].includes(view) ? view : 'printers';
   if (known === 'control') {
     // Printers arrive over SSE; open once the card exists.
     const id = decodeURIComponent(arg || '');
@@ -398,6 +398,7 @@ function showView() {
   if (known === 'profiles') Profiles.render();
   if (known === 'timelapses') Timelapses.render();
   if (known === 'statement') Finance.render();
+  if (known === 'requests') Requests.render();
   if (known === 'settings') {
     Setup.render();
     if (arg === 'add') { history.replaceState(null, '', '#settings'); Setup.open(); }

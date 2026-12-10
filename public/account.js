@@ -3,10 +3,11 @@
 const Account = (() => {
   let me = null;
   const $ = (id) => document.getElementById(id);
-  const ROLE_LABEL = { admin: 'Admin', operator: 'Operator', viewer: 'Viewer' };
+  const ROLE_LABEL = { admin: 'Admin', operator: 'Operator', member: 'Member', viewer: 'Viewer' };
   const ROLE_HINT = {
     admin: 'You can do everything, including managing users.',
     operator: 'You can print, control printers, and manage files, rolls and the job log.',
+    member: 'You can monitor printers and submit or cancel your own requests.',
     viewer: 'You can watch status, cameras and logs. Ask an admin if you need to control printers.',
   };
   const when = (t) => (t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -127,7 +128,7 @@ const Account = (() => {
       const sel = document.createElement('select');
       sel.className = 'small';
       sel.setAttribute('aria-label', `Role for ${u.username}`);
-      for (const r of ['admin', 'operator', 'viewer']) sel.append(new Option(ROLE_LABEL[r], r, false, r === u.role));
+      for (const r of ['admin', 'operator', 'member', 'viewer']) sel.append(new Option(ROLE_LABEL[r], r, false, r === u.role));
       sel.disabled = u.role === 'admin' && admins === 1;
       if (sel.disabled) sel.title = 'There has to be at least one admin';
       sel.onchange = async () => {

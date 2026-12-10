@@ -15,9 +15,11 @@ function css(name) {
 }
 
 async function load(item, color = css('--accent')) {
-  const url = `/api/library/${encodeURIComponent(item.id)}/download`;
+  const url = item.url || `/api/library/${encodeURIComponent(item.id)}/download`;
   const ext = item.name.split('.').pop().toLowerCase();
-  const buf = await (await fetch(url)).arrayBuffer();
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Could not load the file');
+  const buf = await response.arrayBuffer();
   const material = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
   if (ext === 'stl') {
     // Many exported STLs carry zeroed facet normals; recompute them.

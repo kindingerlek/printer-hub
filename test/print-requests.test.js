@@ -1,0 +1,57 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { ExpenseStore } = require('../lib/expenses');
+const { PrintRequests } = require('../lib/print-requests');
+
+test('migration preserves existing request and its approval as version history', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-migration-'));
+  let store = new ExpenseStore(dir);
+  try {
+    store.db.exec('DROP TABLE financial_party_assignments; DROP TABLE request_queue_events; DROP TABLE request_queue_state; DROP TABLE request_queue; DROP TABLE request_versions; ALTER TABLE expenses DROP COLUMN paid_by; ALTER TABLE financial_entries DROP COLUMN recipient_id; PRAGMA user_version = 3');
+    store.db.prepare(`INSERT INTO print_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('req', 'owner', 'Part', '', 'approved', 'part.gcode', 'hash', Buffer.from('file'), 1, 100, 200, 'operator', 200, 'ok');
+    store.db.close();
+    store = new ExpenseStore(dir);
+    const history = new PrintRequests(store.db).history('req');
+    assert.equal(history.length, 1);
+    assert.equal(history[0].decision, 'approved');
+    assert.equal(history[0].decidedBy, 'operator');
+    assert.equal(history[0].fileSha256, 'hash');
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 7);
+    assert.equal(new PrintRequests(store.db).queue({ id: 'owner', role: 'viewer' }).items[0].id, 'req');
+  } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('queue order is private, versioned and invalidated by replacing an approved file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-queue-'));
+  const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);
+  const admin = { id: 'op', role: 'operator' }, a = { id: 'a', role: 'member' }, b = { id: 'b', role: 'member' };
+  try {
+    const first = requests.create(a, { title: 'Secret A', fileName: 'a.gcode', file: Buffer.from('a') });
+    const second = requests.create(b, { title: 'Secret B', fileName: 'b.gcode', file: Buffer.from('b') });
+    requests.decide(first.id, admin, { decision: 'approved', reason: '', version: 1 });
+    requests.decide(second.id, admin, { decision: 'approved', reason: '', version: 1 });
+    const initial = requests.queue(admin);
+    assert.deepEqual(requests.queue(a).items[1], { position: 2, mine: false });
+    assert.throws(() => requests.reorder(a, { revision: initial.revision, order: [second.id, first.id], reason: 'Order' }), /Only operators/);
+    assert.throws(() => requests.reorder(admin, { revision: initial.revision, order: [second.id, first.id], reason: '' }), /reason/);
+    const next = requests.reorder(admin, { revision: initial.revision, order: [second.id, first.id], reason: 'Priority' });
+    assert.deepEqual(next.items.map((entry) => entry.id), [second.id, first.id]);
+    assert.throws(() => requests.reorder(admin, { revision: initial.revision, order: [first.id, second.id], reason: 'Stale' }), /Queue changed/);
+    assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM request_queue_events').get().n, 1);
+    requests.replace(first.id, a, { version: 1, fileName: 'new.gcode', file: Buffer.from('new') });
+    assert.deepEqual(requests.queue(admin).items.map((entry) => entry.id), [second.id]);
+    assert.throws(() => requests.reorder(admin, { revision: next.revision, order: [first.id, second.id], reason: 'Stale' }), /Queue changed/);
+    requests.decide(first.id, admin, { decision: 'approved', reason: '', version: 2 });
+    assert.deepEqual(requests.queue(admin).items.map((entry) => entry.id), [second.id, first.id]);
+    assert.throws(() => requests.cancel(first.id, b, 2), /cannot be cancelled/);
+    const beforeCancel = requests.queue(admin).revision;
+    assert.equal(requests.cancel(first.id, a, 2).status, 'cancelled');
+    assert.deepEqual(requests.queue(admin).items.map((entry) => entry.id), [second.id]);
+    assert.equal(requests.queue(admin).revision, beforeCancel + 1);
+    assert.throws(() => requests.cancel(first.id, a, 2), /cannot be cancelled/);
+  } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
