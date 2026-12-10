@@ -356,6 +356,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .toolbar-actions { display: flex; gap: 8px; margin-left: auto; }
 
 /* Print requests */
+#fork-requests { display: flex; flex-direction: column; gap: 16px; }
 #request-list { display: grid; gap: 12px; }
 .request-card { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); padding: 18px; }
 .request-card-head { display: flex; gap: 16px; align-items: flex-start; }
@@ -391,6 +392,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 
 /* Finance */
 .finance-page { width: 100%; box-sizing: border-box; gap: 20px; }
+#fork-statement { display: flex; flex-direction: column; gap: 20px; }
 .finance-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .finance-heading .page-h { margin: 0; }
 .finance-add { position: relative; flex: none; }

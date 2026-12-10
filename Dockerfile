@@ -1,3 +1,11 @@
+FROM node:22-alpine AS frontend-build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY frontend ./frontend
+COPY tsconfig.json ./
+RUN npm run build:frontend
+
 FROM node:22-alpine
 
 WORKDIR /app
@@ -12,6 +20,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY . .
+COPY --from=frontend-build /app/public/build ./public/build
 RUN mkdir -p /data && chown node:node /data
 
 USER node

@@ -21,6 +21,13 @@
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
+    "format": "prettier --write frontend",
+    "format:check": "prettier --check frontend",
+    "format:all": "prettier --write .",
+    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js",
+    "typecheck": "tsc --noEmit",
+    "prestart": "npm run build:frontend",
+    "predemo": "npm run build:frontend",
     "start": "node server.js",
     "demo": "node server.js --config config.demo.json",
     "test": "node --test --test-timeout=60000 \"test/*.test.js\""
@@ -31,6 +38,15 @@
   "dependencies": {
     "mpegts.js": "1.8.2",
     "mqtt": "5.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "three": "0.169.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "prettier": "3.10.2",
+    "typescript": "^7.0.2"
   }
 }

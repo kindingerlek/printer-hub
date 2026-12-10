@@ -397,8 +397,6 @@ function showView() {
   if (known === 'storage') renderStorage();
   if (known === 'profiles') Profiles.render();
   if (known === 'timelapses') Timelapses.render();
-  if (known === 'statement') Finance.render();
-  if (known === 'requests') Requests.render();
   if (known === 'settings') {
     Setup.render();
     if (arg === 'add') { history.replaceState(null, '', '#settings'); Setup.open(); }
