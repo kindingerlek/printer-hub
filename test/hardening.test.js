@@ -170,6 +170,11 @@ test('print requests keep files private and decisions bind to the submitted vers
     assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1 } })).data.status, 'approved');
     assert.deepEqual((await hub.call('/api/print-requests/queue', { cookie: b })).data.items, [{ position: 1, mine: false }]);
     assert.equal((await hub.call('/api/print-requests/queue', { method: 'PUT', cookie: b, body: { revision: 1, order: [created.data.id], reason: 'test' } })).status, 403);
+    await hub.call('/api/users', { body: { username: 'operator', password: 'operator-password', role: 'operator' }, cookie: hub.admin });
+    const operator = (await hub.call('/api/auth/login', { body: { username: 'operator', password: 'operator-password' } })).cookie;
+    const queue = (await hub.call('/api/print-requests/queue', { cookie: hub.admin })).data;
+    assert.equal((await hub.call('/api/print-requests/queue', { method: 'PUT', cookie: operator, body: { revision: queue.revision, order: [created.data.id] } })).status, 403);
+    assert.equal((await hub.call('/api/print-requests/queue', { method: 'PUT', cookie: hub.admin, body: { revision: queue.revision, order: [created.data.id] } })).status, 200);
     assert.equal((await hub.call(`${url}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1 } })).status, 409);
     const replacement = { version: 1, fileName: 'new.gcode', fileBase64: Buffer.from('G1 X2\n').toString('base64') };
     assert.equal((await hub.call(`${url}/file`, { method: 'PUT', body: replacement, cookie: hub.admin })).status, 403);

@@ -1,19 +1,8 @@
-import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RequestsPage } from './RequestsPage';
-import { StatementPage } from './finance/StatementPage';
+import { App } from './App';
+import { LoginPage } from './auth/LoginPage';
 
-function ForkApp({ view }: { view: 'requests' | 'statement' }) {
-  const [active, setActive] = useState(() => location.hash.split('/')[0] === `#${view}`);
-  useEffect(() => {
-    const update = () => setActive(location.hash.split('/')[0] === `#${view}`);
-    window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
-  }, [view]);
-  return active ? view === 'requests' ? <RequestsPage /> : <StatementPage /> : null;
-}
-
-for (const view of ['requests', 'statement'] as const) {
-  const container = document.getElementById(`fork-${view}`);
-  if (container) createRoot(container).render(<ForkApp view={view} />);
-}
+const app = document.getElementById('fork-app');
+if (app) createRoot(app).render(<App />);
+const login = document.getElementById('fork-login');
+if (login) createRoot(login).render(<LoginPage />);

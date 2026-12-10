@@ -1,4 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+export const supportsFilePreview = (file: Pick<File, 'name' | 'size'>) =>
+  file.size > 0 && file.size <= 20 * 1024 * 1024 && /\.(stl|obj|3mf)$/i.test(file.name);
+
+export async function createFilePreview(file: File): Promise<Blob> {
+  if (!window.Preview) throw new Error('3D preview is not available');
+  const url = URL.createObjectURL(file);
+  try {
+    return await window.Preview.thumbnail({ id: 'local-preview', name: file.name, url });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function FileDrop({
   onChange,
@@ -10,40 +23,83 @@ export function FileDrop({
   resetKey?: number;
 }) {
   const [over, setOver] = useState(false);
-  const [name, setName] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState('');
+  const [previewStatus, setPreviewStatus] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const select = (files: FileList | null) => {
-    if (!files || files.length !== 1) {
-      setName('');
-      onChange(null);
-      return;
+  useEffect(() => {
+    let active = true,
+      imageUrl = '';
+    setPreview('');
+    setPreviewStatus('');
+    if (file && !supportsFilePreview(file)) {
+      setPreviewStatus('3D preview is available for STL, OBJ and 3MF files up to 20 MiB.');
+    } else if (file) {
+      setPreviewStatus('Generating preview…');
+      const draw = async () => {
+        if (!window.Preview && document.readyState !== 'complete')
+          await new Promise<void>((resolve) => window.addEventListener('load', () => resolve(), { once: true }));
+        if (!active) return;
+        const blob = await createFilePreview(file);
+        if (active) {
+          imageUrl = URL.createObjectURL(blob);
+          setPreview(imageUrl);
+          setPreviewStatus('');
+        }
+      };
+      void draw().catch(() => {
+        if (active) setPreviewStatus('Preview unavailable for this file');
+      });
     }
-    setName(files[0].name);
-    onChange(files[0]);
+    return () => {
+      active = false;
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+    };
+  }, [file]);
+  const select = (files: FileList | null) => {
+    const selected = files?.length === 1 ? files[0] : null;
+    setFile(selected);
+    onChange(selected);
   };
   return (
     <label
       className={`dropzone small request-drop${over ? ' over' : ''}`}
-      onDragOver={(e) => {
-        e.preventDefault();
+      onDragOver={(event) => {
+        event.preventDefault();
         setOver(true);
       }}
-      onDragLeave={(e) => {
-        e.preventDefault();
+      onDragLeave={(event) => {
+        event.preventDefault();
         setOver(false);
       }}
-      onDrop={(e) => {
-        e.preventDefault();
+      onDrop={(event) => {
+        event.preventDefault();
         setOver(false);
-        select(e.dataTransfer.files);
+        select(event.dataTransfer.files);
       }}
     >
-      <input key={resetKey} ref={input} type="file" onChange={(e) => select(e.target.files)} />
+      <input
+        key={resetKey}
+        ref={input}
+        type="file"
+        onChange={(event) => {
+          select(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      {preview && (
+        <img className="request-drop-preview" src={preview} alt={`Preview of ${file?.name || 'selected file'}`} />
+      )}
       <strong>Drop a file or click to choose</strong>
       <span className="dlg-hint">{hint}</span>
       <span className="request-drop-name" aria-live="polite">
-        {name}
+        {file?.name}
       </span>
+      {previewStatus && (
+        <span className="request-preview-status" role="status">
+          {previewStatus}
+        </span>
+      )}
     </label>
   );
 }

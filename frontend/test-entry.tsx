@@ -1,3 +1,4 @@
+export { supportsFilePreview, createFilePreview } from './components/FileDrop';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RequestCard } from './components/RequestCard';
 import type { RequestItem, User } from './types';
@@ -7,6 +8,29 @@ import { FinanceDialog } from './finance/FinanceDialog';
 import { Panel } from './components/Panel';
 import { Card } from './components/Card';
 import { Button } from './components/Button';
+import { TimelapsesPage } from './timelapses/TimelapsesPage';
+import { PrinterCard } from './printers/PrintersPage';
+import { SlotRow } from './printing/PrintDialog';
+import { FileDialog } from './printing/PrinterFilesDialog';
+export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
+import { PastPrintDialog } from './jobs/PastPrintDialog';
+export { selectItems, sliceSummary, noFolder } from './library/types';
+import { EditDialog, FolderDialog } from './library/LibraryDialogs';
+import { LibraryRow } from './library/LibraryRows';
+import { MotionPanel } from './control/MotionPanel';
+import { ThermalPanel } from './control/ThermalPanel';
+import { FilamentPanel } from './control/FilamentPanel';
+import { PrinterDialog } from './settings/PrinterSettings';
+import { RollDialog } from './dialogs/SharedDialogs';
+import { SliceDialog } from './dialogs/SliceDialog';
+import { App, Header } from './App';
+export { frameBounds } from './control/CameraPanel';
+import { UploadProgress } from './components/UploadProgress';
+export { isOutsideDialog } from './components/Modal';
+export { moveQueueItem, dropIndex } from './queue/ApprovedQueue';
+import { ApprovedQueue } from './queue/ApprovedQueue';
+import type { QueueItem } from './types';
+import { NewRequestDialog } from './requests/NewRequestDialog';
 
 export function renderRequest(item: RequestItem, user: User) {
   return renderToStaticMarkup(<RequestCard item={item} user={user} refresh={async () => {}} notify={() => {}} />);
@@ -41,4 +65,184 @@ export function renderAtoms() {
       </Card>
     </Panel>
   );
+}
+
+export function renderTimelapses() {
+  return renderToStaticMarkup(<TimelapsesPage />);
+}
+
+export function renderPrinter() {
+  return renderToStaticMarkup(
+    <PrinterCard
+      printer={{
+        id: 'sim',
+        name: 'Simulated printer',
+        type: 'mock',
+        status: 'printing',
+        online: true,
+        capabilities: { pause: true, cancel: true },
+        job: { file: 'part.gcode', progress: 35 },
+      }}
+      readOnly={false}
+    />
+  );
+}
+
+export function renderSlot() {
+  return renderToStaticMarkup(
+    <SlotRow
+      color={{ index: 0, color: [0, 0, 0], material: 'PLA', slot: 1 }}
+      slots={[{ index: 1, color: [255, 255, 255], type: 'PETG', ready: false }]}
+      selected="1"
+      change={() => {}}
+    />
+  );
+}
+
+export function renderPrinterFiles() {
+  return renderToStaticMarkup(
+    <FileDialog request={{ printerId: 'sim', printerName: 'Simulator', library: [] }} close={() => {}} />
+  );
+}
+
+export function renderPastPrintDialog() {
+  return renderToStaticMarkup(
+    <PastPrintDialog
+      jobs={[]}
+      printers={[{ id: 'sim', name: 'Simulator', online: true, status: 'idle' }]}
+      close={() => {}}
+      added={() => {}}
+    />
+  );
+}
+
+export function renderLibraryDialogs() {
+  return renderToStaticMarkup(
+    <>
+      <EditDialog
+        item={{ id: 'one', name: 'model.stl', addedAt: 0, tags: ['PLA'] }}
+        items={[]}
+        folders={['Parts']}
+        close={() => {}}
+      />
+      <FolderDialog existing={null} folder="Parts" close={() => {}} saved={() => {}} />
+    </>
+  );
+}
+
+export function renderLibraryRow() {
+  return renderToStaticMarkup(
+    <table>
+      <tbody>
+        <LibraryRow
+          item={{
+            id: 'one',
+            name: 'part.gcode',
+            addedAt: 0,
+            fits: { sim: { ok: false, reason: 'was sliced for another printer' } },
+          }}
+          items={[]}
+          printers={[{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }]}
+          slicer={{ available: false, printers: [] }}
+          folder=""
+          tags={new Set()}
+          toggleTag={() => {}}
+          edit={() => {}}
+          report={() => {}}
+        />
+      </tbody>
+    </table>
+  );
+}
+
+export function renderControlPanels(status: string, readOnly: boolean) {
+  const printer = {
+    id: 'sim',
+    name: 'Simulator',
+    status,
+    online: true,
+    capabilities: {
+      control: { jog: true, temps: ['nozzle', 'bed'], limits: { nozzle: 280, bed: 100 }, fans: ['part'] },
+    },
+    temps: { nozzle: { cur: 25, target: 0 }, bed: { cur: 23, target: 0 } },
+    fans: { part: 20 },
+  };
+  return renderToStaticMarkup(
+    <>
+      <MotionPanel printer={printer} send={async () => {}} readOnly={readOnly} />
+      <ThermalPanel printer={printer} send={async () => {}} readOnly={readOnly} />
+      <FilamentPanel printer={printer} spools={[]} readOnly={readOnly} refresh={() => {}} />
+    </>
+  );
+}
+
+export function renderPrinterSettingsDialog() {
+  return renderToStaticMarkup(
+    <PrinterDialog
+      printer={{ id: 'sim', name: 'Simulator', type: 'mock', tokenSet: true }}
+      types={[
+        {
+          type: 'mock',
+          label: 'Simulator',
+          fields: [{ key: 'token', label: 'API key', type: 'password', required: true }],
+        },
+      ]}
+      machines={[]}
+      close={() => {}}
+      saved={() => {}}
+    />
+  );
+}
+
+export function renderRollDialog() {
+  return renderToStaticMarkup(
+    <RollDialog
+      request={{
+        mode: 'new',
+        state: { id: 'sim', name: 'Simulator', online: true, status: 'idle' },
+        slot: { index: 0, ready: true, single: true },
+      }}
+      close={() => {}}
+    />
+  );
+}
+
+export function renderSliceDialog() {
+  return renderToStaticMarkup(
+    <SliceDialog model={{ id: 'model', name: 'test.stl', kind: 'model', addedAt: 0 }} close={() => {}} />
+  );
+}
+
+export function renderHeader(role: User['role'], view: string) {
+  return renderToStaticMarkup(
+    <Header
+      view={view}
+      summary="2 printers · 1 printing"
+      state={{ user: { id: 'user', username: 'alex', role }, hub: { version: '1.0.0' }, slicer: null, live: true }}
+    />
+  );
+}
+
+export function renderUploadProgress() {
+  return renderToStaticMarkup(<UploadProgress value={{ percent: 42, message: 'Uploading model.stl… 42%' }} />);
+}
+
+export function renderApp() {
+  return renderToStaticMarkup(<App />);
+}
+
+export function renderQueue(items: QueueItem[], canReorder: boolean, pendingId: string | null = null) {
+  return renderToStaticMarkup(
+    <ApprovedQueue
+      items={items}
+      canReorder={canReorder}
+      pendingId={pendingId}
+      disabled={!!pendingId}
+      onDrop={() => {}}
+    />
+  );
+}
+
+export function renderNewRequestDialog() {
+  return renderToStaticMarkup(<NewRequestDialog close={() => {}} created={() => {}} />);
 }

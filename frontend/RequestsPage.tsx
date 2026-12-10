@@ -1,27 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, encodeFile } from './api';
-import { FileDrop } from './components/FileDrop';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './api';
+import { Button } from './components/Button';
+import { NewRequestDialog } from './requests/NewRequestDialog';
 import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
 import type { Queue, RequestItem, User } from './types';
+import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
 
 export function RequestsPage() {
   const [items, setItems] = useState<RequestItem[]>([]),
     [user, setUser] = useState<User | null>(null),
     [queue, setQueue] = useState<Queue | null>(null);
   const [message, setMessage] = useState(''),
-    [error, setError] = useState(false),
-    [reason, setReason] = useState('');
-  const [title, setTitle] = useState(''),
-    [notes, setNotes] = useState(''),
-    [file, setFile] = useState<File | null>(null),
-    [resetKey, setResetKey] = useState(0),
-    [busy, setBusy] = useState(false);
+    [error, setError] = useState(false);
+  const [newRequestOpen, setNewRequestOpen] = useState(false),
+    [pendingId, setPendingId] = useState<string | null>(null);
+  const pendingQueue = useRef(false),
+    draggingQueue = useRef(false),
+    deferredQueue = useRef<Queue | null>(null),
+    queueEpoch = useRef(0);
   const notify = useCallback((text: string, failed = false) => {
     setMessage(text);
     setError(failed);
   }, []);
   const refresh = useCallback(async () => {
+    const epoch = queueEpoch.current;
     const [requests, account, nextQueue] = await Promise.all([
       api<RequestItem[]>('/api/print-requests'),
       api<{ user: User }>('/api/auth/me'),
@@ -29,31 +32,51 @@ export function RequestsPage() {
     ]);
     setItems(requests);
     setUser(account.user);
-    setQueue(nextQueue);
+    if (!pendingQueue.current && epoch === queueEpoch.current) {
+      if (draggingQueue.current) deferredQueue.current = nextQueue;
+      else setQueue(nextQueue);
+    }
   }, []);
   useEffect(() => {
     void refresh().catch((err: Error) => notify(err.message, true));
   }, [refresh, notify]);
-  const operator = user && ['admin', 'operator'].includes(user.role);
-  async function move(index: number, delta: number) {
-    if (!queue || !reason.trim()) return notify('Enter a reason for reordering', true);
-    const order = queue.items.map((item) => item.id);
-    [order[index], order[index + delta]] = [order[index + delta], order[index]];
-    setBusy(true);
+  async function move(id: string, target: number) {
+    if (!queue || pendingQueue.current || user?.role !== 'admin') return;
+    const items = moveQueueItem(queue.items, id, target);
+    if (items === queue.items) return;
+    const order = items.map((item) => item.id);
+    if (order.some((entry) => !entry)) return notify('Unable to reorder this queue', true);
+    pendingQueue.current = true;
+    queueEpoch.current++;
+    setPendingId(id);
+    setQueue({ ...queue, items });
     try {
-      await api('/api/print-requests/queue', 'PUT', { revision: queue.revision, order, reason });
-      setReason('');
-      await refresh();
+      const updated = await api<Queue>('/api/print-requests/queue', 'PUT', { revision: queue.revision, order });
+      setQueue(updated);
+      notify('Queue order saved');
     } catch (err) {
       notify((err as Error).message, true);
-      await refresh().catch(() => {});
+      setQueue(queue);
+      try {
+        setQueue(await api<Queue>('/api/print-requests/queue'));
+      } catch {
+        /* Keep the previous order if the server is unreachable. */
+      }
     } finally {
-      setBusy(false);
+      pendingQueue.current = false;
+      setPendingId(null);
     }
   }
   return (
     <>
-      <h2 className="page-h">Print requests</h2>
+      <header className="requests-heading">
+        <h2 className="page-h">Print requests</h2>
+        {user && user.role !== 'viewer' && (
+          <Button variant="primary" aria-label="Create new request" onClick={() => setNewRequestOpen(true)}>
+            + <span>New request</span>
+          </Button>
+        )}
+      </header>
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
           {message}
@@ -62,79 +85,33 @@ export function RequestsPage() {
       <Panel>
         <Panel.Title>Approved requests queue</Panel.Title>
         <Panel.Description>The queue shows the planned order; it does not start prints.</Panel.Description>
-        <div aria-live="polite">
-          {queue && !queue.items.length && <p>No approved requests in the queue.</p>}
-          {queue?.items.map((item, index) => (
-            <p key={item.id || item.position}>
-              {item.position}. {item.title || 'Another member’s request'}
-              {item.mine && ' (yours)'}{' '}
-              {operator && (
-                <>
-                  {([-1, 1] as const).map((delta) => (
-                    <button
-                      key={delta}
-                      type="button"
-                      className="btn small"
-                      disabled={busy || index + delta < 0 || index + delta >= queue.items.length}
-                      onClick={() => void move(index, delta)}
-                    >
-                      {delta < 0 ? 'Move up' : 'Move down'}
-                    </button>
-                  ))}
-                </>
-              )}
-            </p>
-          ))}
-        </div>
-        {operator && queue && queue.items.length >= 2 && (
-          <label>
-            Reason for reordering <input maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
-        )}
-      </Panel>
-      {user && user.role !== 'viewer' && (
-        <Panel>
-          <Panel.Title>New request</Panel.Title>
-          <form
-            className="form"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setBusy(true);
-              try {
-                if (!file) throw new Error('Choose a file up to 20 MiB');
-                await api('/api/print-requests', 'POST', {
-                  title,
-                  notes,
-                  fileName: file.name,
-                  fileBase64: await encodeFile(file),
-                });
-                setTitle('');
-                setNotes('');
-                setFile(null);
-                setResetKey((n) => n + 1);
-                notify('Request submitted');
-                await refresh();
-              } catch (err) {
-                notify((err as Error).message, true);
-              } finally {
-                setBusy(false);
+        {queue && (
+          <ApprovedQueue
+            items={queue.items}
+            canReorder={user?.role === 'admin'}
+            pendingId={pendingId}
+            disabled={!!pendingId}
+            onDrop={(id, target) => void move(id, target)}
+            onDragStateChange={(dragging, dropped) => {
+              draggingQueue.current = dragging;
+              if (!dragging) {
+                if (!dropped && deferredQueue.current && !pendingQueue.current) setQueue(deferredQueue.current);
+                deferredQueue.current = null;
               }
             }}
-          >
-            <label>
-              Title <input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
-            </label>
-            <label>
-              Notes <textarea maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </label>
-            <FileDrop key={resetKey} onChange={setFile} hint="One file, up to 20 MiB" />
-            <div>
-              <button className="btn primary" disabled={busy}>
-                Submit for review
-              </button>
-            </div>
-          </form>
-        </Panel>
+          />
+        )}
+      </Panel>
+      {newRequestOpen && user && user.role !== 'viewer' && (
+        <NewRequestDialog
+          close={() => setNewRequestOpen(false)}
+          created={() => {
+            notify('Request submitted');
+            void refresh().catch((err: Error) =>
+              notify(`Request submitted, but could not refresh: ${err.message}`, true)
+            );
+          }}
+        />
       )}
       <Panel>
         <Panel.Title>Requests</Panel.Title>

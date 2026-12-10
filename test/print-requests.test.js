@@ -28,7 +28,7 @@ test('migration preserves existing request and its approval as version history',
 test('queue order is private, versioned and invalidated by replacing an approved file', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-queue-'));
   const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);
-  const admin = { id: 'op', role: 'operator' }, a = { id: 'a', role: 'member' }, b = { id: 'b', role: 'member' };
+  const admin = { id: 'admin', role: 'admin' }, operator = { id: 'op', role: 'operator' }, a = { id: 'a', role: 'member' }, b = { id: 'b', role: 'member' };
   try {
     const first = requests.create(a, { title: 'Secret A', fileName: 'a.gcode', file: Buffer.from('a') });
     const second = requests.create(b, { title: 'Secret B', fileName: 'b.gcode', file: Buffer.from('b') });
@@ -36,12 +36,13 @@ test('queue order is private, versioned and invalidated by replacing an approved
     requests.decide(second.id, admin, { decision: 'approved', reason: '', version: 1 });
     const initial = requests.queue(admin);
     assert.deepEqual(requests.queue(a).items[1], { position: 2, mine: false });
-    assert.throws(() => requests.reorder(a, { revision: initial.revision, order: [second.id, first.id], reason: 'Order' }), /Only operators/);
-    assert.throws(() => requests.reorder(admin, { revision: initial.revision, order: [second.id, first.id], reason: '' }), /reason/);
-    const next = requests.reorder(admin, { revision: initial.revision, order: [second.id, first.id], reason: 'Priority' });
+    assert.throws(() => requests.reorder(a, { revision: initial.revision, order: [second.id, first.id] }), /Only admins/);
+    assert.throws(() => requests.reorder(operator, { revision: initial.revision, order: [second.id, first.id] }), /Only admins/);
+    const next = requests.reorder(admin, { revision: initial.revision, order: [second.id, first.id] });
     assert.deepEqual(next.items.map((entry) => entry.id), [second.id, first.id]);
     assert.throws(() => requests.reorder(admin, { revision: initial.revision, order: [first.id, second.id], reason: 'Stale' }), /Queue changed/);
     assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM request_queue_events').get().n, 1);
+    assert.equal(store.db.prepare('SELECT reason FROM request_queue_events').get().reason, '');
     requests.replace(first.id, a, { version: 1, fileName: 'new.gcode', file: Buffer.from('new') });
     assert.deepEqual(requests.queue(admin).items.map((entry) => entry.id), [second.id]);
     assert.throws(() => requests.reorder(admin, { revision: next.revision, order: [first.id, second.id], reason: 'Stale' }), /Queue changed/);

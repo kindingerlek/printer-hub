@@ -1,0 +1,516 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
+import type { LibraryItem } from '../library/types';
+
+type Profiles = {
+  processes: string[];
+  filaments: string[];
+  imported?: string[];
+  defaults: { process: string; filament: string; bedType?: string };
+  bedTypes?: { label: string; value: string }[];
+};
+type ProjectColor = { index: number; color: string; type?: string; preset?: string };
+type Result = LibraryItem & { nozzleTemp?: number };
+type Saved = {
+  printerId?: string;
+  copies?: number;
+  infill?: number;
+  supports?: string;
+  walls?: number;
+  brim?: boolean;
+  orient?: boolean;
+  more?: Record<string, string>;
+  byPrinter?: Record<string, { process: string; filament: string; bedType?: string }>;
+};
+const groups = {
+  strength: ['infillPattern', 'topLayers', 'bottomLayers'],
+  surface: ['seam', 'ironing', 'fuzzySkin'],
+  support: ['supportAngle', 'supportWhere', 'brimWidth', 'skirtLoops'],
+};
+const labels: Record<string, string> = {
+  infillPattern: 'Infill pattern',
+  seam: 'Seam',
+  ironing: 'Ironing',
+  fuzzySkin: 'Fuzzy skin',
+  supportWhere: 'Supports start from',
+};
+const choices: Record<string, [string, string][]> = {
+  infillPattern: [
+    ['grid', 'Grid'],
+    ['gyroid', 'Gyroid'],
+    ['cubic', 'Cubic'],
+    ['adaptivecubic', 'Adaptive cubic'],
+    ['honeycomb', 'Honeycomb'],
+    ['triangles', 'Triangles'],
+    ['lightning', 'Lightning'],
+    ['rectilinear', 'Rectilinear'],
+  ],
+  seam: [
+    ['aligned', 'Aligned'],
+    ['nearest', 'Nearest'],
+    ['back', 'Back'],
+    ['random', 'Random'],
+  ],
+  ironing: [
+    ['no ironing', 'Off'],
+    ['topmost', 'Topmost surface'],
+    ['top', 'All top surfaces'],
+    ['solid', 'All solid layers'],
+  ],
+  fuzzySkin: [
+    ['none', 'Off'],
+    ['external', 'Outer walls'],
+    ['allwalls', 'All walls'],
+  ],
+  supportWhere: [
+    ['any', 'Anywhere'],
+    ['plate', 'Build plate only'],
+  ],
+};
+const numberFields: Record<string, [string, number, number]> = {
+  topLayers: ['Top layers', 0, 30],
+  bottomLayers: ['Bottom layers', 0, 30],
+  supportAngle: ['Support overhangs steeper than (°)', 0, 90],
+  brimWidth: ['Brim width (mm)', 1, 30],
+  skirtLoops: ['Skirt loops', 0, 10],
+};
+function savedSettings(): Saved {
+  try {
+    return JSON.parse(localStorage.getItem('lastSlice') || '{}');
+  } catch {
+    return {};
+  }
+}
+export function SliceDialog({
+  model,
+  preferredPrinter,
+  close,
+}: {
+  model: LibraryItem;
+  preferredPrinter?: string;
+  close: () => void;
+}) {
+  const [saved] = useState(savedSettings),
+    printers = (window.PrinterDashboard?.list() || []).filter((p) =>
+      window.LibraryBridge.snapshot().slicer.printers.includes(p.id)
+    );
+  const [printerId, setPrinterId] = useState(
+      () => printers.find((p) => p.id === (preferredPrinter || saved.printerId))?.id || printers[0]?.id || ''
+    ),
+    [profiles, setProfiles] = useState<Profiles | null>(null),
+    [profileError, setProfileError] = useState(''),
+    [process, setProcess] = useState(''),
+    [filament, setFilament] = useState(''),
+    [bedType, setBedType] = useState('');
+  const [project, setProject] = useState<ProjectColor[]>([]),
+    [projectLoading, setProjectLoading] = useState(() => /\.3mf$/i.test(model.name)),
+    [tab, setTab] = useState<keyof typeof groups | 'basics'>('basics'),
+    [more, setMore] = useState<Record<string, string>>(saved.more || {}),
+    [copies, setCopies] = useState(saved.copies || 1),
+    [infill, setInfill] = useState(saved.infill ?? 15),
+    [supports, setSupports] = useState(saved.supports || 'off'),
+    [walls, setWalls] = useState(saved.walls || 2),
+    [brim, setBrim] = useState(!!saved.brim),
+    [orient, setOrient] = useState(!!saved.orient),
+    [vase, setVase] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [result, setResult] = useState<Result | null>(null);
+  useEffect(() => {
+    if (!printerId) return;
+    let active = true;
+    setProfiles(null);
+    setProcess('');
+    setFilament('');
+    setProfileError('');
+    api<Profiles>(`/api/slicer/profiles?printerId=${encodeURIComponent(printerId)}`)
+      .then((data) => {
+        if (!active) return;
+        const memory = saved.byPrinter?.[printerId];
+        setProfiles(data);
+        setProcess(memory && data.processes.includes(memory.process) ? memory.process : data.defaults.process);
+        setFilament(memory && data.filaments.includes(memory.filament) ? memory.filament : data.defaults.filament);
+        setBedType(
+          memory?.bedType && data.bedTypes?.some((b) => b.value === memory.bedType)
+            ? memory.bedType
+            : data.defaults.bedType || data.bedTypes?.[0]?.value || ''
+        );
+      })
+      .catch((err: Error) => {
+        if (active) setProfileError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [printerId]);
+  useEffect(() => {
+    if (!/\.3mf$/i.test(model.name)) return;
+    let active = true;
+    api<ProjectColor[]>(`/api/library/${encodeURIComponent(model.id)}/project`)
+      .then((colors) => {
+        if (active && colors.length) {
+          setProject(colors);
+          setCopies(1);
+          setVase(false);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setProjectLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [model.id, model.name]);
+  const printer = printers.find((p) => p.id === printerId),
+    canPrint = !!printer?.online && !!printer.capabilities?.files && ['idle', 'completed'].includes(printer.status);
+  const setOption = (key: string, value: string) => setMore((old) => ({ ...old, [key]: value }));
+  const options = (list: string[]) => {
+    const imported = new Set(profiles?.imported || []),
+      mine = list.filter((value) => imported.has(value)),
+      stock = list.filter((value) => !imported.has(value)),
+      entries = (names: string[]) =>
+        names.map((value) => (
+          <option key={value} value={value}>
+            {value.replace(/ @.*$/, '')}
+          </option>
+        ));
+    return mine.length ? (
+      <>
+        <optgroup label="Imported">{entries(mine)}</optgroup>
+        <optgroup label="Stock">{entries(stock)}</optgroup>
+      </>
+    ) : (
+      entries(stock)
+    );
+  };
+  const field = (key: string) =>
+    choices[key] ? (
+      <label key={key}>
+        {labels[key]}
+        <select
+          value={more[key] || ''}
+          disabled={
+            (vase && ['ironing', 'supportWhere'].includes(key)) || (key === 'supportWhere' && supports === 'off')
+          }
+          onChange={(event) => setOption(key, event.target.value)}
+        >
+          <option value="">From the preset</option>
+          {choices[key].map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : (
+      <label key={key}>
+        {numberFields[key][0]}
+        <input
+          type="number"
+          min={numberFields[key][1]}
+          max={numberFields[key][2]}
+          placeholder="Preset"
+          disabled={
+            (vase && ['topLayers', 'supportAngle'].includes(key)) ||
+            (key === 'supportAngle' && supports === 'off') ||
+            (key === 'brimWidth' && !brim)
+          }
+          value={more[key] || ''}
+          onChange={(event) => setOption(key, event.target.value)}
+        />
+      </label>
+    );
+  const slice = async () => {
+    if (!process || !filament || !printerId) return;
+    const body = {
+      printerId,
+      process,
+      filament,
+      bedType: bedType || undefined,
+      copies: vase ? 1 : Number(copies) || 1,
+      orient,
+      options: {
+        infill: Number(infill),
+        supports,
+        brim,
+        walls: Number(walls) || 2,
+        infillPattern: more.infillPattern || '',
+        topLayers: more.topLayers || '',
+        bottomLayers: more.bottomLayers || '',
+        seam: more.seam || '',
+        ironing: more.ironing || '',
+        fuzzySkin: more.fuzzySkin || '',
+        supportAngle: more.supportAngle || '',
+        ...(more.supportWhere ? { supportBuildPlateOnly: more.supportWhere === 'plate' } : {}),
+        brimWidth: more.brimWidth || '',
+        skirtLoops: more.skirtLoops || '',
+        vase,
+      },
+    };
+    const memory = {
+      printerId,
+      copies: Number(copies) || 1,
+      infill,
+      supports,
+      brim,
+      walls,
+      orient,
+      more,
+      byPrinter: { ...saved.byPrinter, [printerId]: { process, filament, bedType } },
+    };
+    try {
+      localStorage.setItem('lastSlice', JSON.stringify(memory));
+    } catch {
+      /* storage unavailable */
+    }
+    setBusy(true);
+    setError('');
+    setTab('basics');
+    try {
+      setResult(await api<Result>(`/api/library/${encodeURIComponent(model.id)}/slice`, 'POST', body));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal titleId="slice-title" onClose={close} busy={busy} className="slice-dialog">
+      <Modal.Body className="form">
+        <h3 id="slice-title">Slice {model.name}</h3>
+        {!result && (
+          <>
+            <div className="seg seg-full" role="tablist" aria-label="Slice settings">
+              {(['basics', 'strength', 'surface', 'support'] as const).map((name) => (
+                <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
+                  {name[0].toUpperCase() + name.slice(1)}{' '}
+                  {name !== 'basics' && (
+                    <span className="count">
+                      {groups[name].filter((key) => more[key]).length + (name === 'surface' && vase ? 1 : 0) || ''}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <div className="sd-panel" hidden={tab !== 'basics'}>
+              <div className="form-row">
+                <label>
+                  Printer
+                  <select value={printerId} onChange={(event) => setPrinterId(event.target.value)}>
+                    {printers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Quality
+                  <select value={process} onChange={(event) => setProcess(event.target.value)}>
+                    {profiles ? options(profiles.processes) : <option value="">{profileError || 'Loading…'}</option>}
+                  </select>
+                </label>
+              </div>
+              <div className="form-row">
+                <label hidden={!!project.length}>
+                  Filament
+                  <select value={filament} onChange={(event) => setFilament(event.target.value)}>
+                    {profiles && options(profiles.filaments)}
+                  </select>
+                </label>
+                <label>
+                  Build plate
+                  <select value={bedType} onChange={(event) => setBedType(event.target.value)}>
+                    {profiles?.bedTypes?.map((bed) => (
+                      <option key={bed.value} value={bed.value}>
+                        {bed.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {!!project.length && (
+                <div className="sd-project">
+                  <p className="pd-section">Colors from this project</p>
+                  <div className="sd-project-colors">
+                    {project.map((color) => (
+                      <span key={color.index} className="sd-color" title={color.preset || ''}>
+                        <span className="swatch" style={{ background: color.color }} />
+                        {color.index + 1} · {color.type || 'Filament'}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="dlg-hint">
+                    The file's colors and part assignments are kept. You'll match them to your slots when you print.
+                  </p>
+                </div>
+              )}
+              <div className="form-row">
+                <label>
+                  Copies on the plate
+                  <input
+                    type="number"
+                    min="1"
+                    max="64"
+                    value={copies}
+                    disabled={vase || !!project.length}
+                    onChange={(event) => setCopies(Number(event.target.value))}
+                  />
+                </label>
+                <label>
+                  Infill {infill}%
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={infill}
+                    disabled={vase}
+                    onChange={(event) => setInfill(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <div className="form-row">
+                <label>
+                  Supports
+                  <select value={supports} disabled={vase} onChange={(event) => setSupports(event.target.value)}>
+                    <option value="off">Off</option>
+                    <option value="normal">Normal (auto)</option>
+                    <option value="tree">Tree (auto)</option>
+                  </select>
+                </label>
+                <label>
+                  Walls
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={walls}
+                    disabled={vase}
+                    onChange={(event) => setWalls(Number(event.target.value))}
+                  />
+                </label>
+              </div>
+              <label className="check">
+                <input type="checkbox" checked={brim} onChange={(event) => setBrim(event.target.checked)} /> Brim
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={orient} onChange={(event) => setOrient(event.target.checked)} />{' '}
+                Auto-orient the model
+              </label>
+              {vase && <p className="dlg-hint">Vase mode is on, so copies, infill, walls and supports don't apply.</p>}
+            </div>
+            {(['strength', 'surface', 'support'] as const).map((name) => (
+              <div key={name} className="sd-panel" hidden={tab !== name}>
+                <p className="dlg-hint">Blank or “From the preset” uses the quality preset.</p>
+                {groups[name].map(field)}
+                {name === 'surface' && (
+                  <>
+                    <label className="check">
+                      <input type="checkbox" checked={vase} onChange={(event) => setVase(event.target.checked)} /> Vase
+                      mode: one continuous spiral wall, open top
+                    </label>
+                    <p className="dlg-hint">Vase mode needs one solid part and one copy. It's off again next time.</p>
+                  </>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+        {busy && <p className="sd-status">Slicing for {printer?.name}. Large models can take a few minutes.</p>}
+        {error && (
+          <p className="sd-status bad" role="alert">
+            {error}
+          </p>
+        )}
+        {result && (
+          <div className="sd-status ok">
+            <strong>Sliced</strong>{' '}
+            {[
+              result.estimate,
+              result.grams && `${Math.round(result.grams)} g`,
+              `${result.copies} ${result.copies === 1 ? 'copy' : 'copies'}`,
+              result.colors && result.colors.length > 1 && `${result.colors.length} colors`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            <span className="lib-sub">
+              {[
+                result.bedTemp != null && `Bed ${result.bedTemp}°C`,
+                result.nozzleTemp && `nozzle ${result.nozzleTemp}°C`,
+                result.bedType,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <span className="lib-sub">{result.name}</span>
+            {result.bedTemp != null && result.bedTemp < 45 && (
+              <span className="err">Heads up: the bed only heats to {result.bedTemp}°C on this plate setting.</span>
+            )}
+            <Button
+              variant="primary"
+              disabled={!canPrint || busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await api(`/api/library/${encodeURIComponent(result.id)}/send`, 'POST', { printerId });
+                  close();
+                  setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, result.name), 0);
+                } catch (err) {
+                  setError((err as Error).message);
+                  setBusy(false);
+                }
+              }}
+            >
+              Send & print…
+            </Button>
+          </div>
+        )}
+        <Modal.Actions>
+          {!result && (Object.values(more).some(Boolean) || vase) && (
+            <Button
+              variant="ghost"
+              className="grow-left"
+              disabled={busy}
+              onClick={() => {
+                setMore({});
+                setVase(false);
+              }}
+            >
+              Reset to preset
+            </Button>
+          )}
+          <Button variant="ghost" disabled={busy} onClick={close}>
+            {result ? 'Done' : 'Cancel'}
+          </Button>
+          {!result && (
+            <Button
+              variant="primary"
+              disabled={busy || projectLoading || !profiles || !process || !filament}
+              onClick={() => void slice()}
+            >
+              Slice
+            </Button>
+          )}
+        </Modal.Actions>
+      </Modal.Body>
+    </Modal>
+  );
+}
+export function SliceDialogHost() {
+  const [request, setRequest] = useState<{ model: LibraryItem; preferredPrinter?: string } | null>(null);
+  useEffect(() => {
+    const open = (event: Event) =>
+      setRequest((event as CustomEvent<{ model: LibraryItem; preferredPrinter?: string }>).detail);
+    window.addEventListener('hub:slice', open);
+    return () => window.removeEventListener('hub:slice', open);
+  }, []);
+  return (
+    request && (
+      <SliceDialog model={request.model} preferredPrinter={request.preferredPrinter} close={() => setRequest(null)} />
+    )
+  );
+}
