@@ -17,6 +17,7 @@ const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
 const { AuthStore, allowed } = require('./lib/auth');
+const { ExpenseStore } = require('./lib/expenses');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -56,6 +57,7 @@ const library = new Library(dataDir);
 library.startThumbs();
 const spools = new SpoolStore(dataDir, jobs);
 const auth = new AuthStore(dataDir);
+const expenses = new ExpenseStore(dataDir);
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
@@ -506,6 +508,7 @@ const STATIC = {
   '/setup.js': ['public/setup.js', 'text/javascript; charset=utf-8'],
   '/timelapses.js': ['public/timelapses.js', 'text/javascript; charset=utf-8'],
   '/profiles.js': ['public/profiles.js', 'text/javascript; charset=utf-8'],
+  '/finance.js': ['public/finance.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/login.js': ['public/login.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
@@ -583,6 +586,36 @@ async function handle(req, res) {
   }
   if (!ctx) return json(res, 401, { error: 'Sign in required' }, { 'Set-Cookie': clearCookie(req) });
   if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
+
+  if (parts[1] === 'expenses' && parts.length === 2 && req.method === 'POST') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register expenses' });
+    try {
+      const result = expenses.create(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id));
+      return json(res, result.created ? 201 : 200, result.expense);
+    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+  }
+  if (parts[1] === 'statement' && parts.length === 2 && req.method === 'GET') {
+    const rawOffset = url.searchParams.get('offset') ?? '0';
+    if (!/^\d{1,9}$/.test(rawOffset)) return json(res, 400, { error: 'Invalid offset' });
+    return json(res, 200, expenses.statement(ctx.user.id, Number(rawOffset)));
+  }
+  if (parts[1] === 'balance' && parts.length === 2 && req.method === 'GET') {
+    return json(res, 200, { cents: expenses.balance(ctx.user.id) });
+  }
+  if (parts[1] === 'member-statement' && parts.length === 3 && req.method === 'GET') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can review another member’s statement' });
+    if (!auth.getUser(parts[2])) return json(res, 404, { error: 'Unknown member' });
+    const rawOffset = url.searchParams.get('offset') ?? '0';
+    if (!/^\d{1,9}$/.test(rawOffset)) return json(res, 400, { error: 'Invalid offset' });
+    return json(res, 200, { balance: expenses.balance(parts[2]), entries: expenses.statement(parts[2], Number(rawOffset)) });
+  }
+  if (parts[1] === 'financial-entries' && parts.length === 2 && req.method === 'POST') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register financial entries' });
+    try {
+      const result = expenses.record(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id));
+      return json(res, result.created ? 201 : 200, { id: result.id });
+    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+  }
 
   if (url.pathname === '/api/printers' && req.method === 'GET') return json(res, 200, snapshot());
 

@@ -88,6 +88,53 @@ test('allowed() treats doubled slashes as one', () => {
   assert.equal(allowed('viewer', 'POST', '/api/printers/x/pause'), false);
 });
 
+test('common expenses are admin-only, retry-safe and private to each member', async () => {
+  const hub = await startHub();
+  try {
+    const first = (await hub.call('/api/users', { body: { username: 'member-a', password: 'member-pass-a', role: 'viewer' }, cookie: hub.admin })).data;
+    const second = (await hub.call('/api/users', { body: { username: 'member-b', password: 'member-pass-b', role: 'viewer' }, cookie: hub.admin })).data;
+    const operator = (await hub.call('/api/users', { body: { username: 'oper', password: 'operator-pass-1', role: 'operator' }, cookie: hub.admin })).data;
+    assert.ok(operator.id);
+    const a = (await hub.call('/api/auth/login', { body: { username: 'member-a', password: 'member-pass-a' } })).cookie;
+    const b = (await hub.call('/api/auth/login', { body: { username: 'member-b', password: 'member-pass-b' } })).cookie;
+    const op = (await hub.call('/api/auth/login', { body: { username: 'oper', password: 'operator-pass-1' } })).cookie;
+    const body = { requestId: 'expense-request-0001', description: 'Shared filament', totalCents: 1001, members: [{ id: first.id, weight: '1' }, { id: second.id, weight: '1' }] };
+    assert.equal((await hub.call('/api/expenses', { body, cookie: op })).status, 403);
+    assert.equal((await hub.call('/api/expenses', { body, cookie: a })).status, 403);
+    const made = await hub.call('/api/expenses', { body, cookie: hub.admin });
+    assert.equal(made.status, 201);
+    assert.equal(made.data.shares.reduce((sum, share) => sum + share.cents, 0), 1001);
+    const retry = await hub.call('/api/expenses', { body, cookie: hub.admin });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.data.id, made.data.id);
+    assert.equal((await hub.call('/api/expenses', { body: { ...body, totalCents: 2000 }, cookie: hub.admin })).status, 409);
+    const statementA = await hub.call('/api/statement', { cookie: a });
+    const statementB = await hub.call('/api/statement', { cookie: b });
+    assert.equal(statementA.data.length, 1);
+    assert.equal(statementB.data.length, 1);
+    assert.equal(statementA.data[0].cents + statementB.data[0].cents, 1001);
+    assert.equal(JSON.stringify(statementA.data).includes(second.id), false);
+    assert.equal((await hub.call(`/api/statement/${second.id}`, { cookie: a })).status, 404);
+    assert.deepEqual((await hub.call('/api/statement', { cookie: op })).data, []);
+    assert.equal((await hub.call('/api/statement')).status, 401);
+    const payment = { requestId: 'payment-request-0001', userId: first.id, kind: 'payment', cents: 100, description: 'Transferência' };
+    assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: op })).status, 403);
+    assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: hub.admin })).status, 201);
+    assert.equal((await hub.call('/api/financial-entries', { body: payment, cookie: hub.admin })).status, 200);
+    assert.equal((await hub.call('/api/financial-entries', { body: { ...payment, cents: 200 }, cookie: hub.admin })).status, 409);
+    assert.equal((await hub.call('/api/balance', { cookie: a })).data.cents, statementA.data[0].cents - 100);
+    const reverse = { requestId: 'reversal-request-001', userId: first.id, kind: 'reversal', originalId: `expense:${made.data.id}`, description: 'Correção' };
+    assert.equal((await hub.call('/api/financial-entries', { body: reverse, cookie: hub.admin })).status, 201);
+    assert.equal((await hub.call('/api/financial-entries', { body: { ...reverse, requestId: 'reversal-request-002' }, cookie: hub.admin })).status, 409);
+    assert.equal((await hub.call('/api/balance', { cookie: a })).data.cents, -100);
+    assert.equal((await hub.call('/api/balance', { cookie: b })).data.cents, statementB.data[0].cents);
+    assert.equal((await hub.call(`/api/member-statement/${second.id}`, { cookie: a })).status, 403);
+    const review = await hub.call(`/api/member-statement/${second.id}`, { cookie: hub.admin });
+    assert.equal(review.status, 200);
+    assert.equal(review.data.balance, statementB.data[0].cents);
+  } finally { hub.stop(); }
+});
+
 test('wrong passwords lock the address, not the account, and old entries go', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-'));
   try {

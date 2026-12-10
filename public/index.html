@@ -21,6 +21,7 @@
       <a href="#printers" data-view="printers">Printers</a>
       <a href="#library" data-view="library">Library</a>
       <a href="#jobs" data-view="jobs">Job log</a>
+      <a href="#statement" data-view="statement">Extrato</a>
       <a href="#timelapses" data-view="timelapses">Timelapses</a>
       <a href="#settings" data-view="settings" id="nav-settings" hidden>Settings</a>
     </nav>
@@ -30,6 +31,42 @@
   </header>
 
   <main id="grid" class="grid view" data-view="printers" aria-live="polite"></main>
+
+  <section class="view page narrow" data-view="statement" hidden>
+    <h2 class="page-h">Extrato</h2>
+    <section class="panel">
+      <h3>Saldo: <span id="finance-balance">—</span></h3>
+      <p class="dlg-hint">Saldo positivo é valor a pagar; saldo negativo é crédito.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Origem</th><th>Descrição</th><th>Valor</th></tr></thead><tbody id="finance-rows"></tbody></table></div>
+      <button class="btn" type="button" id="finance-more" hidden>Mais lançamentos</button>
+    </section>
+    <section class="panel" id="finance-admin" hidden>
+      <h3>Registrar despesa comum</h3>
+      <form class="form" id="finance-expense">
+        <label>Descrição <input name="description" maxlength="200" required></label>
+        <label>Total em centavos <input name="cents" type="number" min="1" step="1" required></label>
+        <fieldset><legend>Pesos dos sócios (em branco para não incluir)</legend><div id="finance-members"></div></fieldset>
+        <div><button class="btn primary" type="submit">Registrar despesa</button></div>
+      </form>
+      <h3>Registrar pagamento</h3>
+      <form class="form" id="finance-payment">
+        <label>Sócio <select name="userId" required></select></label>
+        <label>Valor em centavos <input name="cents" type="number" min="1" step="1" required></label>
+        <label>Descrição <input name="description" maxlength="200" required></label>
+        <div><button class="btn primary" type="submit">Registrar</button></div>
+      </form>
+      <h3>Estornar lançamento</h3>
+      <form class="form" id="finance-reversal">
+        <label>Sócio <select name="userId" required></select></label>
+        <label>Identificador do lançamento <input name="originalId" required></label>
+        <label>Motivo <input name="description" maxlength="200" required></label>
+        <div><button class="btn primary" type="submit">Registrar estorno</button></div>
+      </form>
+      <p class="dlg-hint">O identificador aparece no extrato individual, abaixo da descrição. O lançamento original permanece registrado.</p>
+      <label>Consultar extrato de sócio <select id="finance-review-user"></select></label>
+      <div id="finance-review" aria-live="polite"></div>
+    </section>
+  </section>
 
   <section class="view ctl" data-view="control" hidden>
     <div class="ctl-top">
@@ -838,6 +875,7 @@
   <script src="/setup.js"></script>
   <script src="/timelapses.js"></script>
   <script src="/profiles.js"></script>
+  <script src="/finance.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

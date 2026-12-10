@@ -379,7 +379,7 @@ function showView() {
   // The old Totals page is now a tab of the job log.
   if (location.hash === '#totals') history.replaceState(null, '', '#jobs/items');
   const [view, arg] = (location.hash.slice(1) || 'printers').split('/');
-  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles'].includes(view) ? view : 'printers';
+  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'statement'].includes(view) ? view : 'printers';
   if (known === 'control') {
     // Printers arrive over SSE; open once the card exists.
     const id = decodeURIComponent(arg || '');
@@ -397,6 +397,7 @@ function showView() {
   if (known === 'storage') renderStorage();
   if (known === 'profiles') Profiles.render();
   if (known === 'timelapses') Timelapses.render();
+  if (known === 'statement') Finance.render();
   if (known === 'settings') {
     Setup.render();
     if (arg === 'add') { history.replaceState(null, '', '#settings'); Setup.open(); }
