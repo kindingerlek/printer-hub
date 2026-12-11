@@ -202,12 +202,12 @@ test('slicing dialog presents basic and advanced settings for simulated printer'
 
 test('React header reflects role, connection, and selected section', () => {
   const admin = componentModule.exports.renderHeader('admin', 'settings');
-  assert.match(admin, /data-view="settings" aria-current="page"/);
+  assert.match(admin, /class="menu-trigger" href="#settings" aria-current="true"/);
   assert.match(admin, /class="conn live"/);
   assert.match(admin, /alex/);
   const member = componentModule.exports.renderHeader('member', 'printers');
-  assert.match(member, /data-view="settings" hidden=""/);
-  assert.match(member, /data-view="printers" aria-current="page"/);
+  assert.doesNotMatch(member, /href="#settings"/);
+  assert.match(member, /data-menu-trigger="production" aria-expanded="false" aria-current="true"/);
 });
 
 test('upload progress is rendered from React state', () => {
@@ -234,7 +234,7 @@ test('React application owns navigation and renders the active view', () => {
   global.document = { body: { dataset: { role: 'admin' } } };
   try {
     const html = componentModule.exports.renderApp();
-    assert.match(html, /data-view="jobs" aria-current="page"/);
+    assert.match(html, /data-menu-trigger="production" aria-expanded="false" aria-current="true"/);
     assert.match(html, /data-view="jobs"><div id="fork-jobs"/);
     assert.match(html, /data-view="library" hidden=""/);
     assert.match(html, /Add past prints/);
@@ -310,7 +310,8 @@ test('Portuguese translations cover navigation, printer controls and request dia
   await testI18n.changeLanguage('pt-BR');
   global.window = { PrinterDashboard: { recording: () => false } };
   try {
-    assert.match(renderHeader('admin', 'printers'), /Impressoras/);
+    assert.match(renderHeader('admin', 'printers'), /Produção/);
+    assert.match(renderHeader('admin', 'printers'), /Gestão/);
     assert.match(renderHeader('admin', 'printers'), /Configurações/);
     const printer = renderPrinter();
     assert.match(printer, /Imprimindo/);

@@ -19,6 +19,7 @@ import { SharedDialogHost } from './dialogs/SharedDialogs';
 import { SliceDialogHost } from './dialogs/SliceDialog';
 import { PreviewDialogHost } from './dialogs/PreviewDialog';
 import type { User } from './types';
+import { MenuBar } from './components/MenuBar';
 
 type Hub = { version: string; released?: string };
 type ChromeState = {
@@ -53,10 +54,6 @@ const currentView = () => {
 };
 export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
   const { t } = useTranslation();
-  const nav =
-    ({ control: 'printers', users: 'settings', storage: 'settings', profiles: 'settings' } as Record<string, string>)[
-      view
-    ] || view;
   const date = state.hub?.released
     ? new Date(`${state.hub.released}T12:00:00`).toLocaleDateString([], { dateStyle: 'medium' })
     : '';
@@ -94,27 +91,43 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
           </span>
         </div>
       </div>
-      <nav className="tabs" aria-label={t('Views')}>
-        {[
-          ['printers', 'Printers'],
-          ['library', 'Library'],
-          ['jobs', 'Job log'],
-          ['requests', 'Requests'],
-          ['statement', 'Statement'],
-          ['timelapses', 'Timelapses'],
-          ['settings', 'Settings'],
-        ].map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            data-view={id}
-            hidden={id === 'settings' && state.user?.role !== 'admin'}
-            aria-current={nav === id ? 'page' : 'false'}
-          >
-            {t(label)}
-          </a>
-        ))}
-      </nav>
+      <MenuBar
+        label={t('Views')}
+        groups={[
+          {
+            id: 'production',
+            label: t('Production'),
+            items: [
+              { id: 'printers', label: t('Printers'), current: view === 'printers' || view === 'control' },
+              ...(state.user?.role === 'member'
+                ? []
+                : [
+                    { id: 'library', label: t('Library'), current: view === 'library' },
+                    { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
+                    { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
+                  ]),
+            ],
+          },
+          {
+            id: 'management',
+            label: t('Management'),
+            items: [
+              { id: 'requests', label: t('Requests'), current: view === 'requests' },
+              { id: 'statement', label: t('Statement'), current: view === 'statement' },
+            ],
+          },
+          ...(state.user?.role === 'admin'
+            ? [
+                {
+                  id: 'settings',
+                  label: t('Settings'),
+                  href: '#settings',
+                  current: ['settings', 'users', 'storage', 'profiles'].includes(view),
+                },
+              ]
+            : []),
+        ]}
+      />
       <p className="summary">{summary}</p>
       <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
       <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
