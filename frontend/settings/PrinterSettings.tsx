@@ -151,101 +151,109 @@ export function PrinterDialog({
             }
           }}
         >
-          <label>
-            {i18n.t('Type')}{' '}
-            <select
-              value={type}
-              disabled={!!printer || busy}
-              onChange={(event) => {
-                const value = event.target.value;
-                setType(value);
-                const profile = types.find((entry) => entry.type === value)?.slicer;
-                changeVendor(profile?.vendor || '', profile?.machine);
-              }}
-            >
-              {types.map((entry) => (
-                <option key={entry.type} value={entry.type}>
-                  {i18n.t(entry.label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="dlg-hint">{selectedType?.help && i18n.t(selectedType.help)}</p>
-          <label>
-            {i18n.t('Name')}{' '}
-            <input
-              name="name"
-              maxLength={40}
-              required
-              placeholder={i18n.t('e.g. Voron 2.4')}
-              defaultValue={printer?.name || ''}
-              autoFocus
-            />
-          </label>
-          <div className="form" key={type}>
-            {selectedType?.fields.map((field) =>
-              field.type === 'checkbox' ? (
-                <label key={field.key} className="check">
-                  <input type="checkbox" name={field.key} defaultChecked={!!printer?.[field.key]} />
-                  {i18n.t(field.label)}
-                </label>
-              ) : (
-                <div className="ps-field" key={field.key}>
-                  <label>
-                    {i18n.t(field.label)}
-                    {field.required ? '' : ` (${i18n.t('optional')})`}
-                    <input
-                      name={field.key}
-                      type={field.type === 'password' ? 'password' : 'text'}
-                      defaultValue={field.type === 'password' ? '' : String(printer?.[field.key] ?? '')}
-                      placeholder={
-                        field.type === 'password' && printer?.[`${field.key}Set`]
-                          ? i18n.t('Saved — leave empty to keep it')
-                          : field.placeholder || ''
-                      }
-                      autoComplete={field.type === 'password' ? 'new-password' : 'off'}
-                      spellCheck={false}
-                      required={!!field.required && !(field.type === 'password' && printer?.[`${field.key}Set`])}
-                    />
-                  </label>
-                  {field.help && <p className="dlg-hint">{i18n.t(field.help)}</p>}
-                </div>
-              )
-            )}
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={timelapse} onChange={(event) => setTimelapse(event.target.checked)} />{' '}
-            {i18n.t('Record a timelapse of every print (printers with a camera)')}
-          </label>
-          <div className="form" hidden={!timelapse}>
-            <div className="form-row">
+          <section className="ps-section" aria-labelledby="ps-connection-title">
+            <h4 id="ps-connection-title">{i18n.t('Printer details')}</h4>
+            <div className="ps-field">
               <label>
-                {i18n.t('Take a frame')}{' '}
-                <select name="every" defaultValue={every}>
-                  {frameOptions.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {i18n.t(label)}
+                {i18n.t('Type')}{' '}
+                <select
+                  value={type}
+                  disabled={!!printer || busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setType(value);
+                    const profile = types.find((entry) => entry.type === value)?.slicer;
+                    changeVendor(profile?.vendor || '', profile?.machine);
+                  }}
+                >
+                  {types.map((entry) => (
+                    <option key={entry.type} value={entry.type}>
+                      {i18n.t(entry.label)}
                     </option>
                   ))}
                 </select>
               </label>
-              <label>
-                {i18n.t('Video length')}{' '}
-                <select name="length" defaultValue={length}>
-                  {lengthOptions.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {i18n.t(label)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {selectedType?.help && <p className="dlg-hint">{i18n.t(selectedType.help)}</p>}
             </div>
-            <p className="dlg-hint">
-              {i18n.t(
-                'Automatic is 10 seconds plus 5 per hour printed. A video can only be as long as its frames allow. Changes also apply to a print already running, but not to finished videos.'
+            <label>
+              {i18n.t('Name')}{' '}
+              <input
+                name="name"
+                maxLength={40}
+                required
+                placeholder={i18n.t('e.g. Voron 2.4')}
+                defaultValue={printer?.name || ''}
+                autoFocus
+              />
+            </label>
+            <div className="form" key={type}>
+              {selectedType?.fields.map((field) =>
+                field.type === 'checkbox' ? (
+                  <label key={field.key} className="check">
+                    <input type="checkbox" name={field.key} defaultChecked={!!printer?.[field.key]} />
+                    {i18n.t(field.label)}
+                  </label>
+                ) : (
+                  <div className="ps-field" key={field.key}>
+                    <label>
+                      {i18n.t(field.label)}
+                      {field.required ? '' : ` (${i18n.t('optional')})`}
+                      <input
+                        name={field.key}
+                        type={field.type === 'password' ? 'password' : 'text'}
+                        defaultValue={field.type === 'password' ? '' : String(printer?.[field.key] ?? '')}
+                        placeholder={
+                          field.type === 'password' && printer?.[`${field.key}Set`]
+                            ? i18n.t('Saved — leave empty to keep it')
+                            : field.placeholder || ''
+                        }
+                        autoComplete={field.type === 'password' ? 'new-password' : 'off'}
+                        spellCheck={false}
+                        required={!!field.required && !(field.type === 'password' && printer?.[`${field.key}Set`])}
+                      />
+                    </label>
+                    {field.help && <p className="dlg-hint">{i18n.t(field.help)}</p>}
+                  </div>
+                )
               )}
-            </p>
-          </div>
+            </div>
+          </section>
+          <section className="ps-section" aria-labelledby="ps-timelapse-title">
+            <h4 id="ps-timelapse-title">{i18n.t('Timelapse')}</h4>
+            <label className="check">
+              <input type="checkbox" checked={timelapse} onChange={(event) => setTimelapse(event.target.checked)} />{' '}
+              {i18n.t('Record a timelapse of every print (printers with a camera)')}
+            </label>
+            <div className="form" hidden={!timelapse}>
+              <div className="form-row">
+                <label>
+                  {i18n.t('Take a frame')}{' '}
+                  <select name="every" defaultValue={every}>
+                    {frameOptions.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {i18n.t(label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {i18n.t('Video length')}{' '}
+                  <select name="length" defaultValue={length}>
+                    {lengthOptions.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {i18n.t(label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="dlg-hint">
+                {i18n.t(
+                  'Automatic is 10 seconds plus 5 per hour printed. A video can only be as long as its frames allow. Changes also apply to a print already running, but not to finished videos.'
+                )}
+              </p>
+            </div>
+          </section>
           <fieldset className="ps-slicer">
             <legend>{i18n.t('Slice with')}</legend>
             <div className="form-row">

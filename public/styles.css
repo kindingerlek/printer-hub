@@ -818,6 +818,29 @@ dialog.printer-settings-dialog, dialog.request-create-dialog { max-height: min(6
 }
 .printer-settings-header h3, .request-create-header h3 { margin: 0; }
 .printer-settings-form, .request-create-form { min-height: 0; overflow-y: auto; overscroll-behavior-y: none; padding: 16px 20px 20px; }
+/* Printer setup: keep related help close to its field and separate sections. */
+dialog.printer-settings-dialog { max-height: min(760px, calc(100dvh - 32px)); }
+.printer-settings-content { max-height: min(758px, calc(100dvh - 34px)); }
+.printer-settings-header { padding: 20px 28px; }
+.printer-settings-form { display: flex; flex-direction: column; gap: 28px; padding: 26px 28px 28px; }
+.ps-section { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.ps-section + .ps-section { border-top: 1px solid var(--border); padding-top: 26px; }
+.ps-section h4 { margin: 0 0 2px; color: var(--text); font-size: 15px; font-weight: 650; }
+.ps-section > .form { gap: 20px; }
+.printer-settings-form label:not(.check) { gap: 7px; font-size: 13px; }
+.printer-settings-form label:not(.check) input, .printer-settings-form select { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 11px; }
+.printer-settings-form .dlg-hint { margin: 0; font-size: 13px; line-height: 1.5; }
+.printer-settings-form .ps-field { gap: 7px; }
+.printer-settings-form .form-row { gap: 16px; }
+.printer-settings-form .ps-slicer { padding: 18px; gap: 16px; }
+.printer-settings-form .ps-advanced { border-top: 1px solid var(--border); padding-top: 22px; }
+.printer-settings-form .dlg-actions { margin-top: 0; padding-top: 20px; border-top: 1px solid var(--border); }
+@media (max-width: 600px) {
+  .printer-settings-header { padding: 18px 20px; }
+  .printer-settings-form { padding: 22px 20px 24px; gap: 24px; }
+  .ps-section { gap: 18px; }
+  .ps-section .form-row { grid-template-columns: 1fr; }
+}
 .request-create-form textarea { width: 100%; min-height: 78px; box-sizing: border-box; resize: vertical; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); font: inherit; }
 .request-create-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ps-field { display: flex; flex-direction: column; gap: 4px; }
