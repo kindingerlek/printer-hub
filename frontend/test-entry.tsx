@@ -12,6 +12,7 @@ import { Button } from './components/Button';
 import { TimelapsesPage } from './timelapses/TimelapsesPage';
 import { PrinterCard } from './printers/PrintersPage';
 import { SlotRow } from './printing/PrintDialog';
+export { shortageDetails } from './printing/PrintDialog';
 import { FileDialog } from './printing/PrinterFilesDialog';
 export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
@@ -93,7 +94,15 @@ export function renderSlot() {
   return renderToStaticMarkup(
     <SlotRow
       color={{ index: 0, color: [0, 0, 0], material: 'PLA', slot: 1 }}
-      slots={[{ index: 1, color: [255, 255, 255], type: 'PETG', ready: false }]}
+      slots={[
+        {
+          index: 1,
+          color: [255, 255, 255],
+          type: 'PETG',
+          ready: false,
+          roll: { material: 'PLA', color: [255, 255, 255], brand: null, remainingGrams: 500, id: 'x' },
+        },
+      ]}
       selected="1"
       change={() => {}}
     />
@@ -251,4 +260,23 @@ export function renderQueue(items: QueueItem[], canReorder: boolean, pendingId: 
 
 export function renderNewRequestDialog() {
   return renderToStaticMarkup(<NewRequestDialog close={() => {}} created={() => {}} />);
+}
+
+export function renderSlotProblem(material: string | null, ready: boolean, reported: string) {
+  return renderToStaticMarkup(
+    <SlotRow
+      color={{ index: 0, color: [0, 0, 0], material: 'PLA', slot: 1 }}
+      slots={[
+        {
+          index: 1,
+          color: [0, 0, 0],
+          type: reported,
+          ready,
+          roll: material === null ? null : { id: 'test', material, color: [0, 0, 0], brand: null, remainingGrams: 500 },
+        },
+      ]}
+      selected="1"
+      change={() => {}}
+    />
+  );
 }

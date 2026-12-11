@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { useCurrency } from '../currency';
 import type { User } from '../types';
 import { FinanceDialog } from './FinanceDialog';
 import { Panel } from '../components/Panel';
@@ -11,6 +12,7 @@ import { money, pageSize } from './types';
 type Action = 'expense' | 'payment' | 'reversal';
 const pending: Record<string, { fingerprint: string; id: string }> = {};
 export function StatementPage() {
+  useCurrency();
   const [user, setUser] = useState<User | null>(null),
     [users, setUsers] = useState<User[]>([]),
     [balance, setBalance] = useState<number | null>(null);

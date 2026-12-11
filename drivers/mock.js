@@ -82,6 +82,10 @@ class MockDriver extends PrinterDriver {
         elapsed: s.status === 'preparing' ? null : Math.round(s.progress * 54),
         remaining: s.status === 'preparing' ? null : Math.round((100 - s.progress) * 54),
         ...(s.status === 'preparing' ? { stage: s.prepTicks > 4 ? 'Checking file' : 'Auto-leveling', estimate: 100 * 54 } : {}),
+        ...(this.cfg.multiColor && ['printing', 'paused'].includes(s.status) ? {
+          filamentTelemetry: { source: 'mock.supplies_usage', observedAt: Date.now(), lengthMm: Math.round(s.progress * 12),
+            slot: Number(this.lastStart?.mapping?.[0] ?? 0), slotObservedAt: Date.now() },
+        } : {}),
         grams: 20, // like the AD5M's own job filament estimate
         thumb: false,
       } : null,

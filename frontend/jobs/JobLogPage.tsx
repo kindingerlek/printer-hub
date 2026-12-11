@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { PastPrintDialog } from './PastPrintDialog';
+import { FilamentAssessmentDialog } from './FilamentAssessmentDialog';
 import { duration, filterJobs, hours, summarizeJobs } from './model';
 import type { Job, JobPrinter } from './model';
 
@@ -48,6 +49,7 @@ function JobRow({
   patch: (job: Job, body: object) => void;
   remove: (job: Job) => void;
 }) {
+  const [review, setReview] = useState(false);
   const printer = printers.find((entry) => entry.id === job.printerId);
   const slots = (job.filament || job.filamentPlan || []).map((entry) =>
     entry.slot == null
@@ -130,6 +132,12 @@ function JobRow({
       </td>
       <td className="actions">
         <div className="row-actions">
+          {!job.manual && (
+            <Button size="small" variant="ghost" onClick={() => setReview(true)}>
+              {i18n.t('Filament estimate')}
+            </Button>
+          )}
+          {review && <FilamentAssessmentDialog job={job} close={() => setReview(false)} />}
           {!job.manual && job.outcome !== 'printing' && <ReprintButton job={job} printers={printers} />}
           {job.outcome !== 'printing' && (
             <Button size="small" variant="ghost" onClick={() => remove(job)}>

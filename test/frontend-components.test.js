@@ -78,11 +78,19 @@ test('printer card renders simulated job status and actions', () => {
   } finally { delete global.window; }
 });
 
-test('print options warn about empty, incompatible and mismatched slots', () => {
-  const html = renderSlot();
-  assert.match(html, /this slot is empty/);
-  assert.match(html, /the file wants PLA/);
-  assert.match(html, /different color/);
+test('print options explain each slot problem independently', () => {
+  const empty = componentModule.exports.renderSlotProblem('PLA', false, 'PLA');
+  assert.match(empty, /printer reports that this slot is empty/);
+  assert.doesNotMatch(empty, /registered roll material is missing|registered roll is/);
+  const missing = componentModule.exports.renderSlotProblem(null, true, 'PLA');
+  assert.match(missing, /No roll is registered/);
+  const unknown = componentModule.exports.renderSlotProblem('', true, 'PLA');
+  assert.match(unknown, /material is missing or not recognized/);
+  const mismatch = componentModule.exports.renderSlotProblem('PETG', true, 'PLA');
+  assert.match(mismatch, /registered roll is PETG, but the file requires PLA/);
+  const deviceMismatch = componentModule.exports.renderSlotProblem('PLA', true, 'PETG');
+  assert.match(deviceMismatch, /printer reports PETG in this slot/);
+  assert.doesNotMatch(deviceMismatch, /registered roll material is missing/);
 });
 
 test('printer file picker renders upload, filtering and confirmation options', () => {
@@ -319,4 +327,10 @@ test('Portuguese translations cover navigation, printer controls and request dia
     delete global.window;
     await testI18n.changeLanguage('en');
   }
+});
+
+
+test('shortage preview combines colors on the same roll and respects remaining balance', () => {
+  const options = { colors: [{ index: 0, grams: 6.5 }, { index: 1, grams: 4 }], slots: [{ index: 1, roll: { id: 'roll', remainingGrams: 10 } }] };
+  assert.deepEqual(componentModule.exports.shortageDetails(options, { 0: '1', 1: '1' }), [{ slot: 1, rollId: 'roll', requiredGrams: 10.5, remainingGrams: 10 }]);
 });

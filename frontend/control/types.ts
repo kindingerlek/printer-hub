@@ -47,6 +47,8 @@ export interface Spool {
   brand?: string;
   percent?: number | null;
   spoolmanId?: number;
+  spoolmanMissing?: boolean;
+  spoolmanArchived?: boolean;
   spoolmanUpdatedAt?: number;
   stale?: boolean;
   remainingGrams: number | null;

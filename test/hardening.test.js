@@ -322,3 +322,19 @@ test('Kobra X: a driver stopped while connecting stays stopped', async () => {
   assert.equal(d.retryTimer, undefined, 'no reconnect is scheduled');
   assert.equal(d.client, undefined);
 });
+
+test('currency display setting is shared, admin-only and leaves balances unchanged', async () => {
+  const hub = await startHub();
+  try {
+    const user = (await hub.call('/api/users', { body: { username: 'currency-member', password: 'member-pass-a', role: 'member' }, cookie: hub.admin })).data;
+    const member = (await hub.call('/api/auth/login', { body: { username: 'currency-member', password: 'member-pass-a' } })).cookie;
+    assert.equal((await hub.call('/api/display-settings', { cookie: member })).data.currency, 'BRL');
+    assert.equal((await hub.call('/api/display-settings', { method: 'PATCH', body: { currency: 'USD' }, cookie: member })).status, 403);
+    assert.equal((await hub.call('/api/display-settings', { method: 'PATCH', body: { currency: 'XYZ' }, cookie: hub.admin })).status, 400);
+    const before = (await hub.call('/api/balance', { cookie: member })).data.cents;
+    assert.equal((await hub.call('/api/display-settings', { method: 'PATCH', body: { currency: 'USD' }, cookie: hub.admin })).data.currency, 'USD');
+    assert.equal((await hub.call('/api/display-settings', { cookie: member })).data.currency, 'USD');
+    assert.equal((await hub.call('/api/balance', { cookie: member })).data.cents, before);
+    assert.ok(user.id);
+  } finally { hub.stop(); }
+});

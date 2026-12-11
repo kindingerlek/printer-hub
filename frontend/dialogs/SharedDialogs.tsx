@@ -4,6 +4,7 @@ import { Trans } from 'react-i18next';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { SpoolSelect } from '../components/SpoolSelect';
 import type { ControlPrinter, Slot, Spool } from '../control/types';
 
 type Confirm = { name: string; file: string; confirm: () => void };
@@ -19,11 +20,16 @@ type CatalogFilament = {
 };
 type Roll = { mode: 'new' | 'adjust'; state: ControlPrinter; slot: Slot; roll?: Spool };
 export function RollDialog({ request, close }: { request: Roll; close: () => void }) {
-  const { mode, state, slot, roll } = request,
+  const { mode, state, slot, roll: initialRoll } = request,
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [roll, setRoll] = useState(initialRoll);
   const [external, setExternal] = useState<
-    { id: number; remaining_weight: number | null; filament?: { name?: string; material?: string } }[]
+    {
+      id: number;
+      remaining_weight: number | null;
+      filament?: { name?: string; material?: string; color_hex?: string | null; vendor?: { name?: string } | null };
+    }[]
   >([]);
   const [externalId, setExternalId] = useState('');
   const [spoolmanStatus, setSpoolmanStatus] = useState<'loading' | 'ready' | 'unconfigured' | 'unavailable'>('loading');
@@ -53,23 +59,50 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [creationUncertain, setCreationUncertain] = useState(false);
   useEffect(() => {
-    if (mode === 'new')
+    if (mode !== 'new') return;
+    let active = true;
+    let sequence = 0;
+    const refresh = () => {
+      const current = ++sequence;
       api<{ configured: boolean; spools: typeof external }>('/api/spoolman')
         .then((result) => {
+          if (!active || current !== sequence) return;
           setExternal(result.spools);
           setConfigured(result.configured);
           setSpoolmanStatus(result.configured ? 'ready' : 'unconfigured');
           if (result.configured) {
             api<typeof buyers>('/api/spoolman/buyers')
-              .then(setBuyers)
-              .catch(() => setError(i18n.t('Could not load buyers')));
+              .then((items) => {
+                if (active && current === sequence) setBuyers(items);
+              })
+              .catch(() => {});
             api<typeof filaments>('/api/spoolman/filaments')
-              .then(setFilaments)
-              .catch(() => setError(i18n.t('Could not load Spoolman filaments')));
+              .then((items) => {
+                if (active && current === sequence) setFilaments(items);
+              })
+              .catch(() => {
+                if (active && current === sequence) setError(i18n.t('Could not load Spoolman filaments'));
+              });
           }
         })
-        .catch(() => setSpoolmanStatus('unavailable'));
+        .catch(() => {
+          if (active && current === sequence) setSpoolmanStatus('unavailable');
+        });
+    };
+    refresh();
+    window.addEventListener('hub:spoolman-change', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('hub:spoolman-change', refresh);
+    };
   }, [mode]);
+  useEffect(() => {
+    if (!initialRoll) return;
+    const refresh = () =>
+      setRoll(window.ControlBridge?.spools().find((item) => item.id === initialRoll.id) || initialRoll);
+    window.addEventListener('hub:spools', refresh);
+    return () => window.removeEventListener('hub:spools', refresh);
+  }, [initialRoll]);
   useEffect(() => {
     if (externalId !== 'create') return;
     let active = true;
@@ -102,6 +135,11 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const where = slot.single ? state.name : `${state.name}, slot ${slot.index + 1}`;
   const hex = (color?: number[] | null) =>
     '#' + (color || [204, 204, 204]).map((value) => Math.round(value).toString(16).padStart(2, '0')).join('');
+  const selectedSpoolUnavailable =
+    externalId !== '' &&
+    externalId !== 'local' &&
+    externalId !== 'create' &&
+    !external.some((item) => String(item.id) === externalId);
   const capacity =
     roll?.capacityGrams && [1000, 750, 500, 250, 2000, 3000].includes(roll.capacityGrams) ? roll.capacityGrams : 1000;
   return (
@@ -124,6 +162,27 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
           onSubmit={async (event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
+            if (mode === 'new') {
+              const description =
+                externalId === 'create'
+                  ? selection === 'custom'
+                    ? `${data.get('customName') || i18n.t('Custom filament')} · ${data.get('customMaterial') || ''}`
+                    : selectedCatalog
+                      ? `${selectedCatalog.manufacturer} · ${selectedCatalog.name} · ${selectedCatalog.material}`
+                      : `${selectedLocal?.vendor?.name || ''} · ${selectedLocal?.name || selectedLocal?.material || ''}`
+                  : externalId === 'local'
+                    ? `${data.get('material') || i18n.t('Unknown')} · ${data.get('brand') || i18n.t('Local roll')}`
+                    : `Spoolman #${externalId} · ${external.find((item) => String(item.id) === externalId)?.filament?.name || ''}`;
+              if (
+                !confirm(
+                  i18n.t(
+                    'Set {{roll}} in {{where}}?\n\nConfirm this matches the roll physically loaded in the machine.',
+                    { roll: description, where }
+                  )
+                )
+              )
+                return;
+            }
             setBusy(true);
             setError('');
             try {
@@ -215,6 +274,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                 await api(`/api/spools/${encodeURIComponent(roll!.id)}`, 'PATCH', {
                   remainingGrams: Number(data.get('adjust')),
                 });
+              if (mode === 'new') window.dispatchEvent(new Event('hub:roll-saved'));
               close();
             } catch (err) {
               setError((err as Error).message);
@@ -231,34 +291,42 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               )}
               {spoolmanStatus !== 'loading' && (
                 <>
-                  <label>
-                    {i18n.t('Choose a roll')}
-                    <select
+                  <div className="spool-field">
+                    <span>{i18n.t('Choose a roll')}</span>
+                    <SpoolSelect
+                      label={i18n.t('Choose a roll')}
                       value={externalId}
                       disabled={!!createdId || creationUncertain}
-                      onChange={(event) => setExternalId(event.target.value)}
-                    >
-                      <option value="" disabled>
-                        {i18n.t('Select an option')}
-                      </option>
-                      {configured && (
-                        <>
-                          <optgroup label={i18n.t('Spoolman · recommended')}>
-                            {external.map((item) => (
-                              <option key={item.id} value={item.id}>
-                                #{item.id} · {item.filament?.name || item.filament?.material || i18n.t('Filament')} ·{' '}
-                                {item.remaining_weight ?? '—'} g
-                              </option>
-                            ))}
-                            <option value="create">{i18n.t('Create a roll in Spoolman')}</option>
-                          </optgroup>
-                        </>
-                      )}
-                      <optgroup label={i18n.t('Other options')}>
-                        <option value="local">{i18n.t('Local roll (Printer Hub only)')}</option>
-                      </optgroup>
-                    </select>
-                  </label>
+                      change={setExternalId}
+                      options={[
+                        ...(configured
+                          ? external.map((item) => ({
+                              value: String(item.id),
+                              name: item.filament?.name || item.filament?.material || i18n.t('Filament'),
+                              detail: [`#${item.id}`, item.filament?.vendor?.name, item.filament?.material]
+                                .filter(Boolean)
+                                .join(' · '),
+                              color: item.filament?.color_hex,
+                              remaining: item.remaining_weight,
+                            }))
+                          : []),
+                        ...(configured
+                          ? [
+                              {
+                                value: 'create',
+                                name: i18n.t('Create a roll in Spoolman'),
+                                detail: i18n.t('Spoolman · recommended'),
+                              },
+                            ]
+                          : []),
+                        {
+                          value: 'local',
+                          name: i18n.t('Local roll (Printer Hub only)'),
+                          detail: i18n.t('Other options'),
+                        },
+                      ]}
+                    />
+                  </div>
                   {spoolmanStatus === 'unconfigured' && (
                     <p className="dlg-hint">
                       {i18n.t('Connect Spoolman to use its inventory. A local roll is available as an alternative.')}
@@ -294,6 +362,11 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                     </p>
                   )}
                 </>
+              )}
+              {selectedSpoolUnavailable && (
+                <p className="err" role="alert">
+                  {i18n.t('The selected Spoolman roll is no longer available. Choose another roll.')}
+                </p>
               )}
               {externalId === 'create' && (
                 <>
@@ -721,6 +794,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                 busy ||
                 (mode === 'new' && !externalId) ||
                 creationUncertain ||
+                selectedSpoolUnavailable ||
                 (externalId === 'create' && !createdId && (!selection || !buyers.length)) ||
                 (mode === 'adjust' && !!roll?.spoolmanId)
               }

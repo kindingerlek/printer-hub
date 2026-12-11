@@ -39,19 +39,21 @@ export function FilamentPanel({
           const title = roll?.spoolmanId
             ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? 'Saldo desatualizado' : 'Atualizado'} · ${roll.spoolmanUpdatedAt ? new Date(roll.spoolmanUpdatedAt).toLocaleString(i18n.language) : '—'}`
             : roll
-            ? i18n.t(
-                '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
-                {
-                  remaining: roll.remainingGrams,
-                  capacity: roll.capacityGrams,
-                  used: Math.round(roll.usedGrams),
-                  date: new Date(roll.baseAt).toLocaleDateString(i18n.language),
-                  current: Math.round(roll.liveGrams)
-                    ? i18n.t(', including {{used}} g from the print running now', { used: Math.round(roll.liveGrams) })
-                    : '',
-                }
-              )
-            : undefined;
+              ? i18n.t(
+                  '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
+                  {
+                    remaining: roll.remainingGrams,
+                    capacity: roll.capacityGrams,
+                    used: Math.round(roll.usedGrams),
+                    date: new Date(roll.baseAt).toLocaleDateString(i18n.language),
+                    current: Math.round(roll.liveGrams)
+                      ? i18n.t(', including {{used}} g from the print running now', {
+                          used: Math.round(roll.liveGrams),
+                        })
+                      : '',
+                  }
+                )
+              : undefined;
           return (
             <div
               key={slot.index}
@@ -67,9 +69,11 @@ export function FilamentPanel({
                   : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
               </span>
               <span className="spool-meta">
-                {roll?.spoolmanId ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? 'Desatualizado' : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}` : slot.single
-                  ? roll?.brand || i18n.t('Single extruder')
-                  : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}
+                {roll?.spoolmanId
+                  ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? 'Desatualizado' : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}`
+                  : slot.single
+                    ? roll?.brand || i18n.t('Single extruder')
+                    : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}
               </span>
               {roll && (
                 <div className="spool-bar">
@@ -77,14 +81,16 @@ export function FilamentPanel({
                 </div>
               )}
               <span className="spool-left">
-                {roll?.spoolmanId && (roll.remainingGrams == null || roll.percent == null) ? `${roll.remainingGrams ?? '—'} g` : roll
-                  ? i18n.t('{{remaining}} g left · {{percent}}%', {
-                      remaining: roll.remainingGrams,
-                      percent: roll.percent,
-                    })
-                  : slot.ready
-                    ? i18n.t('Roll not set')
-                    : ''}
+                {roll?.spoolmanId && (roll.remainingGrams == null || roll.percent == null)
+                  ? `${roll.remainingGrams ?? '—'} g`
+                  : roll
+                    ? i18n.t('{{remaining}} g left · {{percent}}%', {
+                        remaining: roll.remainingGrams,
+                        percent: roll.percent,
+                      })
+                    : slot.ready
+                      ? i18n.t('Roll not set')
+                      : ''}
               </span>
               <div className="spool-actions">
                 {slot.ready && !readOnly && (

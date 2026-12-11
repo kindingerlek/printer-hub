@@ -17,9 +17,14 @@ const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
 const { Spoolman } = require('./lib/spoolman');
+const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
+const { FilamentAssessment } = require('./lib/filament-assessment');
+const { validatePrint, validateBalance } = require('./lib/print-validation');
+const { FilamentTelemetry } = require('./lib/filament-telemetry');
+const { SpoolDebits } = require('./lib/spool-debits');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -59,13 +64,11 @@ const library = new Library(dataDir);
 library.startThumbs();
 const spools = new SpoolStore(dataDir, jobs);
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
-if (spoolman.url) {
-  const refreshSpoolman = () => spools.refreshExternal(spoolman).catch(() => {});
-  refreshSpoolman();
-  setInterval(refreshSpoolman, 60000).unref();
-}
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
+const filamentAssessment = new FilamentAssessment(expenses.db);
+const filamentTelemetry = new FilamentTelemetry(expenses.db);
+const spoolDebits = new SpoolDebits(expenses.db, spoolman);
 const printRequests = new PrintRequests(expenses.db);
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
@@ -120,7 +123,13 @@ function onPrinterUpdate(state) {
   }
   // Printers that don't serve a preview themselves can use the library's copy.
   if (state.job?.file && !state.job.thumb) state.job.thumb = !!library.findByName(state.job.file)?.thumb;
+  const previousJob = jobs.openJob(state.id);
   jobs.observe(state);
+  const observedJob = jobs.openJob(state.id) || previousJob;
+  if (state.online && observedJob && state.job?.file === observedJob.file && state.job.filamentTelemetry) {
+    try { filamentTelemetry.observe(observedJob, state.job.filamentTelemetry, spools.list()); }
+    catch (err) { console.error('Could not record filament telemetry:', err.message); }
+  }
   const driver = printers.get(state.id);
   if (driver) timelapses.observe(driver, state);
   broadcast('printer', view(state));
@@ -193,6 +202,10 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
   broadcast('printers', snapshot());
 });
 timelapses.on('change', (list) => broadcast('timelapses', list));
+jobs.on('opened', (job) => {
+  try { filamentAssessment.observe(job, spools.list()); }
+  catch (err) { console.error('Could not record filament snapshot:', err.message); }
+});
 jobs.on('job', (job) => {
   broadcast('job', job);
   // Plan when a job opens; try once more when it ends if no weight was known yet.
@@ -201,6 +214,8 @@ jobs.on('job', (job) => {
 });
 jobs.on('reset', () => { broadcast('jobs', jobs.list()); broadcast('spools', spools.list()); });
 spools.on('change', () => broadcast('spools', spools.list()));
+const spoolmanSync = new SpoolmanSync({ client: spoolman, refresh: () => spools.refreshExternal(spoolman), notify: () => broadcast('spoolman-change', {}) });
+spoolmanSync.start();
 
 // Printers may report 0 g per color; a file the hub sliced knows the real figures.
 function withLibraryGrams(file, colors) {
@@ -552,6 +567,31 @@ const STATIC = {
   '/vendor/mpegts.js': ['node_modules/mpegts.js/dist/mpegts.js', 'text/javascript; charset=utf-8'],
 };
 
+// Combine the file's slicer metadata with the current printer and Hub slots.
+async function printOptionsWithRolls(printer, filename) {
+  const result = await printer.printOptions(filename);
+  const known = library.findByName(filename);
+  let colors = result.colors || [];
+  if (!colors.length && known?.colors?.length) {
+    colors = known.colors.map((c) => ({ ...c, color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? [1, 3, 5].map((i) => parseInt(c.color.slice(i, i + 2), 16)) : null, slot: c.slot ?? (known.colors.length === 1 ? 0 : null) }));
+  } else if (!colors.length && known?.material && !/[;,]/.test(known.material)) {
+    colors = [{ index: 0, material: known.material, color: null, slot: 0 }];
+  }
+  colors = withLibraryGrams(filename, colors);
+  const multi = !!printer.state.slots?.length || !!result.slots?.length;
+  const sourceSlots = result.slots?.length ? result.slots : multi ? printer.state.slots : [{ index: 0, ready: true, type: '', color: null }];
+  const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
+  const slots = sourceSlots.map((slot) => ({ ...slot, roll: rolls.find((roll) => roll.slot === slot.index) || null }));
+  return { ...result, colors, slots };
+}
+
+function assertJobFinishedForDebit(job) {
+  const printer = printers.get(job.printerId);
+  if (!job.endedAt || !printer?.state.online || !['idle', 'completed', 'error'].includes(view(printer.state).status) || jobs.openJob(job.printerId)) {
+    throw new Error('Printer must be online and the job must be finished before recording consumption');
+  }
+}
+
 // ---- Routes ------------------------------------------------------------------
 
 const ACTIONS = {
@@ -575,7 +615,30 @@ const ACTIONS = {
     if (known && known.kind !== 'model') assertFits(known, p);
     return (async () => {
       // Remember grams per slot for this start so the job can charge the right rolls.
-      const opts = await p.printOptions(String(body.file)).catch(() => null);
+      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status)) throw new Error('Printer is not ready to start');
+      const opts = await printOptionsWithRolls(p, String(body.file));
+      validatePrint(opts, body.mapping);
+      for (const color of opts.colors) {
+        const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[color.index]));
+        if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id) throw new Error('Rolls changed. Review and confirm them again.');
+      }
+      // Read balances directly at dispatch; a delayed cache must not permit an
+      // overdraw or reuse a confirmation for an outdated Spoolman balance.
+      const selected = new Set(opts.colors.map((color) => Number(body.mapping[color.index])));
+      await Promise.all(opts.slots.filter((slot) => selected.has(slot.index) && slot.roll?.spoolmanId).map(async (slot) => {
+        let latest;
+        try { latest = await spoolman.spool(slot.roll.spoolmanId); }
+        catch { throw new Error('Could not verify the current Spoolman roll balance.'); }
+        if (latest.id !== slot.roll.spoolmanId || latest.archived) throw new Error('The selected Spoolman roll is no longer available. Choose another roll.');
+        slot.roll = { ...slot.roll, material: latest.filament?.material || latest.filament?.name || null, remainingGrams: Number.isFinite(latest.remaining_weight) ? latest.remaining_weight : null };
+      }));
+      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status)) throw new Error('Printer is not ready to start');
+      for (const slot of opts.slots.filter((entry) => selected.has(entry.index))) {
+        if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id) throw new Error('Rolls changed. Review and confirm them again.');
+      }
+      validatePrint(opts, body.mapping);
+      try { validateBalance(opts, body.mapping, body.confirmedShortages); }
+      catch (err) { spools.refreshExternal(spoolman).catch(() => {}); throw err; }
       const perSlot = withLibraryGrams(String(body.file), opts?.colors)?.map((c) => ({ slot: body.mapping?.[c.index] != null ? Number(body.mapping[c.index]) : c.slot, grams: c.grams || 0 })) ?? null;
       p.hubStart = { file: String(body.file), at: Date.now(), perSlot };
       return p.startPrint(String(body.file), { mapping: body.mapping, autoLevel: body.autoLevel });
@@ -660,6 +723,19 @@ async function handle(req, res) {
   }
   if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
 
+  if (parts[1] === 'display-settings' && parts.length === 2) {
+    if (req.method === 'GET') return json(res, 200, expenses.db.prepare('SELECT currency FROM display_settings WHERE id = 1').get());
+    if (req.method === 'PATCH') {
+      if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can change display settings' });
+      const body = await readBody(req);
+      if (!['BRL', 'USD', 'EUR', 'GBP'].includes(body.currency)) return json(res, 400, { error: 'Invalid currency' });
+      expenses.db.prepare('UPDATE display_settings SET currency = ? WHERE id = 1').run(body.currency);
+      broadcast('display-settings', { currency: body.currency });
+      return json(res, 200, { currency: body.currency });
+    }
+    return json(res, 404, { error: 'Not found' });
+  }
+
   if (parts[1] === 'expenses' && parts.length === 2 && req.method === 'POST') {
     if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register expenses' });
     try {
@@ -731,17 +807,51 @@ async function handle(req, res) {
   if (parts[1] === 'jobs') {
     try {
       if (!parts[2] && req.method === 'GET') return json(res, 200, jobs.list());
+      if (parts[2] && ['filament-telemetry', 'spool-debits'].includes(parts[3])) {
+        if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+        const job = jobs.jobs.find((entry) => entry.id === parts[2]);
+        if (!job) return json(res, 404, { error: 'Unknown job' });
+        if (parts.length === 4 && parts[3] === 'filament-telemetry' && req.method === 'GET') return json(res, 200, filamentTelemetry.get(job.id));
+        if (parts.length === 4 && parts[3] === 'spool-debits' && req.method === 'GET') return json(res, 200, spoolDebits.list(job.id));
+        if (parts.length === 4 && parts[3] === 'spool-debits' && req.method === 'POST') {
+          assertJobFinishedForDebit(job);
+          return json(res, 201, spoolDebits.prepare(job, await readBody(req), ctx.user.id));
+        }
+        if (parts.length === 6 && parts[3] === 'spool-debits' && req.method === 'POST' && /^\d+$/.test(parts[4])) {
+          if (parts[5] === 'send') {
+            assertJobFinishedForDebit(job);
+            const result = await spoolDebits.send(job, parts[4], ctx.user.id);
+            spools.refreshExternal(spoolman).catch(() => {});
+            return json(res, 200, result);
+          }
+          if (parts[5] === 'resolve') return json(res, 200, spoolDebits.resolve(job.id, parts[4], await readBody(req), ctx.user.id));
+        }
+        return json(res, 404, { error: 'Not found' });
+      }
+      if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
+        if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+        const job = jobs.jobs.find((entry) => entry.id === parts[2]);
+        if (!job) return json(res, 404, { error: 'Unknown job' });
+        return json(res, 200, filamentAssessment.get(job));
+      }
       if (!parts[2] && req.method === 'POST') {
         const body = await readBody(req);
         const p = body.printerId && printers.get(body.printerId);
         jobs.addManual({ ...body, printerName: p ? p.state.name : undefined });
         return json(res, 200, { ok: true });
       }
-      if (parts[2] && req.method === 'PATCH') return json(res, 200, jobs.edit(parts[2], await readBody(req)));
-      if (parts[2] && req.method === 'DELETE') { jobs.remove(parts[2]); return json(res, 200, { ok: true }); }
+      if (parts[2] && req.method === 'PATCH') {
+        const body = await readBody(req);
+        if (body.outcome != null && spoolDebits.list(parts[2]).length) throw new Error('Cannot change the outcome after preparing a spool debit');
+        return json(res, 200, jobs.edit(parts[2], body));
+      }
+      if (parts[2] && req.method === 'DELETE') {
+        if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
+        jobs.remove(parts[2]); return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
-      return json(res, 400, { error: err.message });
+      return json(res, err.status || 400, { error: err.message });
     }
   }
 
@@ -848,6 +958,24 @@ async function handle(req, res) {
       if (/^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(err.message)) return json(res, 400, { error: err.message });
       return json(res, 502, { error: 'Could not confirm spool creation. Check Spoolman before trying again.' });
     }
+  }
+
+  if (parts[1] === 'spools' && parts[2] === 'assignments' && parts.length === 3 && req.method === 'POST') {
+    try {
+      const body = await readBody(req);
+      const targetPrinter = printers.get(body.printerId);
+      if (!targetPrinter) throw new Error('Unknown printer');
+      if (!Array.isArray(body.assignments) || !body.assignments.length || body.assignments.length > 16) throw new Error('Invalid roll assignments');
+      const slots = targetPrinter.state.slots?.length ? targetPrinter.state.slots.map((slot) => slot.index) : [0];
+      if (body.assignments.some((entry) => !slots.includes(entry.slot))) throw new Error('Unknown printer slot');
+      const assignments = await Promise.all(body.assignments.map(async (entry) => {
+        if (!Number.isInteger(entry.slot) || (entry.expectedRollId !== null && typeof entry.expectedRollId !== 'string')) throw new Error('Invalid roll assignments');
+        const spool = await spoolman.spool(entry.spoolmanId);
+        if (spool.id !== Number(entry.spoolmanId)) throw new Error('Invalid Spoolman response');
+        return { slot: entry.slot, expectedRollId: entry.expectedRollId, spool };
+      }));
+      return json(res, 200, spools.replaceBindings(body.printerId, assignments));
+    } catch (err) { return json(res, 400, { error: err.message }); }
   }
 
   // /api/spools, /api/spools/:id — filament rolls per printer slot
@@ -1020,7 +1148,7 @@ async function handle(req, res) {
         return json(res, 404, { error: 'No preview' });
       }
       if (resource === 'files') return json(res, 200, await printer.listFiles());
-      if (resource === 'print-options') return json(res, 200, await printer.printOptions(String(url.searchParams.get('file') || '')));
+      if (resource === 'print-options') return json(res, 200, await printOptionsWithRolls(printer, String(url.searchParams.get('file') || '')));
     }
     // Upload from the browser: kept in the library, then sent to the printer.
     if (req.method === 'POST' && resource === 'upload') {

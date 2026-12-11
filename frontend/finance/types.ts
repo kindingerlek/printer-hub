@@ -22,5 +22,4 @@ export interface MemberStatement {
   entries: Entry[];
 }
 export const pageSize = 10;
-export const money = (cents: number) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100);
+export { formatMoney as money } from '../currency';

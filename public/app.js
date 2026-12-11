@@ -268,6 +268,7 @@ function connect() {
   es.addEventListener('library', (e) => Files.setLibrary(JSON.parse(e.data)));
   es.addEventListener('folders', (e) => Files.setFolders(JSON.parse(e.data)));
   es.addEventListener('spools', (e) => Control.setSpools(JSON.parse(e.data)));
+  es.addEventListener('spoolman-change', () => window.dispatchEvent(new Event('hub:spoolman-change')));
   es.onerror = async () => {
     window.HubChrome.update({ live: false }); // EventSource reconnects on its own...
     // ...unless the session ended (signed out elsewhere, or the account was removed).

@@ -120,6 +120,9 @@ class AnycubicDriver extends PrinterDriver {
     this.project = null;
     this.light = null;
     this.slots = null;
+    this.activeSlot = null;
+    this.activeSlotObservedAt = null;
+    this.usageSample = null;
     this.pollCount = 0;
     this.limits = { nozzle: 300, bed: 120, jog: 100 };
     this.state.capabilities.control = {
@@ -204,7 +207,7 @@ class AnycubicDriver extends PrinterDriver {
       this.publish('web', 'info', 'query', null);
       this.publish('web', 'light', 'query', null);
       // Filament slots change rarely; refresh them about every 30 seconds.
-      if (this.pollCount++ % Math.max(1, Math.round(30000 / Math.max(this.pollIntervalMs, 2000))) === 0) {
+      if (this.pollCount++ % Math.max(1, Math.round((this.project ? 5000 : 30000) / Math.max(this.pollIntervalMs, 2000))) === 0) {
         this.publish('web', 'multiColorBox', 'getInfo', null);
       }
     } catch { /* reconnect handled elsewhere */ }
@@ -229,15 +232,26 @@ class AnycubicDriver extends PrinterDriver {
       this.light = !!l.status;
     } else if (type === 'info') {
       this.info = d;
-      if ('project' in d) this.project = d.project || null;
+      if ('project' in d) {
+        this.project = d.project || null;
+        if (!this.project) this.usageSample = null;
+        else if (typeof this.project.supplies_usage === 'number' && Number.isFinite(this.project.supplies_usage) && this.project.supplies_usage >= 0)
+          this.usageSample = { lengthMm: this.project.supplies_usage, observedAt: Date.now() };
+        else this.usageSample = null;
+      }
     } else if (type === 'print' && d && (d.filename || d.progress != null)) {
       this.project = { ...(this.project || {}), ...d, state: d.state || msg.state || this.project?.state };
+      if (typeof d.supplies_usage === 'number' && Number.isFinite(d.supplies_usage) && d.supplies_usage >= 0)
+        this.usageSample = { lengthMm: d.supplies_usage, observedAt: Date.now() };
     } else if (type === 'tempature') {
       if (d.curr_nozzle_temp != null || d.curr_hotbed_temp != null) this.info = { ...this.info, temp: { ...(this.info.temp || {}), ...d } };
     } else if (type === 'fan') {
       this.info = { ...this.info, ...pick(d, ['fan_speed_pct', 'aux_fan_speed_pct', 'box_fan_level']) };
     } else if (type === 'multiColorBox' && Array.isArray(d.multi_color_box)) {
       this.slots = slotsFrom(d.multi_color_box);
+      const active = d.multi_color_box.flatMap((box, index) => Number.isInteger(box.loaded_slot) && box.loaded_slot >= 0 && box.loaded_slot < 4 ? [index * 4 + box.loaded_slot] : []);
+      this.activeSlot = active.length === 1 ? active[0] : null;
+      this.activeSlotObservedAt = Date.now();
     } else {
       return;
     }
@@ -282,6 +296,7 @@ class AnycubicDriver extends PrinterDriver {
       job: active && p ? {
         file: p.filename || '',
         progress: p.progress || 0,
+        filamentTelemetry: this.usageSample ? { ...this.usageSample, source: 'anycubic.supplies_usage', slot: this.activeSlot, slotObservedAt: this.activeSlotObservedAt } : null,
         layer: p.curr_layer || 0,
         totalLayers: p.total_layers || 0,
         elapsed: p.print_time != null ? p.print_time * 60 : null, // printer reports minutes

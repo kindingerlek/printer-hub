@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SettingsTabs } from '../components/SettingsTabs';
+import { CurrencySettings } from './CurrencySettings';
 
 type Field = { key: string; type: string; label: string; required?: boolean; placeholder?: string; help?: string };
 type Profile = { vendor: string; machine: string };
@@ -420,6 +421,7 @@ export function PrinterSettings() {
     <>
       <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="settings" />
+      <CurrencySettings />
       <section className="panel">
         <div className="panel-head">
           <h3>{i18n.t('Printers')}</h3>
