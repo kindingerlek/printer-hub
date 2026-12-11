@@ -173,11 +173,11 @@ test('printer settings form preserves stored secret without exposing it', () => 
   assert.match(html, /Test connection/);
 });
 
-test('roll dialog shows simulated printer and initial spool fields', () => {
+test('roll dialog waits for Spoolman before offering a roll choice', () => {
   const html = componentModule.exports.renderRollDialog();
   assert.match(html, /Loaded into Simulator/);
-  assert.match(html, /Roll size/);
-  assert.match(html, /Filament left/);
+  assert.match(html, /Checking Spoolman/);
+  assert.doesNotMatch(html, /name="capacity"/);
 });
 
 test('slicing dialog presents basic and advanced settings for simulated printer', () => {

@@ -46,8 +46,11 @@ export interface Spool {
   material?: string;
   brand?: string;
   percent?: number | null;
-  remainingGrams: number;
-  capacityGrams: number;
+  spoolmanId?: number;
+  spoolmanUpdatedAt?: number;
+  stale?: boolean;
+  remainingGrams: number | null;
+  capacityGrams: number | null;
   usedGrams: number;
   liveGrams: number;
   baseAt: number;

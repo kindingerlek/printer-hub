@@ -11,6 +11,7 @@ services:
       - "${HUB_PORT:-3000}:3000"
     environment:
       SLICER_URL: http://slicer:8080
+      SPOOLMAN_URL: ${SPOOLMAN_URL:-}
       TZ: ${TZ:-UTC}
       # Printers are set up in the hub (Settings → Printers). These are only read
       # once, to import printers from installs before v0.11; leave them unset.

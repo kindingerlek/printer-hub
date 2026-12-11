@@ -36,7 +36,9 @@ export function FilamentPanel({
         {slots.map((slot) => {
           const roll = spools.find((spool) => spool.printerId === printer.id && spool.slot === slot.index),
             color = roll?.color || slot.color;
-          const title = roll
+          const title = roll?.spoolmanId
+            ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? 'Saldo desatualizado' : 'Atualizado'} · ${roll.spoolmanUpdatedAt ? new Date(roll.spoolmanUpdatedAt).toLocaleString(i18n.language) : '—'}`
+            : roll
             ? i18n.t(
                 '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
                 {
@@ -65,7 +67,7 @@ export function FilamentPanel({
                   : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
               </span>
               <span className="spool-meta">
-                {slot.single
+                {roll?.spoolmanId ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? 'Desatualizado' : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}` : slot.single
                   ? roll?.brand || i18n.t('Single extruder')
                   : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}
               </span>
@@ -75,7 +77,7 @@ export function FilamentPanel({
                 </div>
               )}
               <span className="spool-left">
-                {roll
+                {roll?.spoolmanId && (roll.remainingGrams == null || roll.percent == null) ? `${roll.remainingGrams ?? '—'} g` : roll
                   ? i18n.t('{{remaining}} g left · {{percent}}%', {
                       remaining: roll.remainingGrams,
                       percent: roll.percent,

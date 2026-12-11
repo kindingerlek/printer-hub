@@ -1005,3 +1005,43 @@ dialog.video-dlg video { width: 100%; max-height: 70vh; background: #000; border
 .sp-result ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .sp-result li.err { color: var(--danger); }
 .sp-result.ok { border-color: var(--ok, var(--border)); }
+
+/* Roll registration: a compact catalog picker and spaced spool details. */
+.roll-dialog { width: min(680px, calc(100vw - 32px)); max-height: min(90vh, 900px); }
+.roll-dialog .dlg { padding: 24px; }
+.roll-form, .roll-custom-fields { display: flex; flex-direction: column; gap: 18px; }
+.roll-form .form-row { gap: 16px; }
+.roll-form label { gap: 6px; font-size: 13px; }
+.roll-form input:not([type="color"]), .roll-form select, .roll-form textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+.roll-form .form-row > label { min-width: 0; }
+.roll-local-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.roll-search { display: flex; flex-direction: column; gap: 8px; }
+.roll-results { max-height: 270px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+.roll-result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 13px; border: 0; border-bottom: 1px solid var(--border); text-align: left; color: var(--text); background: transparent; cursor: pointer; }
+.roll-result:hover, .roll-result:focus-visible { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.roll-result[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); box-shadow: inset 3px 0 var(--accent); }
+.roll-result:last-child { border-bottom: 0; }
+.roll-swatch { width: 26px; height: 26px; border-radius: 7px; flex: none; border: 1px solid var(--border); background: var(--surface); }
+.roll-result-name { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; font-size: 14px; }
+.roll-result-name strong { overflow-wrap: anywhere; }
+.roll-result-name small, .roll-result-meta { color: var(--muted); font-size: 12px; }
+.roll-result-meta { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.roll-result-badge { border: 1px solid var(--border); border-radius: var(--r-pill); padding: 3px 7px; }
+.roll-result-custom { color: var(--accent); border: 1px dashed var(--border); border-radius: var(--r); background: var(--surface-2); }
+.roll-custom-icon { width: 26px; flex: none; text-align: center; font-size: 22px; }
+.roll-search-status { margin: 0; padding: 12px; color: var(--muted); font-size: 13px; }
+.roll-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--muted); font-size: 12px; }
+.roll-picker-options { display: flex; flex-direction: column; gap: 8px; }
+.roll-selected { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; text-align: left; border: 1px solid var(--accent); border-radius: var(--r); color: var(--text); background: var(--surface-2); cursor: pointer; }
+.roll-section { display: flex; flex-direction: column; gap: 14px; }
+.roll-section + .roll-section { border-top: 1px solid var(--border); padding-top: 18px; }
+.roll-section h4 { margin: 0; font-size: 14px; color: var(--text); }
+.roll-selected small { color: var(--muted); font-size: 12px; }
+.roll-selected strong { overflow-wrap: anywhere; }
+.roll-selected:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.roll-custom-fields { padding: 16px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface-2); }
+@media (max-width: 550px) {
+  .roll-dialog .dlg { padding: 18px; }
+  .roll-form .form-row, .roll-form .form-row.three { grid-template-columns: 1fr; }
+  .roll-result-meta { flex-direction: column; align-items: flex-end; }
+}

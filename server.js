@@ -16,6 +16,7 @@ const { JobLog, planFilamentUse } = require('./lib/jobs');
 const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
+const { Spoolman } = require('./lib/spoolman');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
@@ -57,6 +58,12 @@ const jobs = new JobLog(dataDir);
 const library = new Library(dataDir);
 library.startThumbs();
 const spools = new SpoolStore(dataDir, jobs);
+const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
+if (spoolman.url) {
+  const refreshSpoolman = () => spools.refreshExternal(spoolman).catch(() => {});
+  refreshSpoolman();
+  setInterval(refreshSpoolman, 60000).unref();
+}
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
 const printRequests = new PrintRequests(expenses.db);
@@ -793,6 +800,56 @@ async function handle(req, res) {
     }
   }
 
+  if (parts[1] === 'spoolman' && parts.length === 2 && req.method === 'GET') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    try { return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? await spoolman.list() : [] }); }
+    catch { return json(res, 503, { error: 'Spoolman is unavailable' }); }
+  }
+
+  if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 3 && req.method === 'GET') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    try { return json(res, 200, await spoolman.filaments()); }
+    catch { return json(res, 503, { error: 'Spoolman is unavailable' }); }
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'buyers' && parts.length === 3 && req.method === 'GET') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    return json(res, 200, auth.listUsers().map(({ id, username }) => ({ id, username })));
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'catalog' && parts.length === 3 && req.method === 'GET') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    const query = (url.searchParams.get('query') || '').trim();
+    const offset = Number(url.searchParams.get('offset') || 0);
+    if (query.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return json(res, 400, { error: 'Invalid search' });
+    try { return json(res, 200, await spoolman.searchCatalog(query, offset)); }
+    catch { return json(res, 503, { error: 'SpoolmanDB is unavailable' }); }
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'custom-filament' && parts.length === 3 && req.method === 'POST') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    try { return json(res, 201, await spoolman.createCustomFilament(await readBody(req))); }
+    catch (err) {
+      if (err.message === 'Invalid custom filament') return json(res, 400, { error: err.message });
+      return json(res, 502, { error: 'Could not confirm filament creation. Check Spoolman before trying again.' });
+    }
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'import-filament' && parts.length === 3 && req.method === 'POST') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    try { return json(res, 200, await spoolman.importFilament((await readBody(req)).id)); }
+    catch { return json(res, 502, { error: 'Could not import filament. Check the Spoolman catalog before trying again.' }); }
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 3 && req.method === 'POST') {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
+    const body = await readBody(req);
+    const buyer = auth.getUser(body.buyerId);
+    if (!buyer) return json(res, 400, { error: 'Select a buyer' });
+    const note = typeof body.comment === 'string' ? body.comment.trim() : '';
+    body.comment = `[Printer Hub] Comprador: ${buyer.username} (${buyer.id})${note ? `\n${note}` : ''}`;
+    try { return json(res, 201, await spoolman.createSpool(body)); }
+    catch (err) {
+      if (/^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(err.message)) return json(res, 400, { error: err.message });
+      return json(res, 502, { error: 'Could not confirm spool creation. Check Spoolman before trying again.' });
+    }
+  }
+
   // /api/spools, /api/spools/:id — filament rolls per printer slot
   if (parts[1] === 'spools') {
     try {
@@ -800,6 +857,12 @@ async function handle(req, res) {
       if (!parts[2] && req.method === 'POST') {
         const body = await readBody(req);
         if (!printers.has(body.printerId)) throw new Error('Unknown printer');
+        if (body.spoolmanId != null) {
+          const external = await spoolman.spool(body.spoolmanId);
+          if (external.id !== Number(body.spoolmanId)) throw new Error('Invalid Spoolman response');
+          if (external.archived) throw new Error('Spoolman spool is archived');
+          return json(res, 200, spools.bind(body.printerId, body.slot, external));
+        }
         return json(res, 200, spools.install(body));
       }
       if (parts[2] && req.method === 'PATCH') return json(res, 200, spools.adjust(parts[2], (await readBody(req)).remainingGrams));
