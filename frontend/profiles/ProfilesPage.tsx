@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -56,7 +57,7 @@ export function ProfilesPage() {
     let active = true;
     api<{ user: { role: string } }>('/api/auth/me')
       .then(({ user }) => {
-        if (user.role !== 'admin') throw new Error('Only admins can manage slicer profiles');
+        if (user.role !== 'admin') throw new Error(i18n.t('Only admins can manage slicer profiles'));
         if (active) setAuthorized(true);
         return Promise.all([
           api<{ available: boolean; printers: string[] }>('/api/slicer'),
@@ -103,13 +104,13 @@ export function ProfilesPage() {
     ) : null;
   return (
     <>
-      <h2 className="page-h">Settings</h2>
+      <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="profiles" />
       <Panel>
         <Panel.Header>
-          <Panel.Title>Imported slicer profiles</Panel.Title>
+          <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>
           <label className="sp-printer">
-            For{' '}
+            {i18n.t('For')}{' '}
             <select
               value={printerId}
               disabled={!printers.length}
@@ -127,9 +128,11 @@ export function ProfilesPage() {
           </label>
         </Panel.Header>
         <p className="dlg-hint">
-          Add print and filament settings other people share, or your own from OrcaSlicer, and pick them in the Slice
-          dialog under <strong>Imported</strong>. Each one builds on this printer's stock preset and keeps only what it
-          changes.
+          {i18n.t(
+            'Add print and filament settings other people share, or your own from OrcaSlicer, and pick them in the Slice dialog under'
+          )}{' '}
+          <strong>{i18n.t('Imported')}</strong>
+          {i18n.t(". Each one builds on this printer's stock preset and keeps only what it changes.")}
         </p>
         {!!printers.length && (
           <form
@@ -150,7 +153,8 @@ export function ProfilesPage() {
                   location.replace('/login?next=%23profiles');
                   return;
                 }
-                if (!response.ok) throw new Error(body.error || `Import failed (${response.status})`);
+                if (!response.ok)
+                  throw new Error(body.error || i18n.t('Import failed ({{status}})', { status: response.status }));
                 setResult(body);
                 form.reset();
                 setRevision((n) => n + 1);
@@ -162,33 +166,36 @@ export function ProfilesPage() {
             }}
           >
             <label className="ps-field">
-              Preset file{' '}
+              {i18n.t('Preset file')}{' '}
               <input type="file" name="file" accept=".json,.3mf,.zip,.orca_printer,.orca_filament" required />
             </label>
             <p className="dlg-hint">
-              Import an OrcaSlicer preset, preset bundle, or 3MF project. Printer settings and post-processing scripts
-              are never imported.
+              {i18n.t(
+                'Import an OrcaSlicer preset, preset bundle, or 3MF project. Printer settings and post-processing scripts are never imported.'
+              )}
             </p>
             <div>
               <Button variant="primary" type="submit" disabled={busy}>
-                {busy ? 'Importing…' : 'Import'}
+                {busy ? i18n.t('Importing…') : i18n.t('Import')}
               </Button>
             </div>
             {result && (
               <div className={`sp-result ${result.imported.length ? 'ok' : 'err'}`} role="status">
                 <p>
-                  {result.imported.length ? `Imported ${result.imported.length} preset(s).` : 'Nothing was imported.'}
+                  {result.imported.length
+                    ? i18n.t('Imported {{count}} preset(s).', { count: result.imported.length })
+                    : i18n.t('Nothing was imported.')}
                 </p>
                 <ul>
                   {result.imported.map((p, i) => (
                     <li className="ok" key={`i${i}`}>
-                      <strong>{p.name}</strong> · {p.kind === 'process' ? 'Print settings' : 'Filament'}, {p.changes}{' '}
-                      changes from {p.base}
+                      <strong>{p.name}</strong> · {p.kind === 'process' ? i18n.t('Print settings') : i18n.t('Filament')}
+                      , {p.changes} {i18n.t('changes from')} {p.base}
                     </li>
                   ))}
                   {result.skipped.map((p, i) => (
                     <li className="err" key={`s${i}`}>
-                      <strong>{p.name}</strong> · not imported: {p.reason}
+                      <strong>{p.name}</strong> {i18n.t('· not imported:')} {p.reason}
                     </li>
                   ))}
                 </ul>
@@ -196,8 +203,10 @@ export function ProfilesPage() {
             )}
           </form>
         )}
-        <h3 className="sub-h">Where to find profiles</h3>
-        <p className="dlg-hint">Profiles other people share for this printer. Check their settings before importing.</p>
+        <h3 className="sub-h">{i18n.t('Where to find profiles')}</h3>
+        <p className="dlg-hint">
+          {i18n.t('Profiles other people share for this printer. Check their settings before importing.')}
+        </p>
         <ul className="ps-list sp-links">
           {community.length ? (
             community.map((link) => (
@@ -211,15 +220,17 @@ export function ProfilesPage() {
               </li>
             ))
           ) : (
-            <li className="ps-empty">No shared profiles listed for this printer yet.</li>
+            <li className="ps-empty">{i18n.t('No shared profiles listed for this printer yet.')}</li>
           )}
           <li className="ps-empty">
-            Your own: in OrcaSlicer, File → Export → Export Preset Bundle, or import a .3mf project you printed well.
+            {i18n.t(
+              'Your own: in OrcaSlicer, File → Export → Export Preset Bundle, or import a .3mf project you printed well.'
+            )}
           </li>
         </ul>
         {(['process', 'filament'] as const).map((kind) => (
           <div key={kind}>
-            <h3 className="sub-h">{kind === 'process' ? 'Print settings' : 'Filaments'}</h3>
+            <h3 className="sub-h">{kind === 'process' ? i18n.t('Print settings') : i18n.t('Filaments')}</h3>
             <ul className="ps-list">
               {presets.filter((p) => p.kind === kind).length ? (
                 presets
@@ -230,8 +241,8 @@ export function ProfilesPage() {
                         <strong>{p.name}</strong>
                         <span className="ps-where">
                           {[
-                            `Based on ${p.inherits}`,
-                            p.source && `from ${p.source}`,
+                            i18n.t('Based on {{name}}', { name: p.inherits }),
+                            p.source && i18n.t('from {{name}}', { name: p.source }),
                             p.at && new Date(p.at).toLocaleDateString([], { dateStyle: 'medium' }),
                           ]
                             .filter(Boolean)
@@ -242,7 +253,14 @@ export function ProfilesPage() {
                         size="small"
                         variant="ghost"
                         onClick={async () => {
-                          if (!confirm(`Remove "${p.name}"? Files already sliced with it stay as they are.`)) return;
+                          if (
+                            !confirm(
+                              i18n.t('Remove "{{name}}"? Files already sliced with it stay as they are.', {
+                                name: p.name,
+                              })
+                            )
+                          )
+                            return;
                           try {
                             await api(`/api/slicer/imported?printerId=${encodeURIComponent(printerId)}`, 'DELETE', {
                               kind: p.kind,
@@ -254,12 +272,12 @@ export function ProfilesPage() {
                           }
                         }}
                       >
-                        Remove
+                        {i18n.t('Remove')}
                       </Button>
                     </li>
                   ))
               ) : (
-                <li className="ps-empty">None imported yet. The stock presets are always there.</li>
+                <li className="ps-empty">{i18n.t('None imported yet. The stock presets are always there.')}</li>
               )}
             </ul>
           </div>
@@ -267,8 +285,8 @@ export function ProfilesPage() {
         {!printers.length && (
           <p className="ps-empty">
             {available
-              ? 'None of your printers can slice in the hub yet.'
-              : "The slicer service isn't running, so profiles can't be imported right now."}
+              ? i18n.t('None of your printers can slice in the hub yet.')
+              : i18n.t("The slicer service isn't running, so profiles can't be imported right now.")}
           </p>
         )}
         {error && (

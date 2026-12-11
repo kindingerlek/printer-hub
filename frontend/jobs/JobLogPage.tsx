@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -20,9 +21,9 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
   const printer = printers.find((entry) => entry.id === job.printerId);
   const ready = !!printer && printer.online && ['idle', 'completed'].includes(printer.status);
   const title = !printer
-    ? 'Printer not in the hub'
+    ? i18n.t('Printer not in the hub')
     : ready
-      ? `Print ${job.file} on ${printer.name}`
+      ? i18n.t('Print {{file}} on {{printer}}', { file: job.file, printer: printer.name })
       : `${printer.name} is ${printer.online ? printer.status : 'offline'}`;
   return (
     <Button
@@ -31,7 +32,7 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
       title={title}
       onClick={() => window.PrinterFilesBridge.openPrint(job.printerId, job.file)}
     >
-      Reprint
+      {i18n.t('Reprint')}
     </Button>
   );
 }
@@ -50,7 +51,7 @@ function JobRow({
   const printer = printers.find((entry) => entry.id === job.printerId);
   const slots = (job.filament || job.filamentPlan || []).map((entry) =>
     entry.slot == null
-      ? `unassigned ${Math.round(entry.grams)} g`
+      ? i18n.t('unassigned {{grams}} g', { grams: Math.round(entry.grams) })
       : `slot ${entry.slot + 1}: ${Math.round(entry.grams)} g`
   );
   const filament =
@@ -68,7 +69,7 @@ function JobRow({
         {job.manual && (
           <>
             {' '}
-            <span className="tag">manual</span>
+            <span className="tag">{i18n.t('manual')}</span>
           </>
         )}
         {job.endReason && <span className="lib-sub job-reason">{job.endReason}</span>}
@@ -76,19 +77,19 @@ function JobRow({
       <td>
         {job.outcome === 'printing' ? (
           <span className="outcome" data-o="printing">
-            Printing {Math.round(printer?.job?.progress ?? job.progress ?? 0)}%
+            {i18n.t('Printing')} {Math.round(printer?.job?.progress ?? job.progress ?? 0)}%
           </span>
         ) : (
           <select
             className="outcome"
             data-o={job.outcome}
-            aria-label="Outcome"
+            aria-label={i18n.t('Outcome')}
             value={job.outcome}
             onChange={(event) => patch(job, { outcome: event.target.value })}
           >
             {Object.entries(labels).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {i18n.t(label)}
               </option>
             ))}
           </select>
@@ -101,11 +102,11 @@ function JobRow({
           min="0"
           defaultValue={job.quantity}
           className={`qty${job.quantitySet ? '' : ' unset'}`}
-          aria-label="Items per plate"
+          aria-label={i18n.t('Items per plate')}
           title={
             job.quantitySet
               ? ''
-              : 'Not set yet — enter how many items this plate makes; it becomes the default for this model'
+              : i18n.t('Not set yet — enter how many items this plate makes; it becomes the default for this model')
           }
           onBlur={(event) => {
             if ((event.target.value !== String(job.quantity) || !job.quantitySet) && event.target.validity.valid)
@@ -121,8 +122,8 @@ function JobRow({
         className="num nowrap"
         title={
           slots.length
-            ? `${job.filament ? 'Used' : 'Planned'}: ${slots.join(', ')}`
-            : 'No filament estimate for this job'
+            ? `${job.filament ? i18n.t('Used') : i18n.t('Planned')}: ${slots.join(', ')}`
+            : i18n.t('No filament estimate for this job')
         }
       >
         {filament}
@@ -132,7 +133,7 @@ function JobRow({
           {!job.manual && job.outcome !== 'printing' && <ReprintButton job={job} printers={printers} />}
           {job.outcome !== 'printing' && (
             <Button size="small" variant="ghost" onClick={() => remove(job)}>
-              Delete
+              {i18n.t('Delete')}
             </Button>
           )}
         </div>
@@ -203,7 +204,7 @@ export function JobLogPage() {
     }
   }
   async function remove(job: Job) {
-    if (!confirm(`Delete this ${job.item} job from the log?`)) return;
+    if (!confirm(i18n.t('Delete this {{item}} job from the log?', { item: job.item }))) return;
     try {
       setError('');
       await api(`/api/jobs/${encodeURIComponent(job.id)}`, 'DELETE');
@@ -217,20 +218,20 @@ export function JobLogPage() {
     <>
       <div className="toolbar">
         <label>
-          Period
+          {i18n.t('Period')}{' '}
           <select value={period} onChange={(event) => setPeriod(event.target.value)}>
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="month">This month</option>
-            <option value="year">This year</option>
+            <option value="all">{i18n.t('All time')}</option>
+            <option value="today">{i18n.t('Today')}</option>
+            <option value="7">{i18n.t('Last 7 days')}</option>
+            <option value="30">{i18n.t('Last 30 days')}</option>
+            <option value="month">{i18n.t('This month')}</option>
+            <option value="year">{i18n.t('This year')}</option>
           </select>
         </label>
         <label>
-          Printer
+          {i18n.t('Printer')}{' '}
           <select value={printer} onChange={(event) => setPrinter(event.target.value)}>
-            <option value="">All printers</option>
+            <option value="">{i18n.t('All printers')}</option>
             {printers.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -239,20 +240,20 @@ export function JobLogPage() {
           </select>
         </label>
         <label className="grow">
-          Search
+          {i18n.t('Search')}{' '}
           <input
             type="search"
-            placeholder="Item or file name"
+            placeholder={i18n.t('Item or file name')}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
         <div className="toolbar-actions">
           <Button id="add-past" variant="ghost" onClick={() => setDialog(true)}>
-            Add past prints…
+            {i18n.t('Add past prints…')}
           </Button>
           <a className="btn ghost" href="/api/jobs.csv" download>
-            Export CSV
+            {i18n.t('Export CSV')}
           </a>
         </div>
       </div>
@@ -264,18 +265,18 @@ export function JobLogPage() {
       {notice && <p role="status">{notice}</p>}
       <div className="tiles">
         {[
-          ['Items printed', totals.items.toLocaleString()],
-          ['Plates completed', totals.plates.toLocaleString()],
-          ['Print time', hours(totals.seconds)],
-          ['Success rate', totals.rate],
+          [i18n.t('Items printed'), totals.items.toLocaleString()],
+          [i18n.t('Plates completed'), totals.plates.toLocaleString()],
+          [i18n.t('Print time'), hours(totals.seconds)],
+          [i18n.t('Success rate'), totals.rate],
         ].map(([label, value]) => (
-          <div className="tile" key={label}>
-            <span className="k">{label}</span>
+          <div className="tile" key={i18n.t(label)}>
+            <span className="k">{i18n.t(label)}</span>
             <span className="tile-v">{value}</span>
           </div>
         ))}
       </div>
-      <div className="seg jobs-seg" role="tablist" aria-label="Show">
+      <div className="seg jobs-seg" role="tablist" aria-label={i18n.t('Show')}>
         <button
           type="button"
           role="tab"
@@ -284,7 +285,7 @@ export function JobLogPage() {
             location.hash = '#jobs';
           }}
         >
-          All prints
+          {i18n.t('All prints')}
         </button>
         <button
           type="button"
@@ -294,7 +295,7 @@ export function JobLogPage() {
             location.hash = '#jobs/items';
           }}
         >
-          By item
+          {i18n.t('By item')}
         </button>
       </div>
       {!items ? (
@@ -302,13 +303,13 @@ export function JobLogPage() {
           <table className="table">
             <thead>
               <tr>
-                <th>Started</th>
-                <th>Printer</th>
-                <th>Item</th>
-                <th>Outcome</th>
-                <th className="num">Items / plate</th>
-                <th className="num">Print time</th>
-                <th className="num">Filament</th>
+                <th>{i18n.t('Started')}</th>
+                <th>{i18n.t('Printer')}</th>
+                <th>{i18n.t('Item')}</th>
+                <th>{i18n.t('Outcome')}</th>
+                <th className="num">{i18n.t('Items / plate')}</th>
+                <th className="num">{i18n.t('Print time')}</th>
+                <th className="num">{i18n.t('Filament')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -319,7 +320,9 @@ export function JobLogPage() {
             </tbody>
           </table>
           {!list.length && (
-            <p className="table-empty">No jobs yet. Prints are logged automatically while the hub is running.</p>
+            <p className="table-empty">
+              {i18n.t('No jobs yet. Prints are logged automatically while the hub is running.')}
+            </p>
           )}
         </div>
       ) : (
@@ -327,15 +330,15 @@ export function JobLogPage() {
           <table className="table">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Printer</th>
-                <th className="num">Items</th>
-                <th className="num">Plates</th>
-                <th className="num">Items / plate</th>
-                <th className="num">Print time</th>
-                <th className="num">Filament</th>
-                <th className="num">Failed / cancelled</th>
-                <th>Last printed</th>
+                <th>{i18n.t('Item')}</th>
+                <th>{i18n.t('Printer')}</th>
+                <th className="num">{i18n.t('Items')}</th>
+                <th className="num">{i18n.t('Plates')}</th>
+                <th className="num">{i18n.t('Items / plate')}</th>
+                <th className="num">{i18n.t('Print time')}</th>
+                <th className="num">{i18n.t('Filament')}</th>
+                <th className="num">{i18n.t('Failed / cancelled')}</th>
+                <th>{i18n.t('Last printed')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -346,7 +349,7 @@ export function JobLogPage() {
                     <button
                       type="button"
                       className="item-link"
-                      title="Show these prints"
+                      title={i18n.t('Show these prints')}
                       onClick={() => {
                         setSearch(group.item);
                         location.hash = '#jobs';
@@ -376,7 +379,7 @@ export function JobLogPage() {
               ))}
             </tbody>
           </table>
-          {!totals.rows.length && <p className="table-empty">Nothing printed in this period.</p>}
+          {!totals.rows.length && <p className="table-empty">{i18n.t('Nothing printed in this period.')}</p>}
         </div>
       )}
       {dialog && <PastPrintDialog jobs={jobs} printers={printers} close={() => setDialog(false)} added={setNotice} />}

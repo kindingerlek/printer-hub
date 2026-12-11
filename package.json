@@ -36,10 +36,12 @@
     "node": ">=22.13"
   },
   "dependencies": {
+    "i18next": "^27.2.11",
     "mpegts.js": "1.8.2",
     "mqtt": "5.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-i18next": "^18.0.3",
     "three": "0.169.0"
   },
   "devDependencies": {

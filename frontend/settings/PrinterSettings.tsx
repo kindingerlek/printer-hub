@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -79,10 +80,13 @@ export function PrinterDialog({
   if (!frameOptions.some(([value]) => value === every))
     frameOptions.push([
       every,
-      every.startsWith('seconds:') ? `Every ${every.split(':')[1]} seconds` : `Every ${every.split(':')[1]} layers`,
+      every.startsWith('seconds:')
+        ? i18n.t('Every {{count}} seconds', { count: every.split(':')[1] })
+        : i18n.t('Every {{count}} layers', { count: every.split(':')[1] }),
     ]);
   const length = String(printer?.timelapseLength || 0);
-  if (!lengthOptions.some(([value]) => value === length)) lengthOptions.push([length, `${length} seconds`]);
+  if (!lengthOptions.some(([value]) => value === length))
+    lengthOptions.push([length, i18n.t('{{count}} seconds', { count: length })]);
   const list = machines?.find((entry) => entry.vendor === vendor)?.machines || [];
   function changeVendor(value: string, chosen?: string) {
     const options = machines?.find((entry) => entry.vendor === value)?.machines || [];
@@ -118,7 +122,9 @@ export function PrinterDialog({
     >
       <Modal.Body className="form printer-settings-content">
         <Modal.Header className="printer-settings-header">
-          <h3 id="printer-settings-title">{printer ? `Edit ${printer.name}` : 'Add a printer'}</h3>
+          <h3 id="printer-settings-title">
+            {printer ? i18n.t('Edit {{name}}', { name: printer.name }) : i18n.t('Add a printer')}
+          </h3>
         </Modal.Header>
         <form
           className="printer-settings-form"
@@ -134,7 +140,7 @@ export function PrinterDialog({
                 printer ? 'PATCH' : 'POST',
                 body
               );
-              saved(`${printer ? 'Saved' : 'Added'} ${body.name}`);
+              saved(`${printer ? i18n.t('Saved') : i18n.t('Added')} ${body.name}`);
               close();
             } catch (err) {
               setOk(false);
@@ -145,7 +151,7 @@ export function PrinterDialog({
           }}
         >
           <label>
-            Type
+            {i18n.t('Type')}{' '}
             <select
               value={type}
               disabled={!!printer || busy}
@@ -158,19 +164,19 @@ export function PrinterDialog({
             >
               {types.map((entry) => (
                 <option key={entry.type} value={entry.type}>
-                  {entry.label}
+                  {i18n.t(entry.label)}
                 </option>
               ))}
             </select>
           </label>
-          <p className="dlg-hint">{selectedType?.help}</p>
+          <p className="dlg-hint">{selectedType?.help && i18n.t(selectedType.help)}</p>
           <label>
-            Name
+            {i18n.t('Name')}{' '}
             <input
               name="name"
               maxLength={40}
               required
-              placeholder="e.g. Voron 2.4"
+              placeholder={i18n.t('e.g. Voron 2.4')}
               defaultValue={printer?.name || ''}
               autoFocus
             />
@@ -180,20 +186,20 @@ export function PrinterDialog({
               field.type === 'checkbox' ? (
                 <label key={field.key} className="check">
                   <input type="checkbox" name={field.key} defaultChecked={!!printer?.[field.key]} />
-                  {field.label}
+                  {i18n.t(field.label)}
                 </label>
               ) : (
                 <div className="ps-field" key={field.key}>
                   <label>
-                    {field.label}
-                    {field.required ? '' : ' (optional)'}
+                    {i18n.t(field.label)}
+                    {field.required ? '' : ` (${i18n.t('optional')})`}
                     <input
                       name={field.key}
                       type={field.type === 'password' ? 'password' : 'text'}
                       defaultValue={field.type === 'password' ? '' : String(printer?.[field.key] ?? '')}
                       placeholder={
                         field.type === 'password' && printer?.[`${field.key}Set`]
-                          ? 'Saved — leave empty to keep it'
+                          ? i18n.t('Saved — leave empty to keep it')
                           : field.placeholder || ''
                       }
                       autoComplete={field.type === 'password' ? 'new-password' : 'off'}
@@ -201,50 +207,51 @@ export function PrinterDialog({
                       required={!!field.required && !(field.type === 'password' && printer?.[`${field.key}Set`])}
                     />
                   </label>
-                  {field.help && <p className="dlg-hint">{field.help}</p>}
+                  {field.help && <p className="dlg-hint">{i18n.t(field.help)}</p>}
                 </div>
               )
             )}
           </div>
           <label className="check">
             <input type="checkbox" checked={timelapse} onChange={(event) => setTimelapse(event.target.checked)} />{' '}
-            Record a timelapse of every print (printers with a camera)
+            {i18n.t('Record a timelapse of every print (printers with a camera)')}
           </label>
           <div className="form" hidden={!timelapse}>
             <div className="form-row">
               <label>
-                Take a frame
+                {i18n.t('Take a frame')}{' '}
                 <select name="every" defaultValue={every}>
                   {frameOptions.map(([value, label]) => (
                     <option key={value} value={value}>
-                      {label}
+                      {i18n.t(label)}
                     </option>
                   ))}
                 </select>
               </label>
               <label>
-                Video length
+                {i18n.t('Video length')}{' '}
                 <select name="length" defaultValue={length}>
                   {lengthOptions.map(([value, label]) => (
                     <option key={value} value={value}>
-                      {label}
+                      {i18n.t(label)}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
             <p className="dlg-hint">
-              Automatic is 10 seconds plus 5 per hour printed. A video can only be as long as its frames allow. Changes
-              also apply to a print already running, but not to finished videos.
+              {i18n.t(
+                'Automatic is 10 seconds plus 5 per hour printed. A video can only be as long as its frames allow. Changes also apply to a print already running, but not to finished videos.'
+              )}
             </p>
           </div>
           <fieldset className="ps-slicer">
-            <legend>Slice with</legend>
+            <legend>{i18n.t('Slice with')}</legend>
             <div className="form-row">
               <label>
-                Brand
+                {i18n.t('Brand')}{' '}
                 <select value={vendor} disabled={!machines} onChange={(event) => changeVendor(event.target.value)}>
-                  <option value="">Don’t slice for this printer</option>
+                  <option value="">{i18n.t('Don’t slice for this printer')}</option>
                   {machines?.map((entry) => (
                     <option key={entry.vendor} value={entry.vendor}>
                       {entry.vendor}
@@ -253,7 +260,7 @@ export function PrinterDialog({
                 </select>
               </label>
               <label>
-                OrcaSlicer printer
+                {i18n.t('OrcaSlicer printer')}{' '}
                 <select value={machine} disabled={!list.length} onChange={(event) => setMachine(event.target.value)}>
                   {list.map((entry) => (
                     <option key={entry} value={entry}>
@@ -265,24 +272,25 @@ export function PrinterDialog({
             </div>
             <p className="dlg-hint">
               {machines
-                ? 'The OrcaSlicer profile used when you slice models for this printer. Pick the closest match.'
-                : 'The slicer isn’t running, so the profile can’t be picked now. You can set it later.'}
+                ? i18n.t('The OrcaSlicer profile used when you slice models for this printer. Pick the closest match.')
+                : i18n.t('The slicer isn’t running, so the profile can’t be picked now. You can set it later.')}
             </p>
           </fieldset>
           <details className="ps-advanced" open={advanced} onToggle={(event) => setAdvanced(event.currentTarget.open)}>
-            <summary>Advanced</summary>
+            <summary>{i18n.t('Advanced')}</summary>
             <label>
-              Sliced-file check
+              {i18n.t('Sliced-file check')}{' '}
               <input
                 name="modelMatch"
-                placeholder="e.g. voron|v2.4"
+                placeholder={i18n.t('e.g. voron|v2.4')}
                 spellCheck={false}
                 defaultValue={printer?.modelMatch || ''}
               />
             </label>
             <p className="dlg-hint">
-              A pattern matched against the printer name in a G-code file’s header. Files that don’t match are refused.
-              Leave empty to skip the check.
+              {i18n.t(
+                'A pattern matched against the printer name in a G-code file’s header. Files that don’t match are refused. Leave empty to skip the check.'
+              )}
             </p>
           </details>
           {result && (
@@ -297,11 +305,18 @@ export function PrinterDialog({
                 className="danger"
                 disabled={busy}
                 onClick={async () => {
-                  if (!confirm(`Remove ${printer.name}? Its job history and filament rolls stay in the log.`)) return;
+                  if (
+                    !confirm(
+                      i18n.t('Remove {{name}}? Its job history and filament rolls stay in the log.', {
+                        name: printer.name,
+                      })
+                    )
+                  )
+                    return;
                   setBusy(true);
                   try {
                     await api(`/api/printer-setup/${encodeURIComponent(printer.id)}`, 'DELETE');
-                    saved(`Removed ${printer.name}`);
+                    saved(i18n.t('Removed {{name}}', { name: printer.name }));
                     close();
                   } catch (err) {
                     setOk(false);
@@ -310,7 +325,7 @@ export function PrinterDialog({
                   }
                 }}
               >
-                Remove
+                {i18n.t('Remove')}
               </Button>
             )}
             <span className="grow" />
@@ -321,7 +336,7 @@ export function PrinterDialog({
                 if (!form) return;
                 setBusy(true);
                 setOk(true);
-                setResult('Connecting… (up to 10 seconds)');
+                setResult(i18n.t('Connecting… (up to 10 seconds)'));
                 try {
                   const answer = await api<{
                     ok: boolean;
@@ -334,7 +349,7 @@ export function PrinterDialog({
                   setResult(
                     answer.ok
                       ? `Connected: ${[answer.model, answer.firmware, labels[answer.status || ''] || answer.status].filter(Boolean).join(' · ')}`
-                      : `Couldn’t connect: ${answer.error}`
+                      : i18n.t('Couldn’t connect: {{error}}', { error: answer.error })
                   );
                 } catch (err) {
                   setOk(false);
@@ -344,13 +359,13 @@ export function PrinterDialog({
                 }
               }}
             >
-              Test connection
+              {i18n.t('Test connection')}
             </Button>
             <Button variant="ghost" disabled={busy} onClick={close}>
-              Cancel
+              {i18n.t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" disabled={busy}>
-              Save
+              {i18n.t('Save')}
             </Button>
           </Modal.Actions>
         </form>
@@ -403,18 +418,19 @@ export function PrinterSettings() {
   }, [types]);
   return (
     <>
-      <h2 className="page-h">Settings</h2>
+      <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="settings" />
       <section className="panel">
         <div className="panel-head">
-          <h3>Printers</h3>
+          <h3>{i18n.t('Printers')}</h3>
           <Button variant="primary" disabled={!types.length} onClick={() => setDialog(null)}>
-            Add printer
+            {i18n.t('Add printer')}
           </Button>
         </div>
         <p className="dlg-hint">
-          Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers
-          connect over your network. Job history stays when you remove a printer.
+          {i18n.t(
+            'Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers connect over your network. Job history stays when you remove a printer.'
+          )}
         </p>
         {error && (
           <p className="err" role="alert">
@@ -438,10 +454,10 @@ export function PrinterSettings() {
                   {state?.error && !state.online && <span className="ps-error">{state.error}</span>}
                 </div>
                 <span className="pill" data-s={status}>
-                  {labels[status] || status}
+                  {i18n.t(labels[status] || status)}
                 </span>
                 <Button size="small" onClick={() => setDialog(printer)}>
-                  Edit
+                  {i18n.t('Edit')}
                 </Button>
               </li>
             );
@@ -449,7 +465,7 @@ export function PrinterSettings() {
         </ul>
         {!printers.length && !error && (
           <p className="ps-empty">
-            No printers yet. <strong>Add printer</strong> to connect your first one.
+            {i18n.t('No printers yet.')} <strong>{i18n.t('Add printer')}</strong> {i18n.t('to connect your first one.')}
           </p>
         )}
       </section>

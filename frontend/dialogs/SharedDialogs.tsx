@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -19,11 +20,11 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   return (
     <Modal titleId="roll-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
-        <h3 id="roll-title">{mode === 'new' ? 'New roll' : 'Adjust roll'}</h3>
+        <h3 id="roll-title">{mode === 'new' ? i18n.t('New roll') : i18n.t('Adjust roll')}</h3>
         <p className="dlg-hint">
           {mode === 'new'
-            ? `Loaded into ${where}. Filament used by prints on this slot is subtracted from here on.`
-            : `${where}: estimated ${roll?.remainingGrams} g left of ${roll?.capacityGrams} g.`}
+            ? i18n.t('Loaded into {{where}}. Filament used by prints on this slot is subtracted from here on.', { where })
+            : i18n.t('{{where}}: estimated {{remaining}} g left of {{capacity}} g.', { where, remaining: roll?.remainingGrams, capacity: roll?.capacityGrams })}
         </p>
         <form
           onSubmit={async (event) => {
@@ -58,7 +59,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
             <>
               <div className="form-row">
                 <label>
-                  Roll size
+                  {i18n.t('Roll size')}
                   <select name="capacity" defaultValue={capacity}>
                     {[
                       [1000, '1 kg'],
@@ -75,13 +76,13 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                   </select>
                 </label>
                 <label>
-                  Filament left (g)
-                  <input name="remaining" type="number" min="0" max="10000" placeholder="Full roll" />
+                  {i18n.t('Filament left (g)')}
+                  <input name="remaining" type="number" min="0" max="10000" placeholder={i18n.t('Full roll')} />
                 </label>
               </div>
               <div className="form-row">
                 <label>
-                  Material
+                  {i18n.t('Material')}
                   <input
                     name="material"
                     maxLength={40}
@@ -90,23 +91,23 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                   />
                 </label>
                 <label>
-                  Color
+                  {i18n.t('Color')}
                   <input name="color" type="color" defaultValue={hex(slot.color || roll?.color)} />
                 </label>
               </div>
               <label>
-                Brand (optional)
+                {i18n.t('Brand (optional)')}
                 <input name="brand" maxLength={40} defaultValue={roll?.brand || ''} />
               </label>
             </>
           ) : (
             <>
               <label>
-                Filament left on the roll (g)
+                {i18n.t('Filament left on the roll (g)')}
                 <input name="adjust" type="number" min="0" max="10000" defaultValue={roll?.remainingGrams} />
               </label>
               <p className="dlg-hint">
-                Tip: weigh the roll and subtract the empty spool (about 200–250 g for most 1 kg rolls).
+                {i18n.t('Tip: weigh the roll and subtract the empty spool (about 200–250 g for most 1 kg rolls).')}
               </p>
             </>
           )}
@@ -121,7 +122,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                 variant="ghost"
                 disabled={busy}
                 onClick={async () => {
-                  if (!confirm(`Stop tracking the roll in ${where}?`)) return;
+                  if (!confirm(i18n.t('Stop tracking the roll in {{where}}?', { where }))) return;
                   setBusy(true);
                   try {
                     await api(`/api/spools/${encodeURIComponent(roll.id)}`, 'DELETE');
@@ -132,15 +133,15 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                   }
                 }}
               >
-                Remove roll
+                {i18n.t('Remove roll')}
               </Button>
             )}
             <span className="grow" />
             <Button variant="ghost" disabled={busy} onClick={close}>
-              Cancel
+              {i18n.t('Cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              Save
+              {i18n.t('Save')}
             </Button>
           </Modal.Actions>
         </form>
@@ -170,11 +171,15 @@ export function SharedDialogHost() {
       {confirmation && (
         <Modal titleId="cancel-title" onClose={() => setConfirmation(null)}>
           <Modal.Body>
-            <h3 id="cancel-title">Cancel print on {confirmation.name}?</h3>
-            <p>{confirmation.file || 'The current job'} will be stopped. This can't be undone.</p>
+            <h3 id="cancel-title">
+              {i18n.t('Cancel print on')} {confirmation.name}?
+            </h3>
+            <p>
+              {confirmation.file || i18n.t('The current job')} {i18n.t("will be stopped. This can't be undone.")}
+            </p>
             <Modal.Actions>
               <Button variant="ghost" onClick={() => setConfirmation(null)}>
-                Keep printing
+                {i18n.t('Keep printing')}
               </Button>
               <Button
                 variant="danger"
@@ -183,7 +188,7 @@ export function SharedDialogHost() {
                   confirmation.confirm();
                 }}
               >
-                Cancel print
+                {i18n.t('Cancel print')}
               </Button>
             </Modal.Actions>
           </Modal.Body>
@@ -196,7 +201,7 @@ export function SharedDialogHost() {
             <img className="td-img" alt="" src={`/api/library/${encodeURIComponent(picture.id)}/thumb`} />
             <Modal.Actions>
               <Button variant="ghost" onClick={() => setPicture(null)}>
-                Close
+                {i18n.t('Close')}
               </Button>
             </Modal.Actions>
           </Modal.Body>

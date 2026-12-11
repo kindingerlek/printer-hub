@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -84,7 +85,7 @@ function ControlView({
       <div className="ctl-top">
         <aside className="panel ctl-files">
           <label className="ctl-pick-label">
-            Printer{' '}
+            {i18n.t('Printer')}{' '}
             <select
               id="ctl-printer"
               value={printer.id}
@@ -99,7 +100,7 @@ function ControlView({
               ))}
             </select>
           </label>
-          <div className="seg seg-full" role="radiogroup" aria-label="Upload mode">
+          <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
             {(['upload', 'print'] as const).map((mode) => (
               <button
                 key={mode}
@@ -108,7 +109,7 @@ function ControlView({
                 aria-checked={uploadMode === mode}
                 onClick={() => setUploadMode(mode)}
               >
-                {mode === 'upload' ? 'Upload only' : 'Upload & print'}
+                {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
               </button>
             ))}
           </div>
@@ -140,15 +141,15 @@ function ControlView({
                 void upload(file);
               }}
             />
-            <strong>Drop a file</strong> or click to choose
-            <span className="dlg-hint">.gcode, .3mf, .bgcode, or a model to slice</span>
+            <strong>{i18n.t('Drop a file')}</strong> {i18n.t('or click to choose')}{' '}
+            <span className="dlg-hint">{i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}</span>
           </label>
           <UploadProgress id="ctl-progress" value={progress} />
           <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
-            Browse printer files…
+            {i18n.t('Browse printer files…')}
           </Button>
           <a className="btn ghost" href="#library">
-            Open library
+            {i18n.t('Open library')}
           </a>
         </aside>
         <CameraPanel printer={printer} />
@@ -156,7 +157,7 @@ function ControlView({
           <div className="head">
             <h2 className="name">{printer.name}</h2>
             <span className="pill" data-s={status}>
-              {labels[status] || status}
+              {i18n.t(labels[status] || status)}
             </span>
           </div>
           <div className="job-head">
@@ -170,12 +171,15 @@ function ControlView({
             <div className="job-title">
               <p className="file" title={job?.file || ''}>
                 {prep
-                  ? `Preparing ${job?.file || 'print'}`
-                  : job?.file || (printer.online ? 'No active job' : 'Printer offline')}
+                  ? i18n.t('Preparing {{file}}', { file: job?.file || i18n.t('print') })
+                  : job?.file || (printer.online ? i18n.t('No active job') : i18n.t('Printer offline'))}
               </p>
               {prep && (
                 <p className="stage">
-                  {[job?.stage || 'Getting ready', job?.estimate && `Est. print time ${duration(job.estimate)}`]
+                  {[
+                    job?.stage || i18n.t('Getting ready'),
+                    job?.estimate && i18n.t('Est. print time {{time}}', { time: duration(job.estimate) }),
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
@@ -187,19 +191,19 @@ function ControlView({
           </div>
           <dl className="ctl-facts">
             <div>
-              <dt>Progress</dt>
+              <dt>{i18n.t('Progress')}</dt>
               <dd>{job ? `${(job.progress || 0).toFixed((job.progress || 0) % 1 ? 1 : 0)}%` : '—'}</dd>
             </div>
             <div>
-              <dt>Layer</dt>
+              <dt>{i18n.t('Layer')}</dt>
               <dd>{job?.totalLayers ? `${job.layer} / ${job.totalLayers}` : '—'}</dd>
             </div>
             <div>
-              <dt>Remaining</dt>
+              <dt>{i18n.t('Remaining')}</dt>
               <dd>{remaining ? approximate + duration(remaining) : '—'}</dd>
             </div>
             <div>
-              <dt>Finishes</dt>
+              <dt>{i18n.t('Finishes')}</dt>
               <dd>
                 {remaining
                   ? approximate +
@@ -215,12 +219,12 @@ function ControlView({
           <div className="actions" id="ctl-actions">
             {printer.online && ['printing', 'heating'].includes(status) && (
               <Button disabled={readOnly} onClick={() => void run('pause')}>
-                Pause
+                {i18n.t('Pause')}
               </Button>
             )}
             {printer.online && status === 'paused' && (
               <Button variant="primary" disabled={readOnly} onClick={() => void run('resume')}>
-                Resume
+                {i18n.t('Resume')}
               </Button>
             )}
             {printer.online && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
@@ -229,16 +233,16 @@ function ControlView({
                 disabled={readOnly}
                 onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
               >
-                Cancel
+                {i18n.t('Cancel')}
               </Button>
             )}
             {printer.online && status === 'completed' && (
               <Button
                 disabled={readOnly}
-                title="The plate is clear: mark the printer ready for the next print"
+                title={i18n.t('The plate is clear: mark the printer ready for the next print')}
                 onClick={() => void run('clear')}
               >
-                Clear
+                {i18n.t('Clear')}
               </Button>
             )}
             {printer.online && printer.capabilities?.light && printer.light != null && (
@@ -248,7 +252,11 @@ function ControlView({
                 role="switch"
                 aria-checked={!!printer.light}
                 disabled={readOnly || lightBusy}
-                title={printer.light ? 'Light is on. Click to turn it off.' : 'Light is off. Click to turn it on.'}
+                title={
+                  printer.light
+                    ? i18n.t('Light is on. Click to turn it off.')
+                    : i18n.t('Light is off. Click to turn it on.')
+                }
                 onClick={async () => {
                   setLightBusy(true);
                   await run('light', { on: !printer.light });
@@ -256,17 +264,17 @@ function ControlView({
                 }}
               >
                 <span className="switch-track" aria-hidden="true" />
-                Light
+                {i18n.t('Light')}
               </button>
             )}
             {ctl.motorsOff && (
               <Button
                 variant="ghost"
                 disabled={readOnly || busy || !printer.online}
-                title="Disable stepper motors"
-                onClick={() => void send({ action: 'motorsOff' }, 'Motors off')}
+                title={i18n.t('Disable stepper motors')}
+                onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
               >
-                Motors off
+                {i18n.t('Motors off')}
               </Button>
             )}
           </div>

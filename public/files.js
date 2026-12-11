@@ -4,26 +4,27 @@ const Files = (() => {
   let library = [];
   let folders = [];
   const enc = encodeURIComponent;
+  const t = (key, values) => window.HubTranslate ? window.HubTranslate(key, values) : key.replace(/{{(\w+)}}/g, (_, name) => values?.[name] ?? '');
   const printerName = (id) => cards.get(id)?.state.name || id;
 
   // Raw-body upload with progress (XHR, since fetch has no upload progress).
   function upload(url, file, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      onProgress?.({ percent: 0, message: `Uploading ${file.name}…` });
+      onProgress?.({ percent: 0, message: t('Uploading {{file}}…', { file: file.name }) });
       xhr.upload.onprogress = (e) => {
         if (!e.lengthComputable) return;
         const percent = Math.round((e.loaded / e.total) * 100);
-        onProgress?.({ percent, message: percent < 100 ? `Uploading ${file.name}… ${percent}%` : `Sending ${file.name} on…` });
+        onProgress?.({ percent, message: percent < 100 ? t('Uploading {{file}}… {{percent}}%', { file: file.name, percent }) : t('Sending {{file}} on…', { file: file.name }) });
       };
       xhr.onload = () => {
         onProgress?.(null);
         let body = {};
         try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
         if (xhr.status >= 200 && xhr.status < 300) resolve(body);
-        else reject(new Error(body.error || `Upload failed (${xhr.status})`));
+        else reject(new Error(body.error ? t(body.error) : t('Upload failed ({{status}})', { status: xhr.status })));
       };
-      xhr.onerror = () => { onProgress?.(null); reject(new Error('Upload failed: network error')); };
+      xhr.onerror = () => { onProgress?.(null); reject(new Error(t('Upload failed: network error'))); };
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.send(file);
@@ -43,10 +44,10 @@ const Files = (() => {
       if (res.model) {
         window.dispatchEvent(new Event('hub:close-printer-files'));
         const item = library.find((i) => i.id === res.libraryId) || { id: res.libraryId, name: res.file };
-        toast(`${res.file} is a model. Saved to the library; slice it to print.`);
+        toast(t('{{file}} is a model. Saved to the library; slice it to print.', { file: res.file }));
         if (slicer.available) setTimeout(() => openSlice(item, printerId), 0);
       } else {
-        toast(`Sent ${res.file} to ${printerName(printerId)}`);
+        toast(t('Sent {{file}} to {{printer}}', { file: res.file, printer: printerName(printerId) }));
         if (opts.print) {
           window.dispatchEvent(new Event('hub:close-printer-files'));
           setTimeout(() => openPrint(printerId, res.file), 0);
@@ -92,7 +93,7 @@ const Files = (() => {
   // The picture, large. For files with no 3D preview.
   function showImage(item) {
     const source = item.thumb ? item : library.find((s) => s.modelId === item.id && s.thumb);
-    if (!source) return toast(`No preview for ${item.name}`, true);
+    if (!source) return toast(t('No preview for {{name}}', { name: item.name }), true);
     window.dispatchEvent(new CustomEvent('hub:picture', { detail: { name: item.name, id: source.id } }));
   }
 

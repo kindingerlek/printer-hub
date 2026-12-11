@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { SettingsTabs } from '../components/SettingsTabs';
@@ -47,7 +48,7 @@ export function StoragePage() {
     : [];
   return (
     <>
-      <h2 className="page-h">Settings</h2>
+      <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="storage" />
       {error && (
         <p className="err" role="alert">
@@ -58,9 +59,9 @@ export function StoragePage() {
         <div>
           <div className="tiles disk-tiles">
             {[
-              ['In use', used],
-              ['Free', disk.free],
-              ['Disk size', disk.size],
+              [i18n.t('In use'), used],
+              [i18n.t('Free'), disk.free],
+              [i18n.t('Disk size'), disk.size],
             ].map(([label, value]) => (
               <div className="tile" key={label}>
                 <span className="k">{label}</span>
@@ -71,7 +72,12 @@ export function StoragePage() {
           <div
             className="disk-meter"
             role="img"
-            aria-label={`${bytes(used)} in use, ${Math.round((used / disk.size) * 100)}% of ${bytes(disk.size)}. ${bytes(disk.free)} free.`}
+            aria-label={i18n.t('{{used}} in use, {{percent}}% of {{size}}. {{free}} free.', {
+              used: bytes(used),
+              percent: Math.round((used / disk.size) * 100),
+              size: bytes(disk.size),
+              free: bytes(disk.free),
+            })}
           >
             <span
               className="disk-hub"
@@ -81,7 +87,7 @@ export function StoragePage() {
             <span
               className="disk-other"
               style={{ width: `${(other / disk.size) * 100}%` }}
-              title={`Everything else on this disk: ${bytes(other)}`}
+              title={i18n.t('Everything else on this disk: {{size}}', { size: bytes(other) })}
             />
           </div>
           <ul className="disk-legend">
@@ -91,11 +97,11 @@ export function StoragePage() {
             </li>
             <li>
               <span className="disk-key disk-other" />
-              Everything else on this disk <strong>{bytes(other)}</strong>
+              {i18n.t('Everything else on this disk')} <strong>{bytes(other)}</strong>
             </li>
             <li>
               <span className="disk-key disk-none" />
-              Free <strong>{bytes(disk.free)}</strong>
+              {i18n.t('Free')} <strong>{bytes(disk.free)}</strong>
             </li>
           </ul>
         </div>
@@ -104,15 +110,15 @@ export function StoragePage() {
         <table className="table">
           <thead>
             <tr>
-              <th>What</th>
-              <th className="num">Items</th>
-              <th className="num">Size on disk</th>
+              <th>{i18n.t('What')}</th>
+              <th className="num">{i18n.t('Items')}</th>
+              <th className="num">{i18n.t('Size on disk')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.name}>
-                <td>{row.href ? <a href={row.href}>{row.name}</a> : row.name}</td>
+                <td>{row.href ? <a href={row.href}>{i18n.t(row.name)}</a> : i18n.t(row.name)}</td>
                 <td className="num">{row.count?.toLocaleString()}</td>
                 <td className={`num nowrap${row.name === 'Total' ? ' strong' : ''}`}>{bytes(row.size)}</td>
               </tr>
@@ -121,7 +127,7 @@ export function StoragePage() {
         </table>
       </div>
       <p className="dlg-hint">
-        Measured on the disk that holds the hub's data. In Docker, that's the disk behind its volume.
+        {i18n.t("Measured on the disk that holds the hub's data. In Docker, that's the disk behind its volume.")}
       </p>
     </>
   );

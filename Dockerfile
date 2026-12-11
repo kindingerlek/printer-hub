@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY frontend ./frontend
+COPY locales ./locales
 COPY tsconfig.json ./
 RUN npm run build:frontend
 

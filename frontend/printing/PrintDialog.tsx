@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -48,13 +49,16 @@ export function SlotRow({
       .toUpperCase();
   const problems = slot
     ? [
-        !slot.ready && 'this slot is empty',
+        !slot.ready && i18n.t('this slot is empty'),
         color.material &&
           slot.type &&
           !base(slot.type).includes(base(color.material)) &&
           !base(color.material).includes(base(slot.type)) &&
-          `this slot has ${slot.type}, the file wants ${color.material}`,
-        far && 'this slot looks like a different color',
+          i18n.t('this slot has {{actual}}, the file wants {{expected}}', {
+            actual: slot.type,
+            expected: color.material,
+          }),
+        far && i18n.t('this slot looks like a different color'),
       ].filter(Boolean)
     : [];
   return (
@@ -62,31 +66,31 @@ export function SlotRow({
       <div className="map-row">
         <span className="swatch" style={{ background: rgb(color.color) }} />
         <span className="map-label">
-          Color {color.index + 1} · {color.material}
+          {i18n.t('Color')} {color.index + 1} · {color.material}
           {color.grams ? ` · ${color.grams.toFixed(1)} g` : ''}
         </span>
         <span className="map-arrow">→</span>
         <span className="swatch slot-swatch" style={{ background: rgb(slot?.color) }} />
         <select
-          aria-label={`Slot for color ${color.index + 1}`}
+          aria-label={i18n.t('Slot for color {{number}}', { number: color.index + 1 })}
           className={slot && !slot.ready ? 'warn' : ''}
           value={selected}
           onChange={(event) => change(event.target.value)}
         >
           <option value="" disabled>
-            Pick a slot
+            {i18n.t('Pick a slot')}
           </option>
           {slots.map((item) => (
             <option key={item.index} value={item.index}>
-              Slot {item.index + 1} · {item.type}
-              {item.ready ? '' : ' (not loaded)'}
+              {i18n.t('Slot')} {item.index + 1} · {item.type}
+              {item.ready ? '' : i18n.t(' (not loaded)')}
             </option>
           ))}
         </select>
       </div>
       {problems.length > 0 && (
         <p className="map-note">
-          Color {color.index + 1}: {problems.join('; ')}.
+          {i18n.t('Color')} {color.index + 1}: {problems.join('; ')}.
         </p>
       )}
     </>
@@ -132,10 +136,12 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
   return (
     <Modal titleId="print-confirm-title" onClose={close} busy={busy}>
       <Modal.Body>
-        <h3 id="print-confirm-title">Print on {request.printerName}</h3>
+        <h3 id="print-confirm-title">
+          {i18n.t('Print on')} {request.printerName}
+        </h3>
         <p className="pd-file">{fileName}</p>
         <div className="pd-body">
-          {!options && !error && <p className="dlg-hint">Loading print options…</p>}
+          {!options && !error && <p className="dlg-hint">{i18n.t('Loading print options…')}</p>}
           {error && (
             <>
               <p className="err" role="alert">
@@ -159,7 +165,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
                     }
                   }}
                 >
-                  Send from library first
+                  {i18n.t('Send from library first')}
                 </Button>
               )}
             </>
@@ -170,12 +176,12 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
                 <>
                   <p className="pd-section">
                     {options.colors.length > 1
-                      ? `Check these ${options.colors.length} colors`
-                      : 'Filament for each color'}
+                      ? i18n.t('Check these {{count}} colors', { count: options.colors.length })
+                      : i18n.t('Filament for each color')}
                   </p>
                   {options.colors.length > 1 && (
                     <p className="dlg-hint">
-                      Each color prints from the slot beside it. Check they match what is loaded.
+                      {i18n.t('Each color prints from the slot beside it. Check they match what is loaded.')}
                     </p>
                   )}
                   {options.colors.map((color) => (
@@ -195,7 +201,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
               {options.colors.length > 1 && (
                 <label className="check pd-colors-ok">
                   <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{' '}
-                  I checked the colors and slots
+                  {i18n.t('I checked the colors and slots')}
                 </label>
               )}
               {options.options.map((option) => (
@@ -205,16 +211,16 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
                     checked={!!checks[option.key]}
                     onChange={(event) => setChecks({ ...checks, [option.key]: event.target.checked })}
                   />{' '}
-                  {option.label}
+                  {i18n.t(option.label)}
                 </label>
               ))}
-              <p className="dlg-hint">Make sure the bed is clear before starting.</p>
+              <p className="dlg-hint">{i18n.t('Make sure the bed is clear before starting.')}</p>
             </>
           )}
         </div>
         <Modal.Actions>
           <Button variant="ghost" disabled={busy} onClick={close}>
-            Cancel
+            {i18n.t('Cancel')}
           </Button>
           <Button
             variant="primary"
@@ -235,7 +241,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
               }
             }}
           >
-            Start print
+            {i18n.t('Start print')}
           </Button>
         </Modal.Actions>
       </Modal.Body>

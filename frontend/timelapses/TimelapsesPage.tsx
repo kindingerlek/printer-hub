@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -54,7 +55,7 @@ function TimelapseCard({
     when(item.startedAt),
     item.seconds && `${Math.round(item.seconds)} s`,
     item.size && bytes(item.size),
-    item.outcome && item.outcome !== 'completed' && `print ${item.outcome}`,
+    item.outcome && item.outcome !== 'completed' && i18n.t('print {{outcome}}', { outcome: i18n.t(item.outcome) }),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -64,7 +65,7 @@ function TimelapseCard({
         type="button"
         className="tl-media"
         disabled={!ready}
-        title={ready ? 'Play' : ''}
+        title={ready ? i18n.t('Play') : ''}
         onClick={() => play(item.file, url, `${url}?download`)}
       >
         {ready && poster ? (
@@ -75,7 +76,7 @@ function TimelapseCard({
             onError={() => setPoster(false)}
           />
         ) : (
-          <span className="tl-wait">{ready ? '▶' : status[item.status] || item.status}</span>
+          <span className="tl-wait">{ready ? '▶' : i18n.t(status[item.status] || item.status)}</span>
         )}
       </button>
       <div className="tl-info">
@@ -84,13 +85,16 @@ function TimelapseCard({
         </strong>
         <span className="tl-meta">{meta}</span>
         {item.status === 'recording' && (
-          <span className="tl-live">● Recording{item.frames ? ` · ${item.frames} frames` : ''}</span>
+          <span className="tl-live">
+            {i18n.t('● Recording')}
+            {item.frames ? i18n.t(' · {{count}} frames', { count: item.frames }) : ''}
+          </span>
         )}
         {item.error && !ready && <span className="tl-error">{item.error}</span>}
         <div className="tl-actions">
           {ready && (
             <a className="btn small ghost" href={`${url}?download`}>
-              Download
+              {i18n.t('Download')}
             </a>
           )}
           {item.status !== 'recording' && (
@@ -99,7 +103,7 @@ function TimelapseCard({
               variant="ghost"
               className="danger tl-del"
               onClick={async () => {
-                if (!confirm(`Delete the timelapse of ${item.file}?`)) return;
+                if (!confirm(i18n.t('Delete the timelapse of {{file}}?', { file: item.file }))) return;
                 try {
                   await api(`/api/timelapses/${encodeURIComponent(item.id)}`, 'DELETE');
                   refresh();
@@ -108,7 +112,7 @@ function TimelapseCard({
                 }
               }}
             >
-              Delete
+              {i18n.t('Delete')}
             </Button>
           )}
         </div>
@@ -162,15 +166,18 @@ export function TimelapsesPage() {
   return (
     <>
       <div>
-        <h2 className="page-h">Timelapses</h2>
+        <h2 className="page-h">{i18n.t('Timelapses')}</h2>
         <p className="dlg-hint">
-          Recorded from each printer's camera and cropped like the camera. How often it takes a frame, how long the
-          video is, and whether to record at all are set per printer in <a href="#settings">Settings</a>.
+          {i18n.t(
+            "Recorded from each printer's camera and cropped like the camera. How often it takes a frame, how long the video is, and whether to record at all are set per printer in"
+          )}{' '}
+          <a href="#settings">{i18n.t('Settings')}</a>.
         </p>
         {items.length > 0 && storage && (
           <p className="storage-line">
-            {storage.timelapses.count} timelapse{storage.timelapses.count === 1 ? '' : 's'} ·{' '}
-            {bytes(storage.timelapses.bytes)} on disk{storage.disk && ` · ${bytes(storage.disk.free)} free`}
+            {storage.timelapses.count} {i18n.t('timelapse')}
+            {storage.timelapses.count === 1 ? '' : 's'} · {bytes(storage.timelapses.bytes)} {i18n.t('on disk')}
+            {storage.disk && i18n.t(' · {{size}} free', { size: bytes(storage.disk.free) })}
           </p>
         )}
       </div>
@@ -186,17 +193,18 @@ export function TimelapsesPage() {
       </div>
       {!items.length && (
         <p className="tl-empty">
-          No timelapses yet. They're made automatically for printers with a camera: start a print and it'll appear here
-          when it finishes.
+          {i18n.t(
+            "No timelapses yet. They're made automatically for printers with a camera: start a print and it'll appear here when it finishes."
+          )}
         </p>
       )}
       {printers.length > 0 && (
         <Panel>
           <Panel.Header>
-            <Panel.Title>On your printers</Panel.Title>
+            <Panel.Title>{i18n.t('On your printers')}</Panel.Title>
           </Panel.Header>
           <Panel.Description>
-            Timelapses stored on Klipper (moonraker-timelapse) and OctoPrint printers.
+            {i18n.t('Timelapses stored on Klipper (moonraker-timelapse) and OctoPrint printers.')}
           </Panel.Description>
           <ul className="tl-native">
             {printers.flatMap((printer) =>
@@ -214,10 +222,10 @@ export function TimelapsesPage() {
                     </div>
                     <div className="tl-actions">
                       <Button size="small" onClick={() => play(item.name, url, url)}>
-                        Play
+                        {i18n.t('Play')}
                       </Button>
                       <a className="btn small ghost" href={url} download={item.name.split('/').pop()}>
-                        Download
+                        {i18n.t('Download')}
                       </a>
                     </div>
                   </li>
@@ -234,10 +242,10 @@ export function TimelapsesPage() {
             <video controls playsInline autoPlay src={video.url} />
             <Modal.Actions>
               <a className="btn ghost" href={video.download} download>
-                Download
+                {i18n.t('Download')}
               </a>
               <Button variant="primary" onClick={() => setVideo(null)}>
-                Close
+                {i18n.t('Close')}
               </Button>
             </Modal.Actions>
           </Modal.Body>

@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -29,7 +30,7 @@ export function EditDialog({
   return (
     <Modal titleId="lib-edit-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
-        <h3 id="lib-edit-title">Edit file</h3>
+        <h3 id="lib-edit-title">{i18n.t('Edit file')}</h3>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -50,7 +51,7 @@ export function EditDialog({
           }}
         >
           <label>
-            Name
+            {i18n.t('Name')}{' '}
             <span className="lib-name-field">
               <input
                 name="name"
@@ -64,29 +65,34 @@ export function EditDialog({
           </label>
           {!!item.sentTo?.length && (
             <p className="dlg-hint">
-              Copies already on a printer keep the old name there. The next Send or Print uploads this name.
+              {i18n.t('Copies already on a printer keep the old name there. The next Send or Print uploads this name.')}
             </p>
           )}
           <label>
-            Folder
-            <input name="folder" list="lib-folder-options" placeholder="No folder" defaultValue={item.folder || ''} />
+            {i18n.t('Folder')}{' '}
+            <input
+              name="folder"
+              list="lib-folder-options"
+              placeholder={i18n.t('No folder')}
+              defaultValue={item.folder || ''}
+            />
             <datalist id="lib-folder-options">
               {folders.map((folder) => (
                 <option key={folder} value={folder} />
               ))}
             </datalist>
           </label>
-          <p className="dlg-hint">Pick one or type a new name. Use / for a subfolder, like Magnets/Oval.</p>
+          <p className="dlg-hint">{i18n.t('Pick one or type a new name. Use / for a subfolder, like Magnets/Oval.')}</p>
           <label>
-            Tags
+            {i18n.t('Tags')}{' '}
             <input
               name="tags"
-              placeholder="gifts, magnets, PETG"
+              placeholder={i18n.t('gifts, magnets, PETG')}
               value={tags}
               onChange={(event) => setTags(event.target.value)}
             />
           </label>
-          <p className="dlg-hint">Separate tags with commas.</p>
+          <p className="dlg-hint">{i18n.t('Separate tags with commas.')}</p>
           <div className="lib-tag-suggest">
             {suggestions.map((tag) => (
               <button
@@ -106,10 +112,10 @@ export function EditDialog({
           )}
           <Modal.Actions>
             <Button variant="ghost" disabled={busy} onClick={close}>
-              Cancel
+              {i18n.t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" disabled={busy}>
-              Save
+              {i18n.t('Save')}
             </Button>
           </Modal.Actions>
         </form>
@@ -134,8 +140,10 @@ export function FolderDialog({
   return (
     <Modal titleId="lib-folder-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
-        <h3 id="lib-folder-title">{existing ? 'Rename folder' : 'New folder'}</h3>
-        <p className="dlg-hint">{parent ? `Inside ${parent}.` : 'At the top level.'}</p>
+        <h3 id="lib-folder-title">{existing ? i18n.t('Rename folder') : i18n.t('New folder')}</h3>
+        <p className="dlg-hint">
+          {parent ? i18n.t('Inside {{name}}.', { name: parent }) : i18n.t('At the top level.')}
+        </p>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -158,7 +166,7 @@ export function FolderDialog({
           }}
         >
           <label>
-            Folder name
+            {i18n.t('Folder name')}{' '}
             <input name="folder" required maxLength={300} autoFocus defaultValue={existing?.split('/').pop() || ''} />
           </label>
           {error && (
@@ -168,10 +176,10 @@ export function FolderDialog({
           )}
           <Modal.Actions>
             <Button variant="ghost" disabled={busy} onClick={close}>
-              Cancel
+              {i18n.t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" disabled={busy}>
-              Save
+              {i18n.t('Save')}
             </Button>
           </Modal.Actions>
         </form>

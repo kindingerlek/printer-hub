@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 export function FullscreenButton({ onClick }: { onClick: () => void }) {
   const element = useRef<HTMLButtonElement>(null),
@@ -15,8 +16,8 @@ export function FullscreenButton({ onClick }: { onClick: () => void }) {
       ref={element}
       className="cam-full"
       type="button"
-      title={full ? 'Close' : 'Fullscreen'}
-      aria-label={full ? 'Close fullscreen camera' : 'Fullscreen camera'}
+      title={full ? i18n.t('Close') : i18n.t('Fullscreen')}
+      aria-label={full ? i18n.t('Close fullscreen camera') : i18n.t('Fullscreen camera')}
       onClick={onClick}
     >
       {full ? '✕' : '⤢'}

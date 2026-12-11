@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -77,10 +78,12 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   return (
     <Modal titleId="printer-files-title" onClose={close} busy={busy}>
       <Modal.Body>
-        <h3 id="printer-files-title">Files on {request.printerName}</h3>
+        <h3 id="printer-files-title">
+          {i18n.t('Files on')} {request.printerName}
+        </h3>
         <div className="upload-row">
           <label className="btn primary file-pick">
-            Upload from computer…
+            {i18n.t('Upload from computer…')}{' '}
             <input
               type="file"
               accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
@@ -109,32 +112,32 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
               disabled={busy}
               onChange={(event) => setPrintAfter(event.target.checked)}
             />{' '}
-            Print after upload
+            {i18n.t('Print after upload')}
           </label>
         </div>
         <UploadProgress value={progress} />
         <p className="dlg-hint">
-          Pick a file to print. Uploads are also kept in the hub's{' '}
+          {i18n.t("Pick a file to print. Uploads are also kept in the hub's")}{' '}
           <a href="#library" onClick={close}>
-            Library
+            {i18n.t('Library')}
           </a>
           .
         </p>
         <input
           type="search"
           className="file-filter"
-          placeholder="Filter files"
-          aria-label="Filter files"
+          placeholder={i18n.t('Filter files')}
+          aria-label={i18n.t('Filter files')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
         <ul className="file-list">
           {loading ? (
-            <li className="empty">Loading…</li>
+            <li className="empty">{i18n.t('Loading…')}</li>
           ) : error ? (
             <li className="empty">{error}</li>
           ) : !files.length ? (
-            <li className="empty">No files on the printer yet — upload one above.</li>
+            <li className="empty">{i18n.t('No files on the printer yet — upload one above.')}</li>
           ) : (
             filtered.map((file) => {
               const item = request.library.find(
@@ -166,7 +169,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
         </ul>
         <Modal.Actions>
           <Button variant="ghost" disabled={busy} onClick={close}>
-            Close
+            {i18n.t('Close')}
           </Button>
         </Modal.Actions>
       </Modal.Body>

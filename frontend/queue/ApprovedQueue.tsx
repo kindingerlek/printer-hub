@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, PointerEvent } from 'react';
@@ -107,7 +108,13 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       label: item.title || 'Request',
       started: pointerId === null,
     });
-    setAnnouncement(`Picked up ${item.title || 'request'}. Position ${index + 1} of ${items.length}.`);
+    setAnnouncement(
+      i18n.t('Picked up {{name}}. Position {{position}} of {{total}}.', {
+        name: item.title || i18n.t('request'),
+        position: index + 1,
+        total: items.length,
+      })
+    );
     return true;
   }
   function locate(value: Drag, x: number, y: number): Drag {
@@ -153,7 +160,9 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       return;
     }
     capturePositions();
-    setAnnouncement(`Moved ${value.label} to position ${value.target + 1}. Saving.`);
+    setAnnouncement(
+      i18n.t('Moved {{name}} to position {{position}}. Saving.', { name: value.label, position: value.target + 1 })
+    );
     onDrop(value.id, value.target);
     onDragStateChange?.(false, true);
   }
@@ -176,7 +185,13 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       event.preventDefault();
       const target = Math.min(items.length - 1, Math.max(0, value.target + (event.key === 'ArrowUp' ? -1 : 1)));
       updateDrag({ ...value, target });
-      setAnnouncement(`${value.label}, position ${target + 1} of ${items.length}.`);
+      setAnnouncement(
+        i18n.t('{{name}}, position {{position}} of {{total}}.', {
+          name: value.label,
+          position: target + 1,
+          total: items.length,
+        })
+      );
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       finish(value);
@@ -194,7 +209,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
   return (
     <>
       {items.length ? (
-        <ol className="approved-queue" ref={list} aria-label="Approved requests queue">
+        <ol className="approved-queue" ref={list} aria-label={i18n.t('Approved requests queue')}>
           {items.map((item, index) => {
             const key = item.id || `private-${item.position}`,
               isPending = !!item.id && pendingId === item.id;
@@ -213,7 +228,11 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                     type="button"
                     className="queue-handle"
                     disabled={disabled || !item.id || items.length < 2}
-                    aria-label={`Reorder ${item.title || 'request'}, position ${index + 1} of ${items.length}`}
+                    aria-label={i18n.t('Reorder {{name}}, position {{position}} of {{total}}', {
+                      name: item.title || i18n.t('request'),
+                      position: index + 1,
+                      total: items.length,
+                    })}
                     aria-describedby={items.length > 1 ? 'queue-reorder-instructions' : undefined}
                     aria-pressed={drag?.id === item.id || false}
                     onKeyDown={(event) => handleKey(event, item, index)}
@@ -243,7 +262,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                     onPointerCancel={() => {
                       updateDrag(null);
                       onDragStateChange?.(false, false);
-                      setAnnouncement('Reordering cancelled.');
+                      setAnnouncement(i18n.t('Reordering cancelled.'));
                     }}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -258,22 +277,23 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                 )}
                 <span className="queue-position">{index + 1}</span>
                 <span className="queue-title">
-                  {item.title || 'Another member’s request'}
+                  {item.title || i18n.t('Another member’s request')}
                   {item.mine && ' (yours)'}
                 </span>
-                {isPending && <span className="queue-saving">Saving…</span>}
+                {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
               </li>
             );
           })}
           {indicator != null && <li className="queue-placeholder" style={{ top: indicator }} aria-hidden="true" />}
         </ol>
       ) : (
-        <p>No approved requests in the queue.</p>
+        <p>{i18n.t('No approved requests in the queue.')}</p>
       )}
       {canReorder && items.length > 1 && (
         <p id="queue-reorder-instructions" className="queue-instructions">
-          Drag the handle to reorder. With a keyboard, press Space, use the arrow keys, then press Enter to drop or
-          Escape to cancel.
+          {i18n.t(
+            'Drag the handle to reorder. With a keyboard, press Space, use the arrow keys, then press Enter to drop or Escape to cancel.'
+          )}
         </p>
       )}
       <span className="visually-hidden" role="status" aria-live="polite">

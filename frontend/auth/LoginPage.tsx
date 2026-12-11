@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 
@@ -7,6 +9,7 @@ function redirect() {
 }
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const [setup, setSetup] = useState<boolean | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -21,7 +24,7 @@ export function LoginPage() {
         else setSetup(!!data.setup);
       })
       .catch(() => {
-        if (active) setError('Could not connect to the hub. Refresh to try again.');
+        if (active) setError(t('Could not connect to the hub. Refresh to try again.'));
       });
     return () => {
       active = false;
@@ -52,7 +55,7 @@ export function LoginPage() {
               password = String(data.get('password') || '');
             setError('');
             if (setup && password !== data.get('password2')) {
-              setError("The passwords don't match");
+              setError(t("The passwords don't match"));
               return;
             }
             const body = setup
@@ -66,7 +69,10 @@ export function LoginPage() {
                 body: JSON.stringify(body),
               });
               const result = await response.json().catch(() => ({}));
-              if (!response.ok) throw new Error(result.error || `Sign-in failed (${response.status})`);
+              if (!response.ok)
+                throw new Error(
+                  result.error ? t(result.error) : t('Sign-in failed ({{status}})', { status: response.status })
+                );
               redirect();
             } catch (err) {
               setError((err as Error).message);
@@ -76,20 +82,21 @@ export function LoginPage() {
             }
           }}
         >
-          <h2>{setup ? 'Create the admin account' : 'Sign in'}</h2>
+          <h2>{setup ? t('Create the admin account') : t('Sign in')}</h2>
           {setup && (
             <>
               <p className="dlg-hint">
-                Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise
-                it's in the hub's log:
+                {i18n.t(
+                  "Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise it's in the hub's log:"
+                )}
               </p>
               <code className="setup-cmd">docker logs printer-hub 2&gt;&amp;1 | grep "setup code" | tail -n 1</code>
               <p className="dlg-hint">
-                On Windows, run <code>docker logs printer-hub</code> and use the last code it shows. Restarting the hub
-                makes a new code.
+                {i18n.t('On Windows, run')} <code>docker logs printer-hub</code>{' '}
+                {i18n.t('and use the last code it shows. Restarting the hub makes a new code.')}
               </p>
               <label>
-                Setup code{' '}
+                {t('Setup code')}{' '}
                 <input
                   name="code"
                   autoComplete="off"
@@ -102,7 +109,7 @@ export function LoginPage() {
             </>
           )}
           <label>
-            Username{' '}
+            {t('Username')}{' '}
             <input
               name="username"
               autoComplete="username"
@@ -113,7 +120,7 @@ export function LoginPage() {
             />
           </label>
           <label>
-            Password{' '}
+            {t('Password')}{' '}
             <input
               name="password"
               type="password"
@@ -124,12 +131,12 @@ export function LoginPage() {
           </label>
           {setup ? (
             <label>
-              Repeat password{' '}
+              {t('Repeat password')}{' '}
               <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
             </label>
           ) : (
             <label className="check">
-              <input name="remember" type="checkbox" defaultChecked /> Keep me signed in for 30 days
+              <input name="remember" type="checkbox" defaultChecked /> {t('Keep me signed in for 30 days')}
             </label>
           )}
           {error && (
@@ -138,7 +145,7 @@ export function LoginPage() {
             </p>
           )}
           <Button variant="primary" type="submit" disabled={busy}>
-            {setup ? 'Create account and sign in' : 'Sign in'}
+            {setup ? t('Create account and sign in') : t('Sign in')}
           </Button>
         </form>
       )}

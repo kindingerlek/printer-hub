@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useRef, useState } from 'react';
 import { api } from '../api';
 import { FullscreenButton } from '../components/FullscreenButton';
@@ -59,16 +60,16 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
   return (
     <div className="ctl-cam-wrap">
       <div ref={cam} className={`cam ctl-cam${crop ? ' editing-crop' : ''}`}>
-        <div className="cam-empty">No camera</div>
+        <div className="cam-empty">{i18n.t('No camera')}</div>
         <FullscreenButton onClick={() => window.ControlBridge.fullscreen()} />
         <button
           className="cam-crop"
           type="button"
-          title="Show only part of the camera image, e.g. the build plate"
+          title={i18n.t('Show only part of the camera image, e.g. the build plate')}
           onClick={() => {
             const box = cam.current && cameraFrame(cam.current);
             if (!box) {
-              setError('Wait for the camera picture first');
+              setError(i18n.t('Wait for the camera picture first'));
               return;
             }
             setError('');
@@ -78,7 +79,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
             window.ControlBridge.applyCrop(null);
           }}
         >
-          Crop
+          {i18n.t('Crop')}
         </button>
         {crop && frame && (
           <div
@@ -119,15 +120,15 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
               }}
             />
             <div className="crop-bar">
-              <span className="crop-hint">Drag over the image to choose what to show</span>
+              <span className="crop-hint">{i18n.t('Drag over the image to choose what to show')}</span>
               <button className="btn small ghost" type="button" disabled={busy} onClick={() => void save(null)}>
-                Full frame
+                {i18n.t('Full frame')}
               </button>
               <button className="btn small ghost" type="button" disabled={busy} onClick={() => end()}>
-                Cancel
+                {i18n.t('Cancel')}
               </button>
               <button className="btn small primary" type="button" disabled={busy} onClick={() => void save(crop)}>
-                Save
+                {i18n.t('Save')}
               </button>
             </div>
           </div>

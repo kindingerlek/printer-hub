@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { User } from '../types';
@@ -114,7 +115,7 @@ export function StatementPage() {
       delete pending[kind];
       setOffset(0);
       setReviewOffset(0);
-      setMessage('Entry recorded');
+      setMessage(i18n.t('Entry recorded'));
       reload();
       return true;
     } catch (error) {
@@ -126,13 +127,13 @@ export function StatementPage() {
     <>
       <header className="finance-heading">
         <div>
-          <h2 className="page-h">Statement</h2>
-          <p>Track shared costs, payments and account activity.</p>
+          <h2 className="page-h">{i18n.t('Statement')}</h2>
+          <p>{i18n.t('Track shared costs, payments and account activity.')}</p>
         </div>
         {user?.role === 'admin' && (
           <details className="finance-add">
-            <summary className="btn primary" aria-label="Add financial entry">
-              + <span>Add entry</span>
+            <summary className="btn primary" aria-label={i18n.t('Add financial entry')}>
+              + <span>{i18n.t('Add entry')}</span>
             </summary>
             <div className="finance-add-menu">
               {(['expense', 'payment', 'reversal'] as const).map((kind) => (
@@ -144,7 +145,11 @@ export function StatementPage() {
                     setAction(kind);
                   }}
                 >
-                  {kind === 'expense' ? 'Shared expense' : kind === 'payment' ? 'Payment' : 'Reverse an entry'}
+                  {kind === 'expense'
+                    ? i18n.t('Shared expense')
+                    : kind === 'payment'
+                      ? i18n.t('Payment')
+                      : i18n.t('Reverse an entry')}
                 </button>
               ))}
             </div>
@@ -158,19 +163,19 @@ export function StatementPage() {
       )}
       <div className="finance-overview">
         <Panel className="finance-balance-card">
-          <Panel.Title>Your balance</Panel.Title>
+          <Panel.Title>{i18n.t('Your balance')}</Panel.Title>
           <p className="finance-balance">{balance === null ? '—' : money(balance)}</p>
-          <p className="finance-caption">A positive balance is owed; a negative balance is a credit.</p>
+          <p className="finance-caption">{i18n.t('A positive balance is owed; a negative balance is a credit.')}</p>
         </Panel>
         <Panel className="finance-debts">
           <Panel.Header className="finance-card-head">
             <div>
-              <Panel.Title>Between members</Panel.Title>
-              <p>Suggested transfers after offsetting balances.</p>
+              <Panel.Title>{i18n.t('Between members')}</Panel.Title>
+              <p>{i18n.t('Suggested transfers after offsetting balances.')}</p>
             </div>
           </Panel.Header>
           <div aria-live="polite">
-            {debts && !debts.transfers.length && <p className="finance-caption">No transfers to show.</p>}
+            {debts && !debts.transfers.length && <p className="finance-caption">{i18n.t('No transfers to show.')}</p>}
             {debts?.transfers.map((d) => (
               <div className="finance-debt-row" key={`${d.from}:${d.to}`}>
                 <span>
@@ -182,8 +187,8 @@ export function StatementPage() {
           </div>
           {debts && (debts.missingExpenses > 0 || debts.missingPayments > 0) && (
             <p className="finance-caption" id="finance-debts-missing">
-              {debts.missingExpenses} expense(s) without a payer and {debts.missingPayments} payment(s) without a
-              recipient are excluded.
+              {debts.missingExpenses} {i18n.t('expense(s) without a payer and')} {debts.missingPayments}{' '}
+              {i18n.t('payment(s) without a recipient are excluded.')}
             </p>
           )}
         </Panel>
@@ -191,13 +196,13 @@ export function StatementPage() {
       <Panel className="finance-statement">
         <Panel.Header className="finance-card-head">
           <div>
-            <Panel.Title>Account activity</Panel.Title>
-            <p>Your expenses, payments and reversals</p>
+            <Panel.Title>{i18n.t('Account activity')}</Panel.Title>
+            <p>{i18n.t('Your expenses, payments and reversals')}</p>
           </div>
         </Panel.Header>
         <ActivityTable entries={entries.slice(0, pageSize)} />
         <Pagination
-          label="Account activity pages"
+          label={i18n.t('Account activity pages')}
           offset={offset}
           hasNext={entries.length > pageSize}
           onChange={setOffset}
@@ -212,8 +217,8 @@ export function StatementPage() {
             <Panel className="finance-review-card">
               <div className="finance-card-head">
                 <div>
-                  <h3>Identify missing members</h3>
-                  <p>These records are excluded from member transfers until identified.</p>
+                  <h3>{i18n.t('Identify missing members')}</h3>
+                  <p>{i18n.t('These records are excluded from member transfers until identified.')}</p>
                 </div>
               </div>
               {missing.map((entry) => (
@@ -226,7 +231,7 @@ export function StatementPage() {
                     const memberId = String(new FormData(form).get('memberId') || '');
                     try {
                       await api('/api/debt-parties', 'POST', { kind: entry.kind, id: entry.id, memberId });
-                      setMessage('Member identified');
+                      setMessage(i18n.t('Member identified'));
                       reload();
                     } catch (error) {
                       setMessage((error as Error).message);
@@ -234,9 +239,10 @@ export function StatementPage() {
                   }}
                 >
                   <label>
-                    {entry.description} · {money(entry.cents)} · {entry.kind === 'expense' ? 'Paid by' : 'Paid to'}
+                    {entry.description} · {money(entry.cents)} ·{' '}
+                    {entry.kind === 'expense' ? i18n.t('Paid by') : 'Paid to'}
                     <select name="memberId" required defaultValue="">
-                      <option value="">Select a member</option>
+                      <option value="">{i18n.t('Select a member')}</option>
                       {users
                         .filter((u) => entry.kind !== 'payment' || u.id !== entry.payerId)
                         .map((u) => (
@@ -247,7 +253,7 @@ export function StatementPage() {
                     </select>
                   </label>
                   <button type="submit" className="btn small">
-                    Save
+                    {i18n.t('Save')}
                   </button>
                 </form>
               ))}
@@ -256,11 +262,11 @@ export function StatementPage() {
           <Panel className="finance-review-card">
             <div className="finance-card-head">
               <div>
-                <h3>Member statement</h3>
-                <p>Review an individual balance and its entries.</p>
+                <h3>{i18n.t('Member statement')}</h3>
+                <p>{i18n.t('Review an individual balance and its entries.')}</p>
               </div>
               <label className="finance-review-select">
-                Member{' '}
+                {i18n.t('Member')}{' '}
                 <select
                   value={member}
                   onChange={(e) => {
@@ -280,8 +286,12 @@ export function StatementPage() {
             <div aria-live="polite">
               {review && (
                 <>
-                  <p className="finance-review-balance">Balance: {money(review.balance)}</p>
-                  {!review.entries.length && <p className="finance-caption">No entries for this member yet.</p>}
+                  <p className="finance-review-balance">
+                    {i18n.t('Balance:')} {money(review.balance)}
+                  </p>
+                  {!review.entries.length && (
+                    <p className="finance-caption">{i18n.t('No entries for this member yet.')}</p>
+                  )}
                   {review.entries.slice(0, pageSize).map((entry) => (
                     <div className="finance-review-row" key={entry.id}>
                       <div>
@@ -295,7 +305,7 @@ export function StatementPage() {
               )}
             </div>
             <Pagination
-              label="Member statement pages"
+              label={i18n.t('Member statement pages')}
               offset={reviewOffset}
               hasNext={(review?.entries.length || 0) > pageSize}
               onChange={setReviewOffset}

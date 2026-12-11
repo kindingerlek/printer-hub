@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -179,8 +180,8 @@ export function SliceDialog({
         ));
     return mine.length ? (
       <>
-        <optgroup label="Imported">{entries(mine)}</optgroup>
-        <optgroup label="Stock">{entries(stock)}</optgroup>
+        <optgroup label={i18n.t('Imported')}>{entries(mine)}</optgroup>
+        <optgroup label={i18n.t('Stock')}>{entries(stock)}</optgroup>
       </>
     ) : (
       entries(stock)
@@ -189,7 +190,7 @@ export function SliceDialog({
   const field = (key: string) =>
     choices[key] ? (
       <label key={key}>
-        {labels[key]}
+        {i18n.t(labels[key])}
         <select
           value={more[key] || ''}
           disabled={
@@ -197,22 +198,22 @@ export function SliceDialog({
           }
           onChange={(event) => setOption(key, event.target.value)}
         >
-          <option value="">From the preset</option>
+          <option value="">{i18n.t('From the preset')}</option>
           {choices[key].map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {i18n.t(label)}
             </option>
           ))}
         </select>
       </label>
     ) : (
       <label key={key}>
-        {numberFields[key][0]}
+        {i18n.t(numberFields[key][0])}
         <input
           type="number"
           min={numberFields[key][1]}
           max={numberFields[key][2]}
-          placeholder="Preset"
+          placeholder={i18n.t('Preset')}
           disabled={
             (vase && ['topLayers', 'supportAngle'].includes(key)) ||
             (key === 'supportAngle' && supports === 'off') ||
@@ -280,13 +281,15 @@ export function SliceDialog({
   return (
     <Modal titleId="slice-title" onClose={close} busy={busy} className="slice-dialog">
       <Modal.Body className="form">
-        <h3 id="slice-title">Slice {model.name}</h3>
+        <h3 id="slice-title">
+          {i18n.t('Slice')} {model.name}
+        </h3>
         {!result && (
           <>
-            <div className="seg seg-full" role="tablist" aria-label="Slice settings">
+            <div className="seg seg-full" role="tablist" aria-label={i18n.t('Slice settings')}>
               {(['basics', 'strength', 'surface', 'support'] as const).map((name) => (
                 <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
-                  {name[0].toUpperCase() + name.slice(1)}{' '}
+                  {i18n.t(name[0].toUpperCase() + name.slice(1))}{' '}
                   {name !== 'basics' && (
                     <span className="count">
                       {groups[name].filter((key) => more[key]).length + (name === 'surface' && vase ? 1 : 0) || ''}
@@ -298,7 +301,7 @@ export function SliceDialog({
             <div className="sd-panel" hidden={tab !== 'basics'}>
               <div className="form-row">
                 <label>
-                  Printer
+                  {i18n.t('Printer')}{' '}
                   <select value={printerId} onChange={(event) => setPrinterId(event.target.value)}>
                     {printers.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -308,21 +311,25 @@ export function SliceDialog({
                   </select>
                 </label>
                 <label>
-                  Quality
+                  {i18n.t('Quality')}{' '}
                   <select value={process} onChange={(event) => setProcess(event.target.value)}>
-                    {profiles ? options(profiles.processes) : <option value="">{profileError || 'Loading…'}</option>}
+                    {profiles ? (
+                      options(profiles.processes)
+                    ) : (
+                      <option value="">{profileError || i18n.t('Loading…')}</option>
+                    )}
                   </select>
                 </label>
               </div>
               <div className="form-row">
                 <label hidden={!!project.length}>
-                  Filament
+                  {i18n.t('Filament')}{' '}
                   <select value={filament} onChange={(event) => setFilament(event.target.value)}>
                     {profiles && options(profiles.filaments)}
                   </select>
                 </label>
                 <label>
-                  Build plate
+                  {i18n.t('Build plate')}{' '}
                   <select value={bedType} onChange={(event) => setBedType(event.target.value)}>
                     {profiles?.bedTypes?.map((bed) => (
                       <option key={bed.value} value={bed.value}>
@@ -334,23 +341,25 @@ export function SliceDialog({
               </div>
               {!!project.length && (
                 <div className="sd-project">
-                  <p className="pd-section">Colors from this project</p>
+                  <p className="pd-section">{i18n.t('Colors from this project')}</p>
                   <div className="sd-project-colors">
                     {project.map((color) => (
                       <span key={color.index} className="sd-color" title={color.preset || ''}>
                         <span className="swatch" style={{ background: color.color }} />
-                        {color.index + 1} · {color.type || 'Filament'}
+                        {color.index + 1} · {color.type || i18n.t('Filament')}
                       </span>
                     ))}
                   </div>
                   <p className="dlg-hint">
-                    The file's colors and part assignments are kept. You'll match them to your slots when you print.
+                    {i18n.t(
+                      "The file's colors and part assignments are kept. You'll match them to your slots when you print."
+                    )}
                   </p>
                 </div>
               )}
               <div className="form-row">
                 <label>
-                  Copies on the plate
+                  {i18n.t('Copies on the plate')}{' '}
                   <input
                     type="number"
                     min="1"
@@ -361,7 +370,7 @@ export function SliceDialog({
                   />
                 </label>
                 <label>
-                  Infill {infill}%
+                  {i18n.t('Infill')} {infill}%
                   <input
                     type="range"
                     min="0"
@@ -375,15 +384,15 @@ export function SliceDialog({
               </div>
               <div className="form-row">
                 <label>
-                  Supports
+                  {i18n.t('Supports')}{' '}
                   <select value={supports} disabled={vase} onChange={(event) => setSupports(event.target.value)}>
-                    <option value="off">Off</option>
-                    <option value="normal">Normal (auto)</option>
-                    <option value="tree">Tree (auto)</option>
+                    <option value="off">{i18n.t('Off')}</option>
+                    <option value="normal">{i18n.t('Normal (auto)')}</option>
+                    <option value="tree">{i18n.t('Tree (auto)')}</option>
                   </select>
                 </label>
                 <label>
-                  Walls
+                  {i18n.t('Walls')}{' '}
                   <input
                     type="number"
                     min="1"
@@ -395,32 +404,44 @@ export function SliceDialog({
                 </label>
               </div>
               <label className="check">
-                <input type="checkbox" checked={brim} onChange={(event) => setBrim(event.target.checked)} /> Brim
+                <input type="checkbox" checked={brim} onChange={(event) => setBrim(event.target.checked)} />{' '}
+                {i18n.t('Brim')}
               </label>
               <label className="check">
                 <input type="checkbox" checked={orient} onChange={(event) => setOrient(event.target.checked)} />{' '}
-                Auto-orient the model
+                {i18n.t('Auto-orient the model')}
               </label>
-              {vase && <p className="dlg-hint">Vase mode is on, so copies, infill, walls and supports don't apply.</p>}
+              {vase && (
+                <p className="dlg-hint">
+                  {i18n.t("Vase mode is on, so copies, infill, walls and supports don't apply.")}
+                </p>
+              )}
             </div>
             {(['strength', 'surface', 'support'] as const).map((name) => (
               <div key={name} className="sd-panel" hidden={tab !== name}>
-                <p className="dlg-hint">Blank or “From the preset” uses the quality preset.</p>
+                <p className="dlg-hint">{i18n.t('Blank or “From the preset” uses the quality preset.')}</p>
                 {groups[name].map(field)}
                 {name === 'surface' && (
                   <>
                     <label className="check">
-                      <input type="checkbox" checked={vase} onChange={(event) => setVase(event.target.checked)} /> Vase
-                      mode: one continuous spiral wall, open top
+                      <input type="checkbox" checked={vase} onChange={(event) => setVase(event.target.checked)} />{' '}
+                      {i18n.t('Vase mode: one continuous spiral wall, open top')}
                     </label>
-                    <p className="dlg-hint">Vase mode needs one solid part and one copy. It's off again next time.</p>
+                    <p className="dlg-hint">
+                      {i18n.t("Vase mode needs one solid part and one copy. It's off again next time.")}
+                    </p>
                   </>
                 )}
               </div>
             ))}
           </>
         )}
-        {busy && <p className="sd-status">Slicing for {printer?.name}. Large models can take a few minutes.</p>}
+        {busy && (
+          <p className="sd-status">
+            {i18n.t('Slicing for')} {printer?.name}
+            {i18n.t('. Large models can take a few minutes.')}
+          </p>
+        )}
         {error && (
           <p className="sd-status bad" role="alert">
             {error}
@@ -428,19 +449,19 @@ export function SliceDialog({
         )}
         {result && (
           <div className="sd-status ok">
-            <strong>Sliced</strong>{' '}
+            <strong>{i18n.t('Sliced')}</strong>{' '}
             {[
               result.estimate,
               result.grams && `${Math.round(result.grams)} g`,
               `${result.copies} ${result.copies === 1 ? 'copy' : 'copies'}`,
-              result.colors && result.colors.length > 1 && `${result.colors.length} colors`,
+              result.colors && result.colors.length > 1 && i18n.t('{{count}} colors', { count: result.colors.length }),
             ]
               .filter(Boolean)
               .join(' · ')}
             <span className="lib-sub">
               {[
-                result.bedTemp != null && `Bed ${result.bedTemp}°C`,
-                result.nozzleTemp && `nozzle ${result.nozzleTemp}°C`,
+                result.bedTemp != null && i18n.t('Bed {{temp}}°C', { temp: result.bedTemp }),
+                result.nozzleTemp && i18n.t('nozzle {{temp}}°C', { temp: result.nozzleTemp }),
                 result.bedType,
               ]
                 .filter(Boolean)
@@ -448,7 +469,10 @@ export function SliceDialog({
             </span>
             <span className="lib-sub">{result.name}</span>
             {result.bedTemp != null && result.bedTemp < 45 && (
-              <span className="err">Heads up: the bed only heats to {result.bedTemp}°C on this plate setting.</span>
+              <span className="err">
+                {i18n.t('Heads up: the bed only heats to')} {result.bedTemp}
+                {i18n.t('°C on this plate setting.')}
+              </span>
             )}
             <Button
               variant="primary"
@@ -465,7 +489,7 @@ export function SliceDialog({
                 }
               }}
             >
-              Send & print…
+              {i18n.t('Send & print…')}
             </Button>
           </div>
         )}
@@ -480,11 +504,11 @@ export function SliceDialog({
                 setVase(false);
               }}
             >
-              Reset to preset
+              {i18n.t('Reset to preset')}
             </Button>
           )}
           <Button variant="ghost" disabled={busy} onClick={close}>
-            {result ? 'Done' : 'Cancel'}
+            {result ? i18n.t('Done') : i18n.t('Cancel')}
           </Button>
           {!result && (
             <Button
@@ -492,7 +516,7 @@ export function SliceDialog({
               disabled={busy || projectLoading || !profiles || !process || !filament}
               onClick={() => void slice()}
             >
-              Slice
+              {i18n.t('Slice')}
             </Button>
           )}
         </Modal.Actions>

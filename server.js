@@ -415,6 +415,10 @@ async function authRoutes(req, res, url, parts, ctx) {
     await auth.changeOwnPassword(ctx, body.current, body.password);
     return json(res, 200, { ok: true }), true;
   }
+  if (url.pathname === '/api/auth/locale' && req.method === 'PATCH') {
+    const body = await readBody(req);
+    return json(res, 200, { user: auth.setLocale(ctx.user.id, body.locale) }), true;
+  }
   if (parts[1] === 'auth' && parts[2] === 'sessions') {
     if (req.method === 'GET' && !parts[3]) return json(res, 200, auth.listSessions(ctx.user.id, ctx.sessionId)), true;
     if (req.method === 'DELETE' && !parts[3]) { auth.revokeOthers(ctx); return json(res, 200, { ok: true }), true; }

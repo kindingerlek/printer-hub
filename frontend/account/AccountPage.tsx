@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -56,6 +57,7 @@ function device(ua: string) {
 }
 
 export function AccountPage() {
+  const { t, i18n } = useTranslation();
   const [user, setUser] = useState<User | null>(null),
     [sessions, setSessions] = useState<Session[]>([]),
     [theme, setTheme] = useState(() => window.Theme.get()),
@@ -82,7 +84,7 @@ export function AccountPage() {
   }, [revision]);
   return (
     <>
-      <h2 className="page-h">Account</h2>
+      <h2 className="page-h">{t('Account')}</h2>
       {error && (
         <p className="err" role="alert">
           {error}
@@ -91,9 +93,38 @@ export function AccountPage() {
       {notice && <p role="status">{notice}</p>}
       <Panel>
         <Panel.Header>
-          <Panel.Title>Theme</Panel.Title>
+          <Panel.Title>{t('Language')}</Panel.Title>
         </Panel.Header>
-        <div className="theme-grid" role="radiogroup" aria-label="Theme">
+        <label>
+          {t('Language')}{' '}
+          <select
+            value={user?.locale || 'en'}
+            disabled={!user || busy}
+            onChange={async (event) => {
+              const locale = event.target.value;
+              setBusy(true);
+              try {
+                const result = await api<{ user: User }>('/api/auth/locale', 'PATCH', { locale });
+                setUser(result.user);
+                await i18n.changeLanguage(result.user.locale);
+                setError('');
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <option value="en">{t('English')}</option>
+            <option value="pt-BR">{t('Portuguese (Brazil)')}</option>
+          </select>
+        </label>
+      </Panel>
+      <Panel>
+        <Panel.Header>
+          <Panel.Title>{t('Theme')}</Panel.Title>
+        </Panel.Header>
+        <div className="theme-grid" role="radiogroup" aria-label={t('Theme')}>
           {window.Theme.list.map((item) => (
             <button
               type="button"
@@ -116,31 +147,31 @@ export function AccountPage() {
           ))}
         </div>
         <p className="dlg-hint" style={{ margin: '10px 0 0' }}>
-          Saved in this browser only.
+          {t('Saved in this browser only.')}
         </p>
       </Panel>
       {user && (
         <Panel>
           <Panel.Header>
-            <Panel.Title>Signed in as</Panel.Title>
+            <Panel.Title>{t('Signed in as')}</Panel.Title>
           </Panel.Header>
           <p className="acct-who">
-            <strong>{user.username}</strong> <span className="pill">{labels[user.role]}</span>
+            <strong>{user.username}</strong> <span className="pill">{t(labels[user.role])}</span>
           </p>
-          <p className="dlg-hint">{hints[user.role]}</p>
+          <p className="dlg-hint">{t(hints[user.role])}</p>
           <Button
             onClick={async () => {
               await api('/api/auth/logout', 'POST', {}).catch(() => {});
               location.replace('/login');
             }}
           >
-            Sign out
+            {t('Sign out')}
           </Button>
         </Panel>
       )}
       <Panel>
         <Panel.Header>
-          <Panel.Title>Change password</Panel.Title>
+          <Panel.Title>{t('Change password')}</Panel.Title>
         </Panel.Header>
         <form
           className="form"
@@ -148,13 +179,13 @@ export function AccountPage() {
             event.preventDefault();
             const form = event.currentTarget,
               data = new FormData(form);
-            if (data.get('password') !== data.get('password2')) return setError("The new passwords don't match");
+            if (data.get('password') !== data.get('password2')) return setError(t("The new passwords don't match"));
             setBusy(true);
             try {
               await api('/api/auth/password', 'POST', { current: data.get('current'), password: data.get('password') });
               form.reset();
               setError('');
-              setNotice('Password changed. Other devices were signed out.');
+              setNotice(t('Password changed. Other devices were signed out.'));
               reload();
             } catch (e) {
               setError((e as Error).message);
@@ -164,28 +195,29 @@ export function AccountPage() {
           }}
         >
           <label>
-            Current password <input name="current" type="password" autoComplete="current-password" required />
+            {t('Current password')} <input name="current" type="password" autoComplete="current-password" required />
           </label>
           <div className="form-row">
             <label>
-              New password <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+              {t('New password')}{' '}
+              <input name="password" type="password" autoComplete="new-password" minLength={8} required />
             </label>
             <label>
-              Repeat new password{' '}
+              {t('Repeat new password')}{' '}
               <input name="password2" type="password" autoComplete="new-password" minLength={8} required />
             </label>
           </div>
-          <p className="dlg-hint">At least 8 characters. Your other devices are signed out.</p>
+          <p className="dlg-hint">{t('At least 8 characters. Your other devices are signed out.')}</p>
           <div>
             <Button variant="primary" type="submit" disabled={busy}>
-              Change password
+              {t('Change password')}
             </Button>
           </div>
         </form>
       </Panel>
       <Panel>
         <Panel.Header>
-          <Panel.Title>Signed-in devices</Panel.Title>
+          <Panel.Title>{t('Signed-in devices')}</Panel.Title>
           <Button
             size="small"
             variant="ghost"
@@ -193,24 +225,24 @@ export function AccountPage() {
             onClick={async () => {
               try {
                 await api('/api/auth/sessions', 'DELETE');
-                setNotice('Other devices signed out');
+                setNotice(t('Other devices signed out'));
                 reload();
               } catch (e) {
                 setError((e as Error).message);
               }
             }}
           >
-            Sign out other devices
+            {t('Sign out other devices')}
           </Button>
         </Panel.Header>
         <div className="table-wrap flat">
           <table className="table">
             <thead>
               <tr>
-                <th>Device</th>
-                <th>Address</th>
-                <th>Signed in</th>
-                <th>Last active</th>
+                <th>{t('Device')}</th>
+                <th>{t('Address')}</th>
+                <th>{t('Signed in')}</th>
+                <th>{t('Last active')}</th>
                 <th></th>
               </tr>
             </thead>
@@ -219,7 +251,7 @@ export function AccountPage() {
                 <tr key={s.id}>
                   <td className="strong" title={s.userAgent}>
                     {device(s.userAgent)}
-                    {s.current && <span className="pill tag">This device</span>}
+                    {s.current && <span className="pill tag">{t('This device')}</span>}
                   </td>
                   <td className="nowrap">{s.ip?.replace(/^::ffff:/, '') || '—'}</td>
                   <td className="nowrap">{when(s.createdAt)}</td>
@@ -238,7 +270,7 @@ export function AccountPage() {
                           }
                         }}
                       >
-                        Sign out
+                        {t('Sign out')}
                       </Button>
                     )}
                   </td>

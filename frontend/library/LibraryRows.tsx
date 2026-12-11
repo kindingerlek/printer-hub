@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -21,7 +22,7 @@ function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle
       type="button"
       className={`lib-tag${selected ? ' on' : ''}`}
       aria-pressed={selected}
-      title={selected ? `Stop filtering by ${tag}` : `Show files tagged ${tag}`}
+      title={selected ? i18n.t('Stop filtering by {{tag}}', { tag }) : i18n.t('Show files tagged {{tag}}', { tag })}
       onClick={toggle}
     >
       {tag}
@@ -55,8 +56,8 @@ function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] })
     <button
       type="button"
       className="lib-thumb-btn"
-      title="Preview"
-      aria-label={`Preview ${item.name}`}
+      title={i18n.t('Preview')}
+      aria-label={i18n.t('Preview {{name}}', { name: item.name })}
       onClick={() => window.LibraryBridge.preview(item)}
     >
       {source ? (
@@ -112,7 +113,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     try {
       if (!print || !(item.sentTo || []).includes(selected)) {
         await api(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', { printerId: selected });
-        report(`Sent to ${printerName(selected)}`);
+        report(i18n.t('Sent to {{name}}', { name: printerName(selected) }));
       }
       if (print) window.PrinterFilesBridge.openPrint(selected, item.name);
     } catch (err) {
@@ -125,8 +126,8 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     if (
       !confirm(
         model
-          ? `Delete ${item.name}? Its sliced print files stay in the library.`
-          : `Delete ${item.name} from the hub library? Copies already on printers stay there.`
+          ? i18n.t('Delete {{name}}? Its sliced print files stay in the library.', { name: item.name })
+          : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name })
       )
     )
       return;
@@ -139,21 +140,36 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
   const info = [
     !folder && item.folder,
     model
-      ? `Added ${new Date(item.addedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+      ? i18n.t('Added {{date}}', {
+          date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+        })
       : source
-        ? `Sliced from ${source.name}`
-        : `Added ${new Date(item.addedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`,
-    !model && item.copies && item.copies > 1 && `${item.copies} copies`,
+        ? i18n.t('Sliced from {{name}}', { name: source.name })
+        : i18n.t('Added {{date}}', {
+            date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            }),
+          }),
+    !model && item.copies && item.copies > 1 && i18n.t('{{count}} copies', { count: item.copies }),
     !model && item.material,
     !model && item.grams && `${Math.round(item.grams)} g`,
     !model && item.estimate,
     !model &&
       item.bedTemp != null &&
       (item.bedTemp < 45
-        ? `bed only ${item.bedTemp}°C (${item.bedType || 'plate'}), re-slice`
-        : `bed ${item.bedTemp}°C`),
+        ? i18n.t('bed only {{temp}}°C ({{plate}}), re-slice', {
+            temp: item.bedTemp,
+            plate: item.bedType || i18n.t('plate'),
+          })
+        : i18n.t('bed {{temp}}°C', { temp: item.bedTemp })),
     !model && item.sentTo?.length && `On ${item.sentTo.map(printerName).join(', ')}`,
-    !model && !item.printerModel && !item.slicedFor && 'Target printer unknown, check before printing',
+    !model && !item.printerModel && !item.slicedFor && i18n.t('Target printer unknown, check before printing'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -170,9 +186,9 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
         title={[
           item.name,
           sliceSummary(item),
-          item.slicer && `Sliced with ${item.slicer}`,
+          item.slicer && i18n.t('Sliced with {{name}}', { name: item.slicer }),
           item.material,
-          item.estimate && `Est. ${item.estimate}`,
+          item.estimate && i18n.t('Est. {{time}}', { time: item.estimate }),
         ]
           .filter(Boolean)
           .join('\n')}
@@ -183,13 +199,13 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             <button
               type="button"
               className="lib-name lib-name-btn"
-              title={model ? 'Slice this model' : 'Print this file'}
+              title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
               onClick={() => {
                 if (model) {
                   if (slicer.available) window.LibraryBridge.slice(item);
-                  else report('The slicer service is not running', true);
+                  else report(i18n.t('The slicer service is not running'), true);
                 } else if (canPrint && !busy) void send(true);
-                else report(reason || 'This file can’t be printed right now', true);
+                else report(reason || i18n.t('This file can’t be printed right now'), true);
               }}
             >
               {item.name}
@@ -227,36 +243,36 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             <>
               {window.LibraryBridge.supportsPreview(item.name) && (
                 <Button size="small" onClick={() => window.LibraryBridge.preview(item)}>
-                  Preview
+                  {i18n.t('Preview')}
                 </Button>
               )}
               <Button
                 size="small"
                 variant="primary"
                 disabled={!slicer.available}
-                title={slicer.available ? '' : 'The slicer service is not running'}
+                title={slicer.available ? '' : i18n.t('The slicer service is not running')}
                 onClick={() => window.LibraryBridge.slice(item)}
               >
-                Slice…
+                {i18n.t('Slice…')}
               </Button>
             </>
           ) : (
             <>
               <select
                 className="small"
-                aria-label="Printer"
+                aria-label={i18n.t('Printer')}
                 value={selected}
                 disabled={!selected}
                 onChange={(event) => setSelected(event.target.value)}
               >
                 {printers.map((p) => (
                   <option key={p.id} value={p.id} disabled={!fit(item, p.id).ok}>
-                    {fit(item, p.id).ok ? p.name : `${p.name} (sliced for another printer)`}
+                    {fit(item, p.id).ok ? p.name : i18n.t('{{name}} (sliced for another printer)', { name: p.name })}
                   </option>
                 ))}
               </select>
               <Button size="small" disabled={!canSend || busy} title={reason} onClick={() => void send(false)}>
-                Send
+                {i18n.t('Send')}
               </Button>
               <Button
                 size="small"
@@ -265,7 +281,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
                 title={reason}
                 onClick={() => void send(true)}
               >
-                Print…
+                {i18n.t('Print…')}
               </Button>
             </>
           )}
@@ -273,16 +289,16 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             size="small"
             variant="ghost"
             className="icon"
-            title="Rename, move or tag"
-            aria-label={`Edit ${item.name}`}
+            title={i18n.t('Rename, move or tag')}
+            aria-label={i18n.t('Edit {{name}}', { name: item.name })}
             onClick={() => edit(item)}
           >
             ✎
           </Button>
           <a
             className="btn small ghost icon"
-            title="Download"
-            aria-label={`Download ${item.name}`}
+            title={i18n.t('Download')}
+            aria-label={i18n.t('Download {{name}}', { name: item.name })}
             href={`/api/library/${encodeURIComponent(item.id)}/download`}
           >
             ⤓
@@ -291,8 +307,8 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             size="small"
             variant="ghost"
             className="icon"
-            title={model ? 'Delete model' : 'Delete from library'}
-            aria-label={`Delete ${item.name}`}
+            title={model ? i18n.t('Delete model') : i18n.t('Delete from library')}
+            aria-label={i18n.t('Delete {{name}}', { name: item.name })}
             onClick={() => void remove()}
           >
             ✕

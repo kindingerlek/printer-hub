@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -104,13 +105,16 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
     : preparing && job?.estimate
       ? `~${duration(job.estimate)}`
       : '—';
-  const stage = [job?.stage || 'Getting ready', job?.estimate && `Est. print time ${duration(job.estimate)}`]
+  const stage = [
+    job?.stage || i18n.t('Getting ready'),
+    job?.estimate && i18n.t('Est. print time {{time}}', { time: duration(job.estimate) }),
+  ]
     .filter(Boolean)
     .join(' · ');
   return (
     <Card ref={element} className={`card${online ? '' : ' offline'}`} data-s={state}>
       <div className={`cam${recording ? ' rec' : ''}`}>
-        <div className="cam-empty">No camera</div>
+        <div className="cam-empty">{i18n.t('No camera')}</div>
         <FullscreenButton onClick={() => window.PrinterDashboard.fullscreen(printer.id)} />
       </div>
       <div className="body">
@@ -120,7 +124,7 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
             <p className="model">{[printer.model, printer.host].filter(Boolean).join(' · ') || printer.type}</p>
           </div>
           <span className="pill" data-s={state}>
-            {labels[state] || state}
+            {i18n.t(labels[state] || state)}
           </span>
         </div>
         {job ? (
@@ -138,7 +142,9 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
               )}
               <div className="job-title">
                 <p className="file" title={job.file || ''}>
-                  {preparing ? `Preparing ${job.file || 'print'}` : job.file || 'Untitled'}
+                  {preparing
+                    ? i18n.t('Preparing {{file}}', { file: job.file || i18n.t('print') })
+                    : job.file || i18n.t('Untitled')}
                 </p>
                 {preparing && <p className="stage">{stage}</p>}
               </div>
@@ -148,25 +154,25 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
             </div>
             <div className="stats">
               <div>
-                <span className="k">Progress</span>
+                <span className="k">{i18n.t('Progress')}</span>
                 <span className="v pct">{(job.progress || 0).toFixed(job.progress && job.progress % 1 ? 1 : 0)}%</span>
               </div>
               <div>
-                <span className="k">Layer</span>
+                <span className="k">{i18n.t('Layer')}</span>
                 <span className="v layer">{job.totalLayers ? `${job.layer} / ${job.totalLayers}` : '—'}</span>
               </div>
               <div>
-                <span className="k">Elapsed</span>
+                <span className="k">{i18n.t('Elapsed')}</span>
                 <span className="v elapsed">{duration(job.elapsed)}</span>
               </div>
               <div>
-                <span className="k">Remaining</span>
+                <span className="k">{i18n.t('Remaining')}</span>
                 <span className="v remaining">{remaining}</span>
               </div>
             </div>
           </div>
         ) : (
-          <p className="nojob">{online ? 'No active job' : 'Waiting for printer…'}</p>
+          <p className="nojob">{online ? i18n.t('No active job') : i18n.t('Waiting for printer…')}</p>
         )}
         <div className="card-footer">
           {online && !!Object.keys(printer.temps || {}).length && (
@@ -191,12 +197,12 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
           <div className="actions">
             {online && caps.pause && ['printing', 'heating'].includes(state) && (
               <Button className="act-pause" disabled={!!busy} onClick={() => void run('pause')}>
-                Pause
+                {i18n.t('Pause')}
               </Button>
             )}
             {online && caps.resume && state === 'paused' && (
               <Button variant="primary" className="act-resume" disabled={!!busy} onClick={() => void run('resume')}>
-                Resume
+                {i18n.t('Resume')}
               </Button>
             )}
             {online && caps.cancel && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
@@ -206,17 +212,17 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
                 disabled={!!busy}
                 onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
               >
-                Cancel
+                {i18n.t('Cancel')}
               </Button>
             )}
             {online && state === 'completed' && (
               <Button
                 className="act-clear"
-                title="The plate is clear: mark the printer ready for the next print"
+                title={i18n.t('The plate is clear: mark the printer ready for the next print')}
                 disabled={!!busy}
                 onClick={() => void run('clear')}
               >
-                Clear
+                {i18n.t('Clear')}
               </Button>
             )}
             {online && caps.files && ['idle', 'completed'].includes(state) && (
@@ -225,7 +231,7 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
                 className="act-print"
                 onClick={() => window.PrinterDashboard.openFiles(printer.id)}
               >
-                Start print…
+                {i18n.t('Start print…')}
               </Button>
             )}
             {online && caps.light && printer.light != null && (
@@ -235,16 +241,20 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
                 role="switch"
                 aria-checked={!!printer.light}
                 tabIndex={readOnly ? -1 : 0}
-                title={printer.light ? 'Light is on. Click to turn it off.' : 'Light is off. Click to turn it on.'}
+                title={
+                  printer.light
+                    ? i18n.t('Light is on. Click to turn it off.')
+                    : i18n.t('Light is off. Click to turn it on.')
+                }
                 disabled={!!busy}
                 onClick={() => void run('light', { on: !printer.light })}
               >
                 <span className="switch-track" aria-hidden="true" />
-                Light
+                {i18n.t('Light')}
               </button>
             )}
             <a className="btn ghost act-controls" href={`#control/${encodeURIComponent(printer.id)}`}>
-              Controls
+              {i18n.t('Controls')}
             </a>
           </div>
         </div>
@@ -268,19 +278,20 @@ export function PrintersPage() {
       <div className="grid-empty">
         {role === 'admin' ? (
           <>
-            <h2>Connect your first printer</h2>
+            <h2>{i18n.t('Connect your first printer')}</h2>
             <p>
-              Printer Hub works with Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and
-              Anycubic Kobra X printers on your network.
+              {i18n.t(
+                'Printer Hub works with Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers on your network.'
+              )}
             </p>
             <a className="btn primary" href="#settings/add">
-              Add a printer
+              {i18n.t('Add a printer')}
             </a>
           </>
         ) : (
           <>
-            <h2>No printers yet</h2>
-            <p>An admin needs to add printers in Settings.</p>
+            <h2>{i18n.t('No printers yet')}</h2>
+            <p>{i18n.t('An admin needs to add printers in Settings.')}</p>
           </>
         )}
       </div>

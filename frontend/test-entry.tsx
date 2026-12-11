@@ -1,3 +1,4 @@
+export { default as testI18n } from './i18n';
 export { supportsFilePreview, createFilePreview } from './components/FileDrop';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RequestCard } from './components/RequestCard';
@@ -218,7 +219,12 @@ export function renderHeader(role: User['role'], view: string) {
     <Header
       view={view}
       summary="2 printers · 1 printing"
-      state={{ user: { id: 'user', username: 'alex', role }, hub: { version: '1.0.0' }, slicer: null, live: true }}
+      state={{
+        user: { id: 'user', username: 'alex', role, locale: 'en' },
+        hub: { version: '1.0.0' },
+        slicer: null,
+        live: true,
+      }}
     />
   );
 }

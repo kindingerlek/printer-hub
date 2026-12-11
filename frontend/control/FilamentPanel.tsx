@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { Button } from '../components/Button';
 import type { ControlPrinter, Slot, Spool } from './types';
 
@@ -18,7 +19,7 @@ export function FilamentPanel({
   return (
     <section className="panel ctl-filament" aria-labelledby="ctl-fil-h">
       <div className="panel-head">
-        <h3 id="ctl-fil-h">Filament</h3>
+        <h3 id="ctl-fil-h">{i18n.t('Filament')}</h3>
         {printer.slots && (
           <Button
             size="small"
@@ -27,7 +28,7 @@ export function FilamentPanel({
             disabled={readOnly || !printer.online}
             onClick={refresh}
           >
-            Refresh
+            {i18n.t('Refresh')}
           </Button>
         )}
       </div>
@@ -36,7 +37,18 @@ export function FilamentPanel({
           const roll = spools.find((spool) => spool.printerId === printer.id && spool.slot === slot.index),
             color = roll?.color || slot.color;
           const title = roll
-            ? `${roll.remainingGrams} g of ${roll.capacityGrams} g left (estimated from ${Math.round(roll.usedGrams)} g printed since ${new Date(roll.baseAt).toLocaleDateString()}${Math.round(roll.liveGrams) ? `, including ${Math.round(roll.liveGrams)} g from the print running now` : ''})`
+            ? i18n.t(
+                '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
+                {
+                  remaining: roll.remainingGrams,
+                  capacity: roll.capacityGrams,
+                  used: Math.round(roll.usedGrams),
+                  date: new Date(roll.baseAt).toLocaleDateString(i18n.language),
+                  current: Math.round(roll.liveGrams)
+                    ? i18n.t(', including {{used}} g from the print running now', { used: Math.round(roll.liveGrams) })
+                    : '',
+                }
+              )
             : undefined;
           return (
             <div
@@ -48,11 +60,13 @@ export function FilamentPanel({
                 <span className="spool-color" style={color ? { background: `rgb(${color.join(',')})` } : undefined} />
               </div>
               <span className="spool-type">
-                {!slot.ready ? 'Empty' : roll?.material || slot.type || (slot.single ? 'Spool' : 'Unknown')}
+                {!slot.ready
+                  ? i18n.t('Empty')
+                  : roll?.material || slot.type || (slot.single ? i18n.t('Spool') : i18n.t('Unknown'))}
               </span>
               <span className="spool-meta">
                 {slot.single
-                  ? roll?.brand || 'Single extruder'
+                  ? roll?.brand || i18n.t('Single extruder')
                   : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}
               </span>
               {roll && (
@@ -61,13 +75,20 @@ export function FilamentPanel({
                 </div>
               )}
               <span className="spool-left">
-                {roll ? `${roll.remainingGrams} g left · ${roll.percent}%` : slot.ready ? 'Roll not set' : ''}
+                {roll
+                  ? i18n.t('{{remaining}} g left · {{percent}}%', {
+                      remaining: roll.remainingGrams,
+                      percent: roll.percent,
+                    })
+                  : slot.ready
+                    ? i18n.t('Roll not set')
+                    : ''}
               </span>
               <div className="spool-actions">
                 {slot.ready && !readOnly && (
                   <>
                     <Button size="small" onClick={() => window.ControlBridge.openRoll('new', printer, slot, roll)}>
-                      New roll
+                      {i18n.t('New roll')}
                     </Button>
                     {roll && (
                       <Button
@@ -75,7 +96,7 @@ export function FilamentPanel({
                         variant="ghost"
                         onClick={() => window.ControlBridge.openRoll('adjust', printer, slot, roll)}
                       >
-                        Adjust
+                        {i18n.t('Adjust')}
                       </Button>
                     )}
                   </>

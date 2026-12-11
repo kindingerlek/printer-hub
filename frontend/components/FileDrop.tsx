@@ -1,10 +1,11 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 
 export const supportsFilePreview = (file: Pick<File, 'name' | 'size'>) =>
   file.size > 0 && file.size <= 20 * 1024 * 1024 && /\.(stl|obj|3mf)$/i.test(file.name);
 
 export async function createFilePreview(file: File): Promise<Blob> {
-  if (!window.Preview) throw new Error('3D preview is not available');
+  if (!window.Preview) throw new Error(i18n.t('3D preview is not available'));
   const url = URL.createObjectURL(file);
   try {
     return await window.Preview.thumbnail({ id: 'local-preview', name: file.name, url });
@@ -33,9 +34,9 @@ export function FileDrop({
     setPreview('');
     setPreviewStatus('');
     if (file && !supportsFilePreview(file)) {
-      setPreviewStatus('3D preview is available for STL, OBJ and 3MF files up to 20 MiB.');
+      setPreviewStatus(i18n.t('3D preview is available for STL, OBJ and 3MF files up to 20 MiB.'));
     } else if (file) {
-      setPreviewStatus('Generating preview…');
+      setPreviewStatus(i18n.t('Generating preview…'));
       const draw = async () => {
         if (!window.Preview && document.readyState !== 'complete')
           await new Promise<void>((resolve) => window.addEventListener('load', () => resolve(), { once: true }));
@@ -48,7 +49,7 @@ export function FileDrop({
         }
       };
       void draw().catch(() => {
-        if (active) setPreviewStatus('Preview unavailable for this file');
+        if (active) setPreviewStatus(i18n.t('Preview unavailable for this file'));
       });
     }
     return () => {
@@ -88,9 +89,13 @@ export function FileDrop({
         }}
       />
       {preview && (
-        <img className="request-drop-preview" src={preview} alt={`Preview of ${file?.name || 'selected file'}`} />
+        <img
+          className="request-drop-preview"
+          src={preview}
+          alt={i18n.t('Preview of {{name}}', { name: file?.name || i18n.t('selected file') })}
+        />
       )}
-      <strong>Drop a file or click to choose</strong>
+      <strong>{i18n.t('Drop a file or click to choose')}</strong>
       <span className="dlg-hint">{hint}</span>
       <span className="request-drop-name" aria-live="polite">
         {file?.name}

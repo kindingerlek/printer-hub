@@ -197,3 +197,19 @@ test('Camera crop: saved alone, shown in live state, admins only', async () => {
     fake.server.close();
   }
 });
+
+test('language preference is private to each account and persists', async () => {
+  const hub = await startHub({ printers: [] });
+  try {
+    await hub.call('/api/users', { body: { username: 'watcher', password: 'viewer-password', role: 'viewer' } });
+    const viewer = (await hub.call('/api/auth/login', { body: { username: 'watcher', password: 'viewer-password' }, as: '' })).cookie;
+    assert.equal((await hub.call('/api/auth/me', { as: viewer })).data.user.locale, 'en');
+    assert.equal((await hub.call('/api/auth/locale', { method: 'PATCH', body: { locale: 'pt-BR' }, as: viewer })).data.user.locale, 'pt-BR');
+    assert.equal((await hub.call('/api/auth/me', { as: viewer })).data.user.locale, 'pt-BR');
+    assert.equal((await hub.call('/api/auth/me')).data.user.locale, 'en');
+    assert.equal((await hub.call('/api/auth/locale', { method: 'PATCH', body: { locale: 'invalid' }, as: viewer })).status, 400);
+    assert.equal((await hub.call('/api/auth/locale', { method: 'PATCH', body: { locale: 'en' }, as: '' })).status, 401);
+    const saved = JSON.parse(fs.readFileSync(path.join(hub.dir, 'data', 'auth.json')));
+    assert.equal(saved.users.find((u) => u.username === 'watcher').locale, 'pt-BR');
+  } finally { hub.stop(); }
+});

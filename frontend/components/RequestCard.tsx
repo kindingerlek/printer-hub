@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api, encodeFile } from '../api';
 import type { RequestItem, RequestVersion, User } from '../types';
@@ -55,12 +56,12 @@ function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: stri
     <button
       type="button"
       className="request-thumb"
-      aria-label={`Open 3D preview of ${item.fileName}`}
-      title={supported ? 'Open 3D preview' : '3D preview is not available for this file'}
+      aria-label={i18n.t('Open 3D preview of {{file}}', { file: item.fileName })}
+      title={supported ? i18n.t('Open 3D preview') : i18n.t('3D preview is not available for this file')}
       disabled={!supported}
       onClick={(event) => {
         event.stopPropagation();
-        if (!window.Preview) return notify('3D preview is not available', true);
+        if (!window.Preview) return notify(i18n.t('3D preview is not available'), true);
         window.dispatchEvent(
           new CustomEvent('hub:preview', {
             detail: {
@@ -73,7 +74,7 @@ function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: stri
         );
       }}
     >
-      {src ? <img src={src} alt="" /> : 'No preview'}
+      {src ? <img src={src} alt="" /> : i18n.t('No preview')}
     </button>
   );
 }
@@ -145,21 +146,23 @@ export function RequestCard({
           <span className="request-title">{item.title}</span>
           <span className="request-meta">
             <span className="request-status" data-status={item.status}>
-              {labels[item.status]}
+              {i18n.t(labels[item.status])}
             </span>
-            <span>Version {item.version}</span>
+            <span>
+              {i18n.t('Version')} {item.version}
+            </span>
             <time>{new Date(item.createdAt).toLocaleString()}</time>
           </span>
           <span className="request-model-name">{item.fileName}</span>
           {item.notes && <span className="request-notes">{item.notes}</span>}
         </button>
         {canReview && (
-          <div className="request-review-actions" aria-label="Review actions">
+          <div className="request-review-actions" aria-label={i18n.t('Review actions')}>
             <button
               type="button"
               className="request-review-button approve"
-              aria-label="Approve request"
-              title="Approve request"
+              aria-label={i18n.t('Approve request')}
+              title={i18n.t('Approve request')}
               disabled={busy}
               onClick={() => void action('/decision', { decision: 'approved', reason, version: item.version })}
             >
@@ -170,8 +173,8 @@ export function RequestCard({
             <button
               type="button"
               className="request-review-button reject"
-              aria-label="Reject request"
-              title="Reject request"
+              aria-label={i18n.t('Reject request')}
+              title={i18n.t('Reject request')}
               disabled={busy}
               onClick={() => {
                 setDetailsOpen(true);
@@ -189,11 +192,15 @@ export function RequestCard({
       <div className="request-details" id={detailsId} hidden={!detailsOpen}>
         <div className="request-details-content">
           <div className="request-info">
-            <span className="request-detail-label">Model</span>
+            <span className="request-detail-label">{i18n.t('Model')}</span>
             <a className="request-file" href={`${url}/file`}>
               {item.fileName}
             </a>
-            {item.decisionReason && <p className="request-notes">Reason: {item.decisionReason}</p>}
+            {item.decisionReason && (
+              <p className="request-notes">
+                {i18n.t('Reason:')} {item.decisionReason}
+              </p>
+            )}
           </div>
           <details
             className="request-history"
@@ -204,11 +211,11 @@ export function RequestCard({
                   .catch((err: Error) => notify(err.message, true));
             }}
           >
-            <summary>Version history</summary>
+            <summary>{i18n.t('Version history')}</summary>
             {versions?.map((version) => (
               <p key={version.version}>
-                Version {version.version} · {version.fileName} ·{' '}
-                {version.decision ? labels[version.decision] : 'No decision'}
+                {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
+                {version.decision ? labels[version.decision] : i18n.t('No decision')}
                 {version.decisionReason && ` · ${version.decisionReason}`} · SHA-256 {version.fileSha256}
               </p>
             ))}
@@ -226,7 +233,7 @@ export function RequestCard({
               }}
             >
               <label className="request-reason-highlight">
-                Reason for rejection{' '}
+                {i18n.t('Reason for rejection')}{' '}
                 <textarea
                   ref={reasonInput}
                   rows={3}
@@ -238,10 +245,10 @@ export function RequestCard({
               </label>
               <div className="request-decision-actions">
                 <button type="submit" className="btn danger" disabled={busy}>
-                  Reject
+                  {i18n.t('Reject')}
                 </button>
                 <button type="button" className="btn ghost" disabled={busy} onClick={() => setRejecting(false)}>
-                  Cancel
+                  {i18n.t('Cancel')}
                 </button>
               </div>
             </form>
@@ -252,7 +259,7 @@ export function RequestCard({
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
-                  if (!file) throw new Error('Choose a file up to 20 MiB');
+                  if (!file) throw new Error(i18n.t('Choose a file up to 20 MiB'));
                   await action(
                     '/file',
                     { version: item.version, fileName: file.name, fileBase64: await encodeFile(file) },
@@ -263,7 +270,7 @@ export function RequestCard({
                 }
               }}
             >
-              <FileDrop onChange={setFile} hint="Replacing the file requires a new approval" />
+              <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
               <div className="request-replace-actions">
                 {['pending', 'approved'].includes(item.status) && (
                   <button
@@ -271,13 +278,13 @@ export function RequestCard({
                     className="btn ghost danger request-cancel"
                     disabled={busy}
                     onClick={() => {
-                      if (confirm('Cancel this request?')) void action('/cancel', { version: item.version });
+                      if (confirm(i18n.t('Cancel this request?'))) void action('/cancel', { version: item.version });
                     }}
                   >
-                    Cancel request
+                    {i18n.t('Cancel request')}
                   </button>
                 )}
-                <RequestSubmitButton busy={busy}>Submit new version</RequestSubmitButton>
+                <RequestSubmitButton busy={busy}>{i18n.t('Submit new version')}</RequestSubmitButton>
               </div>
             </form>
           )}

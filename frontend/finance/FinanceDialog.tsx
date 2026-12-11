@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useState } from 'react';
 import { Modal } from '../components/Modal';
 import { Button } from '../components/Button';
@@ -47,10 +48,10 @@ export function FinanceDialog({
       <Modal.Body className="finance-dialog-content">
         <Modal.Header className="finance-dialog-head">
           <div>
-            <h3 id="finance-dialog-title">{descriptions[action][0]}</h3>
-            <p className="finance-caption">{descriptions[action][1]}</p>
+            <h3 id="finance-dialog-title">{i18n.t(descriptions[action][0])}</h3>
+            <p className="finance-caption">{i18n.t(descriptions[action][1])}</p>
           </div>
-          <Button size="small" variant="ghost" disabled={busy} onClick={close} aria-label="Close">
+          <Button size="small" variant="ghost" disabled={busy} onClick={close} aria-label={i18n.t('Close')}>
             ✕
           </Button>
         </Modal.Header>
@@ -88,10 +89,10 @@ export function FinanceDialog({
           {action === 'expense' ? (
             <>
               <label>
-                Description <input name="description" maxLength={200} required />
+                {i18n.t('Description')} <input name="description" maxLength={200} required />
               </label>
               <label>
-                Paid by{' '}
+                {i18n.t('Paid by')}{' '}
                 <select name="paidBy" required>
                   {users.map((u) => (
                     <option value={u.id} key={u.id}>
@@ -101,7 +102,7 @@ export function FinanceDialog({
                 </select>
               </label>
               <label>
-                Total in cents{' '}
+                {i18n.t('Total in cents')}{' '}
                 <input
                   name="cents"
                   type="number"
@@ -113,15 +114,15 @@ export function FinanceDialog({
                 />
               </label>
               <fieldset className="finance-members">
-                <legend>Member weights</legend>
-                <p className="finance-caption">Leave blank to exclude a member.</p>
+                <legend>{i18n.t('Member weights')}</legend>
+                <p className="finance-caption">{i18n.t('Leave blank to exclude a member.')}</p>
                 <div className="finance-weights-wrap">
                   <table className="table finance-weights">
                     <thead>
                       <tr>
-                        <th>Member name</th>
-                        <th>Weight</th>
-                        <th className="num">Computed value</th>
+                        <th>{i18n.t('Member name')}</th>
+                        <th>{i18n.t('Weight')}</th>
+                        <th className="num">{i18n.t('Computed value')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -132,7 +133,7 @@ export function FinanceDialog({
                             <input
                               inputMode="decimal"
                               placeholder="—"
-                              aria-label={`Weight for ${u.username}`}
+                              aria-label={i18n.t('Weight for {{name}}', { name: u.username })}
                               value={weights[u.id] || ''}
                               onChange={(e) => setWeights({ ...weights, [u.id]: e.target.value })}
                             />
@@ -144,14 +145,14 @@ export function FinanceDialog({
                   </table>
                 </div>
                 <p className="finance-caption" id="finance-split-status" role="status">
-                  {invalid && 'Enter positive weights with up to nine decimal places.'}
+                  {invalid && i18n.t('Enter positive weights with up to nine decimal places.')}
                 </p>
               </fieldset>
             </>
           ) : (
             <>
               <label>
-                {action === 'payment' ? 'Paid by' : 'Member'}{' '}
+                {action === 'payment' ? i18n.t('Paid by') : i18n.t('Member')}{' '}
                 <select name="userId" required>
                   {users.map((u) => (
                     <option value={u.id} key={u.id}>
@@ -163,7 +164,7 @@ export function FinanceDialog({
               {action === 'payment' ? (
                 <>
                   <label>
-                    Paid to{' '}
+                    {i18n.t('Paid to')}{' '}
                     <select name="recipientId" required>
                       {users.map((u) => (
                         <option value={u.id} key={u.id}>
@@ -173,28 +174,34 @@ export function FinanceDialog({
                     </select>
                   </label>
                   <label>
-                    Amount in cents <input name="cents" type="number" min="1" step="1" required />
+                    {i18n.t('Amount in cents')} <input name="cents" type="number" min="1" step="1" required />
                   </label>
                   <label>
-                    Description <input name="description" maxLength={200} required />
+                    {i18n.t('Description')} <input name="description" maxLength={200} required />
                   </label>
                 </>
               ) : (
                 <>
                   <label>
-                    Entry ID <input name="originalId" required />
+                    {i18n.t('Entry ID')} <input name="originalId" required />
                   </label>
                   <label>
-                    Reason <input name="description" maxLength={200} required />
+                    {i18n.t('Reason')} <input name="description" maxLength={200} required />
                   </label>
-                  <p className="finance-caption">Find the entry ID below its description in the statement.</p>
+                  <p className="finance-caption">
+                    {i18n.t('Find the entry ID below its description in the statement.')}
+                  </p>
                 </>
               )}
             </>
           )}
           <Modal.Actions className="finance-dialog-actions">
             <Button variant="primary" type="submit" disabled={busy}>
-              {action === 'expense' ? 'Record expense' : action === 'payment' ? 'Record payment' : 'Record reversal'}
+              {action === 'expense'
+                ? i18n.t('Record expense')
+                : action === 'payment'
+                  ? i18n.t('Record payment')
+                  : i18n.t('Record reversal')}
             </Button>
           </Modal.Actions>
         </form>

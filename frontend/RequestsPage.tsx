@@ -1,3 +1,4 @@
+import i18n from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { Button } from './components/Button';
@@ -45,7 +46,7 @@ export function RequestsPage() {
     const items = moveQueueItem(queue.items, id, target);
     if (items === queue.items) return;
     const order = items.map((item) => item.id);
-    if (order.some((entry) => !entry)) return notify('Unable to reorder this queue', true);
+    if (order.some((entry) => !entry)) return notify(i18n.t('Unable to reorder this queue'), true);
     pendingQueue.current = true;
     queueEpoch.current++;
     setPendingId(id);
@@ -53,7 +54,7 @@ export function RequestsPage() {
     try {
       const updated = await api<Queue>('/api/print-requests/queue', 'PUT', { revision: queue.revision, order });
       setQueue(updated);
-      notify('Queue order saved');
+      notify(i18n.t('Queue order saved'));
     } catch (err) {
       notify((err as Error).message, true);
       setQueue(queue);
@@ -70,10 +71,10 @@ export function RequestsPage() {
   return (
     <>
       <header className="requests-heading">
-        <h2 className="page-h">Print requests</h2>
+        <h2 className="page-h">{i18n.t('Print requests')}</h2>
         {user && user.role !== 'viewer' && (
-          <Button variant="primary" aria-label="Create new request" onClick={() => setNewRequestOpen(true)}>
-            + <span>New request</span>
+          <Button variant="primary" aria-label={i18n.t('Create new request')} onClick={() => setNewRequestOpen(true)}>
+            + <span>{i18n.t('New request')}</span>
           </Button>
         )}
       </header>
@@ -83,8 +84,8 @@ export function RequestsPage() {
         </p>
       )}
       <Panel>
-        <Panel.Title>Approved requests queue</Panel.Title>
-        <Panel.Description>The queue shows the planned order; it does not start prints.</Panel.Description>
+        <Panel.Title>{i18n.t('Approved requests queue')}</Panel.Title>
+        <Panel.Description>{i18n.t('The queue shows the planned order; it does not start prints.')}</Panel.Description>
         {queue && (
           <ApprovedQueue
             items={queue.items}
@@ -106,17 +107,17 @@ export function RequestsPage() {
         <NewRequestDialog
           close={() => setNewRequestOpen(false)}
           created={() => {
-            notify('Request submitted');
+            notify(i18n.t('Request submitted'));
             void refresh().catch((err: Error) =>
-              notify(`Request submitted, but could not refresh: ${err.message}`, true)
+              notify(i18n.t('Request submitted, but could not refresh: {{error}}', { error: err.message }), true)
             );
           }}
         />
       )}
       <Panel>
-        <Panel.Title>Requests</Panel.Title>
+        <Panel.Title>{i18n.t('Requests')}</Panel.Title>
         <div id="request-list" aria-live="polite">
-          {user && !items.length && <p>No requests yet.</p>}
+          {user && !items.length && <p>{i18n.t('No requests yet.')}</p>}
           {user &&
             items.map((item) => (
               <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} />

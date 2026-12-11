@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
@@ -35,7 +36,7 @@ function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }
         </div>
         <Modal.Actions>
           <Button variant="ghost" onClick={close}>
-            Close
+            {i18n.t('Close')}
           </Button>
         </Modal.Actions>
       </Modal.Body>

@@ -296,3 +296,27 @@ test('new request dialog contains the request fields, file selection and actions
   assert.match(html, /Submit for review/);
   assert.match(html, />Cancel</);
 });
+
+test('Portuguese translations cover navigation, printer controls and request dialogs', async () => {
+  const { testI18n, renderHeader, renderNewRequestDialog } = componentModule.exports;
+  await testI18n.changeLanguage('pt-BR');
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    assert.match(renderHeader('admin', 'printers'), /Impressoras/);
+    assert.match(renderHeader('admin', 'printers'), /Configurações/);
+    const printer = renderPrinter();
+    assert.match(printer, /Imprimindo/);
+    assert.match(printer, />Pausar</);
+    assert.match(printer, />Cancelar</);
+    const dialog = renderNewRequestDialog();
+    assert.match(dialog, /Nova solicitação/);
+    assert.match(dialog, /Um arquivo de até 20 MiB/);
+    assert.match(dialog, /Enviar para revisão/);
+    assert.equal(testI18n.t('{{count}} printers', { count: 1 }), '1 impressora');
+    assert.equal(testI18n.t('{{count}} printers', { count: 2 }), '2 impressoras');
+    assert.equal(testI18n.t('Reason:'), 'Motivo:');
+  } finally {
+    delete global.window;
+    await testI18n.changeLanguage('en');
+  }
+});

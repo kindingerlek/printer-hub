@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import i18n from './i18n';
 import { useEffect, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
 import { StatementPage } from './finance/StatementPage';
@@ -50,6 +52,7 @@ const currentView = () => {
   return views.includes(view) ? view : 'printers';
 };
 export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
+  const { t } = useTranslation();
   const nav =
     ({ control: 'printers', users: 'settings', storage: 'settings', profiles: 'settings' } as Record<string, string>)[
       view
@@ -60,7 +63,19 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
   const short = state.hub?.version.replace(/\.0$/, ''),
     slicer = state.slicer;
   const versionTitle = state.hub
-    ? `Printer Hub ${state.hub.version}${date ? `, released ${date}` : ''}${!slicer ? '' : !slicer.available ? '\nSlicer: not reachable' : `\nSlicer: OrcaSlicer ${slicer.version || '?'}, STEP files ${slicer.step ? 'supported' : 'not supported (old slicer image)'}`}`
+    ? [
+        `Printer Hub ${state.hub.version}`,
+        date && t('released {{date}}', { date }),
+        slicer &&
+          (!slicer.available
+            ? t('Slicer: not reachable')
+            : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
+                version: slicer.version || '?',
+                support: t(slicer.step ? 'supported' : 'not supported (old slicer image)'),
+              })),
+      ]
+        .filter(Boolean)
+        .join('\n')
     : '';
   const roleLabels: Record<string, string> = {
     admin: 'Admin',
@@ -79,7 +94,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
           </span>
         </div>
       </div>
-      <nav className="tabs" aria-label="Views">
+      <nav className="tabs" aria-label={t('Views')}>
         {[
           ['printers', 'Printers'],
           ['library', 'Library'],
@@ -96,24 +111,30 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
             hidden={id === 'settings' && state.user?.role !== 'admin'}
             aria-current={nav === id ? 'page' : 'false'}
           >
-            {label}
+            {t(label)}
           </a>
         ))}
       </nav>
       <p className="summary">{summary}</p>
-      <span className={`conn${state.live ? ' live' : ''}`} title="Live connection to server" />
-      <a href="#account" className="me" title="Your account" aria-current={view === 'account' ? 'page' : 'false'}>
+      <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
+      <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
         <span className="me-name">{state.user?.username}</span>
-        <span className="me-role">{state.user?.role === 'operator' ? '' : roleLabels[state.user?.role || '']}</span>
+        <span className="me-role">
+          {state.user?.role === 'operator' ? '' : t(roleLabels[state.user?.role || ''] || '')}
+        </span>
       </a>
     </header>
   );
 }
 export function App() {
+  useTranslation();
   const [view, setView] = useState(currentView),
     [chrome, setChrome] = useState<ChromeState>(() => window.HubChrome.snapshot()),
     [printers, setPrinters] = useState(() => window.PrinterDashboard.list()),
     [notifications, setNotifications] = useState<Notification[]>([]);
+  useEffect(() => {
+    if (chrome.user?.locale) void i18n.changeLanguage(chrome.user.locale);
+  }, [chrome.user?.locale]);
   useEffect(() => {
     const route = () => setView(currentView());
     const updateChrome = () => setChrome(window.HubChrome.snapshot());
@@ -141,11 +162,17 @@ export function App() {
   const printing = printers.filter((p) => ['preparing', 'printing', 'heating', 'pausing'].includes(p.status)).length,
     paused = printers.filter((p) => p.status === 'paused').length,
     offline = printers.filter((p) => !p.online).length;
-  const summary = chrome.live
-    ? `${printers.length} printers · ${[`${printing} printing`, paused && `${paused} paused`, offline && `${offline} offline`].filter(Boolean).join(' · ')}`
-    : printers.length
-      ? `${printers.length} printers · ${printing} printing${paused ? ` · ${paused} paused` : ''}${offline ? ` · ${offline} offline` : ''}`
-      : 'Connecting…';
+  const summary =
+    printers.length || chrome.live
+      ? [
+          i18n.t('{{count}} printers', { count: printers.length }),
+          i18n.t('{{count}} printing', { count: printing }),
+          paused && i18n.t('{{count}} paused', { count: paused }),
+          offline && i18n.t('{{count}} offline', { count: offline }),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : i18n.t('Connecting…');
   return (
     <>
       <Header view={view} state={chrome} summary={summary} />

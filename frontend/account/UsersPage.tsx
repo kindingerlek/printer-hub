@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -27,7 +28,7 @@ export function UsersPage() {
     let active = true;
     api<{ user: User }>('/api/auth/me')
       .then(async ({ user }) => {
-        if (user.role !== 'admin') throw new Error('Only admins can manage users');
+        if (user.role !== 'admin') throw new Error(i18n.t('Only admins can manage users'));
         const list = await api<AccountUser[]>('/api/users');
         if (active) {
           setMe(user);
@@ -50,7 +51,7 @@ export function UsersPage() {
   const admins = users.filter((user) => user.role === 'admin').length;
   return (
     <>
-      <h2 className="page-h">Settings</h2>
+      <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="users" />
       {notice && <p role="status">{notice}</p>}
       {error && (
@@ -60,7 +61,7 @@ export function UsersPage() {
       )}
       <Panel>
         <Panel.Header>
-          <Panel.Title>Add a user</Panel.Title>
+          <Panel.Title>{i18n.t('Add a user')}</Panel.Title>
         </Panel.Header>
         <form
           className="form"
@@ -72,7 +73,7 @@ export function UsersPage() {
             try {
               await api('/api/users', 'POST', Object.fromEntries(data));
               form.reset();
-              setNotice(`Added ${String(data.get('username'))}`);
+              setNotice(i18n.t('Added {{name}}', { name: String(data.get('username')) }));
               setError('');
               reload();
             } catch (e) {
@@ -84,30 +85,35 @@ export function UsersPage() {
         >
           <div className="form-row three">
             <label>
-              Username <input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+              {i18n.t('Username')}{' '}
+              <input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
             </label>
             <label>
-              Password <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+              {i18n.t('Password')}{' '}
+              <input name="password" type="password" autoComplete="new-password" minLength={8} required />
             </label>
             <label>
-              Role{' '}
+              {i18n.t('Role')}{' '}
               <select name="role" defaultValue="operator">
                 {(['operator', 'member', 'viewer', 'admin'] as const).map((role) => (
                   <option key={role} value={role}>
-                    {labels[role]}
+                    {i18n.t(labels[role])}
                   </option>
                 ))}
               </select>
             </label>
           </div>
           <p className="dlg-hint">
-            <strong>Admin</strong>: everything, including users. <strong>Operator</strong>: print, control printers,
-            manage files, rolls and the job log. <strong>Member</strong>: monitor printers and submit or cancel their
-            own requests. <strong>Viewer</strong>: watch status, cameras and logs only.
+            <strong>{i18n.t('Admin')}</strong>
+            {i18n.t(': everything, including users.')} <strong>{i18n.t('Operator')}</strong>
+            {i18n.t(': print, control printers, manage files, rolls and the job log.')}{' '}
+            <strong>{i18n.t('Member')}</strong>
+            {i18n.t(': monitor printers and submit or cancel their own requests.')} <strong>{i18n.t('Viewer')}</strong>
+            {i18n.t(': watch status, cameras and logs only.')}
           </p>
           <div>
             <Button variant="primary" type="submit" disabled={busy}>
-              Add user
+              {i18n.t('Add user')}
             </Button>
           </div>
         </form>
@@ -116,10 +122,10 @@ export function UsersPage() {
         <table className="table">
           <thead>
             <tr>
-              <th>User</th>
-              <th>Role</th>
-              <th>Created</th>
-              <th>Last sign-in</th>
+              <th>{i18n.t('User')}</th>
+              <th>{i18n.t('Role')}</th>
+              <th>{i18n.t('Created')}</th>
+              <th>{i18n.t('Last sign-in')}</th>
               <th></th>
             </tr>
           </thead>
@@ -128,19 +134,21 @@ export function UsersPage() {
               <tr key={u.id}>
                 <td className="strong">
                   {u.username}
-                  {u.id === me.id && <span className="pill tag">You</span>}
+                  {u.id === me.id && <span className="pill tag">{i18n.t('You')}</span>}
                 </td>
                 <td>
                   <select
                     className="small"
-                    aria-label={`Role for ${u.username}`}
+                    aria-label={i18n.t('Role for {{name}}', { name: u.username })}
                     value={u.role}
                     disabled={u.role === 'admin' && admins === 1}
-                    title={u.role === 'admin' && admins === 1 ? 'There has to be at least one admin' : undefined}
+                    title={
+                      u.role === 'admin' && admins === 1 ? i18n.t('There has to be at least one admin') : undefined
+                    }
                     onChange={async (event) => {
                       try {
                         await api(`/api/users/${encodeURIComponent(u.id)}`, 'PATCH', { role: event.target.value });
-                        setNotice('Role updated');
+                        setNotice(i18n.t('Role updated'));
                         if (u.id === me.id) location.reload();
                         else reload();
                       } catch (e) {
@@ -151,7 +159,7 @@ export function UsersPage() {
                   >
                     {(['admin', 'operator', 'member', 'viewer'] as const).map((role) => (
                       <option key={role} value={role}>
-                        {labels[role]}
+                        {i18n.t(labels[role])}
                       </option>
                     ))}
                   </select>
@@ -161,7 +169,7 @@ export function UsersPage() {
                 <td className="actions">
                   <div className="row-actions">
                     <Button size="small" variant="ghost" onClick={() => setReset(u)}>
-                      Set password…
+                      {i18n.t('Set password…')}
                     </Button>
                     {u.id !== me.id && (
                       <Button
@@ -169,7 +177,8 @@ export function UsersPage() {
                         variant="ghost"
                         className="danger"
                         onClick={async () => {
-                          if (!confirm(`Delete ${u.username}? They're signed out everywhere.`)) return;
+                          if (!confirm(i18n.t("Delete {{name}}? They're signed out everywhere.", { name: u.username })))
+                            return;
                           try {
                             await api(`/api/users/${encodeURIComponent(u.id)}`, 'DELETE');
                             reload();
@@ -178,7 +187,7 @@ export function UsersPage() {
                           }
                         }}
                       >
-                        Delete
+                        {i18n.t('Delete')}
                       </Button>
                     )}
                   </div>
@@ -191,11 +200,13 @@ export function UsersPage() {
       {reset && (
         <Modal titleId="user-reset-title" onClose={() => setReset(null)} busy={busy}>
           <Modal.Body>
-            <h3 id="user-reset-title">Set a new password</h3>
+            <h3 id="user-reset-title">{i18n.t('Set a new password')}</h3>
             <p className="dlg-hint">
               {reset.id === me.id
-                ? 'Your other devices are signed out.'
-                : `${reset.username} is signed out everywhere and has to use the new password.`}
+                ? i18n.t('Your other devices are signed out.')
+                : i18n.t('{{name}} is signed out everywhere and has to use the new password.', {
+                    name: reset.username,
+                  })}
             </p>
             <form
               className="form"
@@ -205,7 +216,7 @@ export function UsersPage() {
                 setBusy(true);
                 try {
                   await api(`/api/users/${encodeURIComponent(reset.id)}`, 'PATCH', { password: data.get('password') });
-                  setNotice(`Password set for ${reset.username}`);
+                  setNotice(i18n.t('Password set for {{name}}', { name: reset.username }));
                   setReset(null);
                 } catch (e) {
                   setError((e as Error).message);
@@ -215,15 +226,15 @@ export function UsersPage() {
               }}
             >
               <label>
-                New password{' '}
+                {i18n.t('New password')}{' '}
                 <input name="password" type="password" autoComplete="new-password" minLength={8} required />
               </label>
               <Modal.Actions>
                 <Button variant="ghost" onClick={() => setReset(null)} disabled={busy}>
-                  Cancel
+                  {i18n.t('Cancel')}
                 </Button>
                 <Button variant="primary" type="submit" disabled={busy}>
-                  Set password
+                  {i18n.t('Set password')}
                 </Button>
               </Modal.Actions>
             </form>

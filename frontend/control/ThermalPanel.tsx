@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { degree } from './types';
@@ -45,7 +46,7 @@ function Heater({
         min="0"
         max={max}
         step="1"
-        aria-label={`${label} target`}
+        aria-label={i18n.t('{{name}} target', { name: label })}
         disabled={disabled}
         value={value || 0}
         onFocus={() => {
@@ -77,7 +78,7 @@ function Heater({
         max={max}
         step="1"
         className="ctl-num"
-        aria-label={`${label} target °C`}
+        aria-label={i18n.t('{{name}} target °C', { name: label })}
         disabled={disabled}
         value={value}
         onFocus={() => {
@@ -95,7 +96,7 @@ function Heater({
         }}
       />
       <Button size="small" disabled={disabled} onClick={apply}>
-        Set
+        {i18n.t('Set')}
       </Button>
     </div>
   );
@@ -137,7 +138,7 @@ function Fan({
           min="0"
           max="100"
           step="5"
-          aria-label={`${label} speed`}
+          aria-label={i18n.t('{{name}} speed', { name: label })}
           value={value}
           disabled={disabled}
           onPointerDown={() => {
@@ -187,9 +188,9 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
   };
   return (
     <div className="ctl-row speed">
-      <span className="ctl-row-label">Print speed</span>
+      <span className="ctl-row-label">{i18n.t('Print speed')}</span>
       {speed.kind === 'mode' ? (
-        <div className="seg" role="radiogroup" aria-label="Print speed mode">
+        <div className="seg" role="radiogroup" aria-label={i18n.t('Print speed mode')}>
           {speed.options?.map((option) => (
             <button
               key={option.value}
@@ -197,9 +198,9 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
               role="radio"
               disabled={disabled}
               aria-checked={Number(speed.value) === Number(option.value)}
-              onClick={() => void send({ action: 'speed', value: option.value }, `Speed → ${option.label}`)}
+              onClick={() => void send({ action: 'speed', value: option.value }, `Speed → ${i18n.t(option.label)}`)}
             >
-              {option.label}
+              {i18n.t(option.label)}
             </button>
           ))}
         </div>
@@ -211,7 +212,7 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
             min={speed.min}
             max={speed.max}
             step="5"
-            aria-label="Print speed percent"
+            aria-label={i18n.t('Print speed percent')}
             value={value}
             disabled={disabled}
             onPointerDown={() => {
@@ -260,7 +261,7 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
   return (
     <section className="panel ctl-thermal" aria-labelledby="ctl-temps-h">
       <div className="panel-head">
-        <h3 id="ctl-temps-h">Temperatures</h3>
+        <h3 id="ctl-temps-h">{i18n.t('Temperatures')}</h3>
         {printer.online && (
           <div className="presets" id="ctl-presets">
             {presets.map((preset) => (
@@ -277,11 +278,13 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
                   });
                   await send(
                     { action: 'temp', heater: 'bed', target: Math.min(preset.bed, limits.bed ?? preset.bed) },
-                    preset.nozzle ? `Preheating for ${preset.label}` : 'Cooling down'
+                    preset.nozzle
+                      ? i18n.t('Preheating for {{material}}', { material: i18n.t(preset.label) })
+                      : i18n.t('Cooling down')
                   );
                 }}
               >
-                {preset.label}
+                {i18n.t(preset.label)}
               </Button>
             ))}
           </div>
@@ -289,7 +292,7 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
       </div>
       <div id="ctl-temps">
         {!heaters.length ? (
-          <p className="dlg-hint">Temperature control isn’t available for this printer.</p>
+          <p className="dlg-hint">{i18n.t('Temperature control isn’t available for this printer.')}</p>
         ) : (
           <>
             {heaters
@@ -298,7 +301,7 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
                 <Heater
                   key={name}
                   name={name}
-                  label={name === 'nozzle' ? 'Nozzle' : 'Bed'}
+                  label={name === 'nozzle' ? i18n.t('Nozzle') : i18n.t('Bed')}
                   temperature={printer.temps?.[name]}
                   max={limits[name] ?? (name === 'nozzle' ? 300 : 110)}
                   disabled={disabled}
@@ -307,14 +310,14 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
               ))}
             {printer.temps?.chamber && (
               <div className="ctl-row readonly">
-                <span className="ctl-row-label">Chamber</span>
+                <span className="ctl-row-label">{i18n.t('Chamber')}</span>
                 <span className="ctl-row-cur">{degree(printer.temps.chamber.cur)}</span>
               </div>
             )}
           </>
         )}
       </div>
-      <h3 className="sub-h">Fans &amp; speed</h3>
+      <h3 className="sub-h">{i18n.t('Fans & speed')}</h3>
       <div id="ctl-fans">
         {Object.entries(fans)
           .filter(([name, pct]) => pct != null || ctl.fans?.includes(name))
@@ -323,7 +326,12 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
               key={name}
               name={name}
               label={
-                ({ part: 'Part fan', aux: 'Aux fan', chamber: 'Chamber fan' } as Record<string, string>)[name] || name
+                (
+                  { part: i18n.t('Part fan'), aux: i18n.t('Aux fan'), chamber: i18n.t('Chamber fan') } as Record<
+                    string,
+                    string
+                  >
+                )[name] || name
               }
               pct={pct ?? null}
               settable={!!ctl.fans?.includes(name)}

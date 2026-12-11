@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -22,8 +23,10 @@ export function PastPrintDialog({
   return (
     <Modal titleId="past-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
-        <h3 id="past-title">Add past prints</h3>
-        <p className="dlg-hint">For prints made before the hub was logging. Each plate becomes one completed job.</p>
+        <h3 id="past-title">{i18n.t('Add past prints')}</h3>
+        <p className="dlg-hint">
+          {i18n.t('For prints made before the hub was logging. Each plate becomes one completed job.')}
+        </p>
         <form
           onSubmit={async (event) => {
             event.preventDefault();
@@ -33,7 +36,7 @@ export function PastPrintDialog({
             setError('');
             try {
               await api('/api/jobs', 'POST', data);
-              added(`Added ${data.plates} × ${data.file}`);
+              added(i18n.t('Added {{plates}} × {{file}}', { plates: data.plates, file: data.file }));
               close();
             } catch (err) {
               setError((err as Error).message);
@@ -42,7 +45,7 @@ export function PastPrintDialog({
           }}
         >
           <label>
-            Item or file name
+            {i18n.t('Item or file name')}{' '}
             <input
               name="file"
               list="known-items"
@@ -63,11 +66,10 @@ export function PastPrintDialog({
           </label>
           <div className="form-row">
             <label>
-              Plates printed
-              <input name="plates" type="number" min="1" defaultValue="1" required />
+              {i18n.t('Plates printed')} <input name="plates" type="number" min="1" defaultValue="1" required />
             </label>
             <label>
-              Items per plate
+              {i18n.t('Items per plate')}{' '}
               <input
                 name="quantity"
                 type="number"
@@ -80,18 +82,16 @@ export function PastPrintDialog({
           </div>
           <div className="form-row">
             <label>
-              Hours per plate
-              <input name="hours" type="number" min="0" step="0.1" defaultValue="0" />
+              {i18n.t('Hours per plate')} <input name="hours" type="number" min="0" step="0.1" defaultValue="0" />
             </label>
             <label>
-              Date
-              <input name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
+              {i18n.t('Date')} <input name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
             </label>
           </div>
           <label>
-            Printer
+            {i18n.t('Printer')}{' '}
             <select name="printerId">
-              <option value="">Not specified</option>
+              <option value="">{i18n.t('Not specified')}</option>
               {printers.map((printer) => (
                 <option key={printer.id} value={printer.id}>
                   {printer.name}
@@ -106,10 +106,10 @@ export function PastPrintDialog({
           )}
           <Modal.Actions>
             <Button variant="ghost" disabled={busy} onClick={close}>
-              Cancel
+              {i18n.t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" disabled={busy}>
-              Add
+              {i18n.t('Add')}
             </Button>
           </Modal.Actions>
         </form>

@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -95,7 +96,12 @@ export function LibraryPage() {
           file,
           setProgress
         );
-        report(`Saved ${file.name} to ${into || (item.kind === 'model' ? 'Models' : 'Print files')}`);
+        report(
+          i18n.t('Saved {{file}} to {{folder}}', {
+            file: file.name,
+            folder: into || i18n.t(item.kind === 'model' ? 'Models' : 'Print files'),
+          })
+        );
         changeKind(item.kind === 'model' ? 'model' : 'print');
       } catch (err) {
         report(`${file.name}: ${(err as Error).message}`, true);
@@ -112,12 +118,16 @@ export function LibraryPage() {
   };
   const removeFolder = async (value: string) => {
     const count = items.filter((item) => within(item, value)).length,
-      parent = value.split('/').slice(0, -1).join('/') || 'no folder';
+      parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
     if (
       !confirm(
         count
-          ? `Remove the folder ${value}? Its ${count === 1 ? 'file moves' : `${count} files move`} to ${parent}. No files are deleted.`
-          : `Remove the folder ${value}?`
+          ? i18n.t('Remove the folder {{name}}? Its {{count}} file(s) move to {{parent}}. No files are deleted.', {
+              name: value,
+              count,
+              parent,
+            })
+          : i18n.t('Remove the folder {{name}}?', { name: value })
       )
     )
       return;
@@ -159,8 +169,8 @@ export function LibraryPage() {
             size="small"
             variant="ghost"
             className="icon"
-            title="Rename folder"
-            aria-label={`Rename folder ${value}`}
+            title={i18n.t('Rename folder')}
+            aria-label={i18n.t('Rename folder {{name}}', { name: value })}
             onClick={() => setFolderDialog(value)}
           >
             ✎
@@ -169,8 +179,8 @@ export function LibraryPage() {
             size="small"
             variant="ghost"
             className="icon"
-            title="Remove folder"
-            aria-label={`Remove folder ${value}`}
+            title={i18n.t('Remove folder')}
+            aria-label={i18n.t('Remove folder {{name}}', { name: value })}
             onClick={() => void removeFolder(value)}
           >
             ✕
@@ -179,7 +189,7 @@ export function LibraryPage() {
       )}
     </li>
   );
-  const noun = kind === 'model' ? 'model' : 'print file',
+  const noun = kind === 'model' ? '{{count}} models' : '{{count}} print files',
     total = (list: LibraryItem[]) => bytes(list.reduce((sum, item) => sum + (item.size || 0), 0));
   return (
     <>
@@ -205,9 +215,9 @@ export function LibraryPage() {
         }}
       >
         <p>
-          <strong>Drop files here</strong> or{' '}
+          <strong>{i18n.t('Drop files here')}</strong> {i18n.t('or')}{' '}
           <label className="link-btn">
-            browse
+            {i18n.t('browse')}{' '}
             <input
               type="file"
               accept={extensions}
@@ -223,33 +233,39 @@ export function LibraryPage() {
           </label>
         </p>
         <p className="dlg-hint">
-          Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to
-          512 MB each.{folder && folder !== noFolder ? ` New files go into ${folder}.` : ''}
+          {i18n.t(
+            'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
+          )}
+          {folder && folder !== noFolder ? i18n.t(' New files go into {{folder}}.', { folder }) : ''}
         </p>
         <UploadProgress value={progress} />
       </div>
       <div className="toolbar">
-        <div className="seg" role="tablist" aria-label="Library section">
+        <div className="seg" role="tablist" aria-label={i18n.t('Library section')}>
           <button type="button" role="tab" aria-selected={kind === 'print'} onClick={() => changeKind('print')}>
-            Print files <span className="count">{items.filter((item) => item.kind !== 'model').length || ''}</span>
+            {i18n.t('Print files')}{' '}
+            <span className="count">{items.filter((item) => item.kind !== 'model').length || ''}</span>
           </button>
           <button type="button" role="tab" aria-selected={kind === 'model'} onClick={() => changeKind('model')}>
-            Models <span className="count">{items.filter((item) => item.kind === 'model').length || ''}</span>
+            {i18n.t('Models')}{' '}
+            <span className="count">{items.filter((item) => item.kind === 'model').length || ''}</span>
           </button>
         </div>
         <label className="grow">
-          Search
+          {i18n.t('Search')}{' '}
           <input
             type="search"
-            placeholder="File name, tag, folder or printer model"
+            placeholder={i18n.t('File name, tag, folder or printer model')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
         <p className={`slicer-status${slicer.available ? '' : ' off'}`} title={slicer.error || ''}>
           {slicer.available
-            ? `Slicer ready · OrcaSlicer${slicer.version && slicer.version !== 'unknown' ? ` ${slicer.version}` : ''}`
-            : 'Slicer offline'}
+            ? i18n.t('Slicer ready · OrcaSlicer{{version}}', {
+                version: slicer.version && slicer.version !== 'unknown' ? ` ${slicer.version}` : '',
+              })
+            : i18n.t('Slicer offline')}
         </p>
       </div>
       {message && (
@@ -258,16 +274,16 @@ export function LibraryPage() {
         </p>
       )}
       <div className="lib-layout">
-        <nav className="lib-folders" aria-label="Folders">
+        <nav className="lib-folders" aria-label={i18n.t('Folders')}>
           <div className="lib-folders-h">
-            <span>Folders</span>
+            <span>{i18n.t('Folders')}</span>
             <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
-              New
+              {i18n.t('New')}
             </Button>
           </div>
           <ul>
-            {row('All files', '', panel.length)}
-            {!!folders.length && row('No folder', noFolder, panel.filter((item) => !item.folder).length)}
+            {row(i18n.t('All files'), '', panel.length)}
+            {!!folders.length && row(i18n.t('No folder'), noFolder, panel.filter((item) => !item.folder).length)}
             {folders.map((value) => {
               const parts = value.split('/');
               return row(
@@ -282,7 +298,7 @@ export function LibraryPage() {
         <div className="lib-main">
           {!!tagNames.size && (
             <div className="lib-tag-filter">
-              <span className="lib-tag-label">Tags</span>
+              <span className="lib-tag-label">{i18n.t('Tags')}</span>
               <TagList
                 tags={[...tagNames.values()].sort((a, b) => a.localeCompare(b))}
                 selected={tags}
@@ -293,18 +309,26 @@ export function LibraryPage() {
           {!!panel.length && (
             <p className="storage-line">
               {shown.length === panel.length
-                ? `${panel.length} ${noun}${panel.length === 1 ? '' : 's'} · ${total(panel)} on disk`
-                : `Showing ${shown.length} of ${panel.length} ${noun}s · ${total(shown)} of ${total(panel)} on disk`}
-              {free != null && ` · ${bytes(free)} free`}
+                ? i18n.t('{{items}} · {{size}} on disk', {
+                    items: i18n.t(noun, { count: panel.length }),
+                    size: total(panel),
+                  })
+                : i18n.t('Showing {{shown}} of {{items}} · {{used}} of {{total}} on disk', {
+                    shown: shown.length,
+                    items: i18n.t(noun, { count: panel.length }),
+                    used: total(shown),
+                    total: total(panel),
+                  })}
+              {free != null && i18n.t(' · {{size}} free', { size: bytes(free) })}
             </p>
           )}
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>{kind === 'model' ? 'Model' : 'File'}</th>
-                  <th>{kind === 'model' ? 'Sliced versions' : 'Sliced for'}</th>
-                  <th className="num">Size</th>
+                  <th>{kind === 'model' ? i18n.t('Model') : i18n.t('File')}</th>
+                  <th>{kind === 'model' ? i18n.t('Sliced versions') : i18n.t('Sliced for')}</th>
+                  <th className="num">{i18n.t('Size')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -328,10 +352,14 @@ export function LibraryPage() {
             {!shown.length && (
               <p className="table-empty">
                 {query || folder || tags.size
-                  ? `No ${kind === 'model' ? 'models' : 'print files'} match. Try another folder, tag or search.`
+                  ? i18n.t('No {{kind}} match. Try another folder, tag or search.', {
+                      kind: i18n.t(kind === 'model' ? 'models' : 'print files'),
+                    })
                   : kind === 'model'
-                    ? 'No models yet. Drop .stl, .obj, .step or .3mf files above.'
-                    : "No print files yet. Drop some above, slice a model, or upload from a printer's Start print dialog."}
+                    ? i18n.t('No models yet. Drop .stl, .obj, .step or .3mf files above.')
+                    : i18n.t(
+                        "No print files yet. Drop some above, slice a model, or upload from a printer's Start print dialog."
+                      )}
               </p>
             )}
           </div>

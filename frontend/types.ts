@@ -3,6 +3,7 @@ export interface User {
   id: string;
   role: Role;
   username: string;
+  locale: 'en' | 'pt-BR';
 }
 export interface RequestItem {
   id: string;
