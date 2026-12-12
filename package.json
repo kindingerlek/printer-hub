@@ -24,7 +24,7 @@
     "format": "prettier --write frontend",
     "format:check": "prettier --check frontend",
     "format:all": "prettier --write .",
-    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js",
+    "build:frontend": "esbuild frontend/index.tsx --bundle --minify --target=es2020 --outfile=public/build/fork.js && esbuild node_modules/@chestnutlabs/gcode-parser/dist/worker.js --bundle --minify --format=esm --target=es2020 --outfile=public/build/gcode-worker.js",
     "typecheck": "tsc --noEmit",
     "prestart": "npm run build:frontend",
     "predemo": "npm run build:frontend",
@@ -36,13 +36,15 @@
     "node": ">=22.13"
   },
   "dependencies": {
+    "@chestnutlabs/gcode-model-renderer": "^0.25.0",
+    "@chestnutlabs/gcode-preview-react": "^0.25.0",
     "i18next": "^27.2.11",
     "mpegts.js": "1.8.2",
     "mqtt": "5.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "three": "0.169.0"
+    "three": "^0.178.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

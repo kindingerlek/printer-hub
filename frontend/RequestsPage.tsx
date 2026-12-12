@@ -1,21 +1,19 @@
 import i18n from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { Button } from './components/Button';
 import { NewRequestDialog } from './requests/NewRequestDialog';
 import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
 import type { Queue, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
 
-export function RequestsPage() {
+export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 'new' }) {
   const [items, setItems] = useState<RequestItem[]>([]),
     [user, setUser] = useState<User | null>(null),
     [queue, setQueue] = useState<Queue | null>(null);
   const [message, setMessage] = useState(''),
     [error, setError] = useState(false);
-  const [newRequestOpen, setNewRequestOpen] = useState(false),
-    [pendingId, setPendingId] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const pendingQueue = useRef(false),
     draggingQueue = useRef(false),
     deferredQueue = useRef<Queue | null>(null),
@@ -70,60 +68,60 @@ export function RequestsPage() {
   }
   return (
     <>
-      <header className="requests-heading">
-        <h2 className="page-h">{i18n.t('Print requests')}</h2>
-        {user && user.role !== 'viewer' && (
-          <Button variant="primary" aria-label={i18n.t('Create new request')} onClick={() => setNewRequestOpen(true)}>
-            + <span>{i18n.t('New request')}</span>
-          </Button>
-        )}
-      </header>
+      {mode !== 'new' && (
+        <h2 className="page-h">{i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}</h2>
+      )}
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
           {message}
         </p>
       )}
-      <Panel>
-        <Panel.Title>{i18n.t('Approved requests queue')}</Panel.Title>
-        <Panel.Description>{i18n.t('The queue shows the planned order; it does not start prints.')}</Panel.Description>
-        {queue && (
-          <ApprovedQueue
-            items={queue.items}
-            canReorder={user?.role === 'admin'}
-            pendingId={pendingId}
-            disabled={!!pendingId}
-            onDrop={(id, target) => void move(id, target)}
-            onDragStateChange={(dragging, dropped) => {
-              draggingQueue.current = dragging;
-              if (!dragging) {
-                if (!dropped && deferredQueue.current && !pendingQueue.current) setQueue(deferredQueue.current);
-                deferredQueue.current = null;
-              }
-            }}
-          />
-        )}
-      </Panel>
-      {newRequestOpen && user && user.role !== 'viewer' && (
+      {mode === 'queue' && (
+        <Panel>
+          <Panel.Title>{i18n.t('Approved requests queue')}</Panel.Title>
+          <Panel.Description>
+            {i18n.t('The queue shows the planned order; it does not start prints.')}
+          </Panel.Description>
+          {queue && (
+            <ApprovedQueue
+              items={queue.items.map((entry) => ({ ...entry, request: items.find((item) => item.id === entry.id) }))}
+              notify={notify}
+              canReorder={user?.role === 'admin'}
+              pendingId={pendingId}
+              disabled={!!pendingId}
+              onDrop={(id, target) => void move(id, target)}
+              onDragStateChange={(dragging, dropped) => {
+                draggingQueue.current = dragging;
+                if (!dragging) {
+                  if (!dropped && deferredQueue.current && !pendingQueue.current) setQueue(deferredQueue.current);
+                  deferredQueue.current = null;
+                }
+              }}
+            />
+          )}
+        </Panel>
+      )}
+      {mode === 'new' && user && user.role !== 'viewer' && (
         <NewRequestDialog
-          close={() => setNewRequestOpen(false)}
-          created={() => {
-            notify(i18n.t('Request submitted'));
-            void refresh().catch((err: Error) =>
-              notify(i18n.t('Request submitted, but could not refresh: {{error}}', { error: err.message }), true)
-            );
+          page
+          close={() => {}}
+          created={(item) => {
+            location.hash = `#request/${encodeURIComponent(item.id)}`;
           }}
         />
       )}
-      <Panel>
-        <Panel.Title>{i18n.t('Requests')}</Panel.Title>
-        <div id="request-list" aria-live="polite">
-          {user && !items.length && <p>{i18n.t('No requests yet.')}</p>}
-          {user &&
-            items.map((item) => (
-              <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} />
-            ))}
-        </div>
-      </Panel>
+      {mode === 'review' && (
+        <Panel>
+          <Panel.Title>{i18n.t('Requests')}</Panel.Title>
+          <div id="request-list" aria-live="polite">
+            {user && !items.length && <p>{i18n.t('No requests yet.')}</p>}
+            {user &&
+              items.map((item) => (
+                <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} />
+              ))}
+          </div>
+        </Panel>
+      )}
     </>
   );
 }

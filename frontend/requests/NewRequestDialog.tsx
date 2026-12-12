@@ -5,13 +5,75 @@ import { Button } from '../components/Button';
 import { FileDrop } from '../components/FileDrop';
 import { Modal } from '../components/Modal';
 import { RequestSubmitButton } from '../components/RequestSubmitButton';
+import type { RequestItem } from '../types';
 
-export function NewRequestDialog({ close, created }: { close: () => void; created: () => void }) {
+export function NewRequestDialog({
+  close,
+  created,
+  page = false,
+}: {
+  close: () => void;
+  created: (item: RequestItem) => void;
+  page?: boolean;
+}) {
   const [title, setTitle] = useState(''),
     [notes, setNotes] = useState(''),
     [file, setFile] = useState<File | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [resetKey, setResetKey] = useState(0);
+  const form = (
+    <>
+      <h2 className="page-h">{i18n.t('New request')}</h2>
+      <div className="form request-create-content">
+        <form
+          className="form request-create-form"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError('');
+            try {
+              if (!file) throw new Error(i18n.t('Choose a non-empty file'));
+              const item = await api<RequestItem>('/api/print-requests', 'POST', {
+                title,
+                notes,
+                fileName: file.name,
+                fileBase64: await encodeFile(file),
+              });
+              setTitle('');
+              setNotes('');
+              setFile(null);
+              setResetKey((value) => value + 1);
+              created(item);
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            {i18n.t('Title')}{' '}
+            <input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <label>
+            {i18n.t('Notes')}{' '}
+            <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </label>
+          <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="dlg-actions">
+            <RequestSubmitButton busy={busy}>{i18n.t('Submit for review')}</RequestSubmitButton>
+          </div>
+        </form>
+      </div>
+    </>
+  );
+  if (page) return form;
   return (
     <Modal titleId="new-request-title" onClose={close} busy={busy} className="wide request-create-dialog">
       <Modal.Body className="form request-create-content">
@@ -25,15 +87,15 @@ export function NewRequestDialog({ close, created }: { close: () => void; create
             setBusy(true);
             setError('');
             try {
-              if (!file) throw new Error(i18n.t('Choose a file up to 20 MiB'));
-              await api('/api/print-requests', 'POST', {
+              if (!file) throw new Error(i18n.t('Choose a non-empty file'));
+              const item = await api<RequestItem>('/api/print-requests', 'POST', {
                 title,
                 notes,
                 fileName: file.name,
                 fileBase64: await encodeFile(file),
               });
               close();
-              created();
+              created(item);
             } catch (err) {
               setError((err as Error).message);
             } finally {
@@ -55,7 +117,7 @@ export function NewRequestDialog({ close, created }: { close: () => void; create
             {i18n.t('Notes')}{' '}
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
-          <FileDrop onChange={setFile} hint={i18n.t('One file, up to 20 MiB')} />
+          <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />
           {error && (
             <p className="err" role="alert">
               {error}

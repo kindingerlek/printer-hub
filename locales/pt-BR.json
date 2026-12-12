@@ -866,5 +866,18 @@
   "Some rolls do not have enough filament. The print may run out before it finishes.": "Alguns carretéis não têm filamento suficiente. O material pode acabar antes do fim da impressão.",
   "The required weight or available balance is unknown; sufficiency could not be checked.": "O peso necessário ou o saldo disponível é desconhecido; não foi possível verificar se há filamento suficiente.",
   "Some rolls may run out. Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.": "Alguns carretéis podem acabar durante a impressão. Antes de continuar, confira se a impressora pode trocar para outro carretel disponível ou pausar automaticamente quando o filamento acabar.",
-  "Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.": "Antes de continuar, confira se a impressora pode trocar para outro carretel disponível ou pausar automaticamente quando o filamento acabar."
+  "Before continuing, check whether the printer can switch to another available roll or pause automatically when filament runs out.": "Antes de continuar, confira se a impressora pode trocar para outro carretel disponível ou pausar automaticamente quando o filamento acabar.",
+  "Print queue": "Fila de impressão",
+  "Request review": "Revisão de solicitações",
+  "Approved on": "Aprovado em",
+  "Estimated time": "Tempo estimado",
+  "Not available": "Não disponível",
+  "Request details": "Detalhes da solicitação",
+  "Back to requests": "Voltar para solicitações",
+  "Open request": "Abrir solicitação",
+  "Choose a non-empty file": "Escolha um arquivo que não esteja vazio",
+  "Choose one file": "Escolha um arquivo",
+  "Estimated filament": "Filamento estimado",
+  "All layers": "Todas as camadas",
+  "This file is too complex for the shaded view on this device; showing lines instead.": "Este arquivo é complexo demais para a visualização com volume neste dispositivo; exibindo linhas."
 }

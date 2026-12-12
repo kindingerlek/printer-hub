@@ -116,7 +116,7 @@ const Files = (() => {
     snapshot: () => ({ library, folders, slicer }),
     upload,
     slice: openSlice,
-    preview: (item) => item.kind === 'model' && window.Preview?.supports(item.name) ? window.Preview.open(item) : showImage(item),
+    preview: (item) => /\.(gcode|bgcode|3mf|stl)$/i.test(item.name) || /\.gcode\.3mf$/i.test(item.name) ? window.Preview.open(item) : showImage(item),
     supportsPreview: (name) => !!window.Preview?.supports(name),
     refreshPreviews: drawNextModelThumb,
   };

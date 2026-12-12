@@ -22,13 +22,80 @@ declare global {
 }
 let thumbnailWork: Promise<void> = Promise.resolve();
 
-function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: string, error?: boolean) => void }) {
+async function normalizeGcodeThumbnail(source: string): Promise<Blob | null> {
+  const response = await fetch(source);
+  if (!response.ok) return null;
+  const bitmap = await createImageBitmap(await response.blob());
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0);
+    const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const corner = [data[0], data[1], data[2], data[3]];
+    let minX = width,
+      minY = height,
+      maxX = -1,
+      maxY = -1;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        const foreground =
+          corner[3] < 16
+            ? data[i + 3] > 16
+            : data[i + 3] > 16 &&
+              Math.abs(data[i] - corner[0]) + Math.abs(data[i + 1] - corner[1]) + Math.abs(data[i + 2] - corner[2]) >
+                36;
+        if (foreground) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    if (maxX < minX || maxY < minY) return null;
+    const w = maxX - minX + 1,
+      h = maxY - minY + 1,
+      size = Math.ceil(Math.max(w, h) * 1.15);
+    const result = document.createElement('canvas');
+    result.width = size;
+    result.height = size;
+    const out = result.getContext('2d');
+    if (!out) return null;
+    out.drawImage(canvas, minX, minY, w, h, (size - w) / 2, (size - h) / 2, w, h);
+    return await new Promise((resolve) => result.toBlob(resolve, 'image/png'));
+  } finally {
+    bitmap.close();
+  }
+}
+
+export function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: string, error?: boolean) => void }) {
   const [src, setSrc] = useState('');
   const supported = /\.(stl|obj|3mf)$/i.test(item.fileName);
+  const gcode = /\.(gcode|gx)$/i.test(item.fileName);
+  const threeMf = /\.3mf$/i.test(item.fileName);
+  const thumbUrl = `/api/print-requests/${encodeURIComponent(item.id)}/thumbnail?version=${item.version}`;
   useEffect(() => {
     let active = true,
       url = '';
     setSrc('');
+    if (gcode) {
+      setSrc(thumbUrl);
+      void normalizeGcodeThumbnail(thumbUrl)
+        .then((blob) => {
+          if (!blob || !active) return;
+          url = URL.createObjectURL(blob);
+          setSrc(url);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+        if (url) URL.revokeObjectURL(url);
+      };
+    }
+    if (threeMf) setSrc(thumbUrl);
     if (supported)
       thumbnailWork = thumbnailWork
         .then(async () => {
@@ -57,11 +124,11 @@ function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: stri
       type="button"
       className="request-thumb"
       aria-label={i18n.t('Open 3D preview of {{file}}', { file: item.fileName })}
-      title={supported ? i18n.t('Open 3D preview') : i18n.t('3D preview is not available for this file')}
-      disabled={!supported}
+      title={supported || (gcode && src) ? i18n.t('Preview') : i18n.t('3D preview is not available for this file')}
+      disabled={!supported && !gcode}
       onClick={(event) => {
         event.stopPropagation();
-        if (!window.Preview) return notify(i18n.t('3D preview is not available'), true);
+        if (!gcode && !window.Preview) return notify(i18n.t('3D preview is not available'), true);
         window.dispatchEvent(
           new CustomEvent('hub:preview', {
             detail: {
@@ -69,12 +136,13 @@ function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: stri
               name: item.fileName,
               url: `/api/print-requests/${encodeURIComponent(item.id)}/file?version=${item.version}`,
               addedAt: item.createdAt,
+              fallbackImageUrl: threeMf || gcode ? thumbUrl : undefined,
             },
           })
         );
       }}
     >
-      {src ? <img src={src} alt="" /> : i18n.t('No preview')}
+      {src ? <img src={src} alt="" onError={() => setSrc('')} /> : i18n.t('No preview')}
     </button>
   );
 }
@@ -84,15 +152,17 @@ export function RequestCard({
   user,
   refresh,
   notify,
+  initiallyOpen = false,
 }: {
   item: RequestItem;
   user: User;
   refresh: () => Promise<void>;
+  initiallyOpen?: boolean;
   notify: (message: string, error?: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
     [reason, setReason] = useState(''),
-    [detailsOpen, setDetailsOpen] = useState(false),
+    [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
     [rejecting, setRejecting] = useState(false);
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [versions, setVersions] = useState<RequestVersion[] | null>(null),
@@ -154,6 +224,25 @@ export function RequestCard({
             <time>{new Date(item.createdAt).toLocaleString()}</time>
           </span>
           <span className="request-model-name">{item.fileName}</span>
+          {(item.estimate || item.material || item.grams != null) && (
+            <span className="request-print-meta">
+              {item.estimate && (
+                <span>
+                  {i18n.t('Estimated time')}: <strong>{item.estimate}</strong>
+                </span>
+              )}
+              {item.material && (
+                <span>
+                  {i18n.t('Material')}: <strong>{item.material}</strong>
+                </span>
+              )}
+              {item.grams != null && (
+                <span>
+                  {i18n.t('Estimated filament')}: <strong>{Number(item.grams.toFixed(2))} g</strong>
+                </span>
+              )}
+            </span>
+          )}
           {item.notes && <span className="request-notes">{item.notes}</span>}
         </button>
         {canReview && (
@@ -192,6 +281,27 @@ export function RequestCard({
       <div className="request-details" id={detailsId} hidden={!detailsOpen}>
         <div className="request-details-content">
           <div className="request-info">
+            {!initiallyOpen && (
+              <a className="request-open" href={`#request/${encodeURIComponent(item.id)}`}>
+                {i18n.t('Open request')}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14m0 0-6-6m6 6-6 6" />
+                </svg>
+              </a>
+            )}
+            {(item.printerModel || item.slicer || item.bedTemp != null) && (
+              <p className="request-notes">
+                {[
+                  item.printerModel,
+                  item.slicer,
+                  item.bedTemp != null
+                    ? `${i18n.t('Bed')}: ${item.bedTemp} °C${item.bedType ? ` (${item.bedType})` : ''}`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
             <span className="request-detail-label">{i18n.t('Model')}</span>
             <a className="request-file" href={`${url}/file`}>
               {item.fileName}
@@ -259,7 +369,7 @@ export function RequestCard({
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
-                  if (!file) throw new Error(i18n.t('Choose a file up to 20 MiB'));
+                  if (!file) throw new Error(i18n.t('Choose a non-empty file'));
                   await action(
                     '/file',
                     { version: item.version, fileName: file.name, fileBase64: await encodeFile(file) },

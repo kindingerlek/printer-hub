@@ -19,8 +19,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
 }
 
 export function encodeFile(file: File): Promise<string> {
-  if (!file.size || file.size > 20 * 1024 * 1024)
-    return Promise.reject(new Error(i18n.t('Choose a file up to 20 MiB')));
+  if (!file.size) return Promise.reject(new Error(i18n.t('Choose a non-empty file')));
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1]);

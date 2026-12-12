@@ -37,7 +37,7 @@ export function FilamentAssessmentDialog({ job, close }: { job: Job; close: () =
       .catch((err) => setError(err.message));
   }, [job.id]);
   return (
-    <Modal titleId="filament-review-title" onClose={close}>
+    <Modal titleId="filament-review-title" onClose={close} className="filament-assessment-dialog">
       <Modal.Body className="form">
         <h3 id="filament-review-title">{i18n.t('Filament estimate')}</h3>
         <p className="dlg-hint">{job.file}</p>

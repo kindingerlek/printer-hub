@@ -53,6 +53,18 @@ test('bad requests get an error reply and the hub keeps running', async () => {
   } finally { hub.stop(); }
 });
 
+test('the G-code parser worker is served as JavaScript', async () => {
+  const esbuild = require('esbuild');
+  esbuild.buildSync({ entryPoints: [path.join(__dirname, '..', 'node_modules', '@chestnutlabs', 'gcode-parser', 'dist', 'worker.js')], bundle: true, format: 'esm', target: 'es2020', outfile: path.join(__dirname, '..', 'public', 'build', 'gcode-worker.js') });
+  const hub = await startHub();
+  try {
+    const response = await fetch(`${hub.base}/build/gcode-worker.js`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/javascript/);
+    assert.match(await response.text(), /onmessage/);
+  } finally { hub.stop(); }
+});
+
 test('a file missing from disk is a 404, not a crash', async () => {
   const hub = await startHub();
   try {
@@ -196,7 +208,7 @@ test('print requests keep files private and decisions bind to the submitted vers
     assert.equal((await hub.call(`${url}/history`, { cookie: b })).status, 404);
     const invalid = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Invalid', fileName: 'x', fileBase64: 'AA=A' } });
     assert.equal(invalid.status, 400);
-    const large = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Large file', fileName: 'large.gcode', fileBase64: Buffer.alloc(200000, 65).toString('base64') } });
+    const large = await hub.call('/api/print-requests', { cookie: a, body: { title: 'Large file', fileName: 'large.gcode', fileBase64: Buffer.alloc(21 * 1024 * 1024, 65).toString('base64') } });
     assert.equal(large.status, 201);
     assert.equal((await hub.call(`/api/print-requests/${large.data.id}/cancel`, { cookie: b, body: { version: 1 } })).status, 404);
     const cancelled = await hub.call(`/api/print-requests/${large.data.id}/cancel`, { cookie: a, body: { version: 1 } });

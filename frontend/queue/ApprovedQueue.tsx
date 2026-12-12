@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import type { QueueItem } from '../types';
+import { Thumbnail } from '../components/RequestCard';
 
 type Drag = {
   id: string;
@@ -22,6 +23,7 @@ type Props = {
   pendingId: string | null;
   disabled: boolean;
   onDrop: (id: string, target: number) => void;
+  notify?: (message: string, error?: boolean) => void;
   onDragStateChange?: (dragging: boolean, dropped: boolean) => void;
 };
 
@@ -40,7 +42,7 @@ export function dropIndex(midpoints: number[], y: number): number {
   return index === -1 ? midpoints.length : index;
 }
 
-export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, onDragStateChange }: Props) {
+export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, onDragStateChange, notify }: Props) {
   const list = useRef<HTMLOListElement>(null),
     rows = useRef(new Map<string, HTMLLIElement>()),
     active = useRef<Drag | null>(null),
@@ -276,9 +278,26 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                   </button>
                 )}
                 <span className="queue-position">{index + 1}</span>
+                {item.request && <Thumbnail item={item.request} notify={notify || (() => {})} />}
                 <span className="queue-title">
                   {item.title || i18n.t('Another member’s request')}
                   {item.mine && ' (yours)'}
+                  {item.request && (
+                    <span className="queue-details">
+                      <span>{item.request.fileName}</span>
+                      {item.request.notes && <span>{item.request.notes}</span>}
+                      {item.request.decidedAt && (
+                        <span>
+                          {i18n.t('Approved on')}: {new Date(item.request.decidedAt).toLocaleString()}
+                        </span>
+                      )}
+                      <span>
+                        {i18n.t('Estimated time')}: {item.request.estimate || i18n.t('Not available')} ·{' '}
+                        {i18n.t('Material')}: {item.request.material || i18n.t('Not available')}
+                        {item.request.grams != null && ` · ${Number(item.request.grams.toFixed(2))} g`}
+                      </span>
+                    </span>
+                  )}
                 </span>
                 {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
               </li>

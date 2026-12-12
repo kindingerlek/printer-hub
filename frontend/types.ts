@@ -15,6 +15,14 @@ export interface RequestItem {
   version: number;
   createdAt: number;
   decisionReason: string | null;
+  decidedAt?: number | null;
+  estimate?: string | null;
+  material?: string | null;
+  grams?: number | null;
+  printerModel?: string | null;
+  slicer?: string | null;
+  bedTemp?: number | null;
+  bedType?: string | null;
 }
 export interface RequestVersion {
   version: number;
@@ -24,6 +32,7 @@ export interface RequestVersion {
   decisionReason: string | null;
 }
 export interface QueueItem {
+  request?: RequestItem;
   id?: string;
   title?: string;
   position: number;

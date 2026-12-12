@@ -166,6 +166,13 @@ Anything else that goes wrong: [Troubleshooting](docs/troubleshooting.md).
 
 ## Changing the code
 
+After code changes, rebuild and update the running Docker Compose services so
+containers reflect the latest changes. Use the Compose configuration for the
+running environment, preserve its volumes, and verify the services are healthy.
+For the isolated demo, run `docker compose -f compose.demo.yaml up -d --build`
+and check `http://127.0.0.1:3001/api/health` (adjust the port if configured).
+Do not start or operate physical printers during verification.
+
 [docs/development.md](docs/development.md) covers running from source, `npm test`
 and how to add a printer type. It's a Node server with no framework and plain
 JavaScript in `public/`. Keep each page of the app focused on one task.

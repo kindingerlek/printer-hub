@@ -3,6 +3,8 @@ export interface LibraryItem {
   id: string;
   name: string;
   url?: string;
+  imageUrl?: string;
+  fallbackImageUrl?: string;
   kind?: string;
   folder?: string;
   tags?: string[];

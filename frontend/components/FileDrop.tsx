@@ -2,7 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 
 export const supportsFilePreview = (file: Pick<File, 'name' | 'size'>) =>
-  file.size > 0 && file.size <= 20 * 1024 * 1024 && /\.(stl|obj|3mf)$/i.test(file.name);
+  file.size > 0 && /\.(stl|obj|3mf)$/i.test(file.name);
 
 export async function createFilePreview(file: File): Promise<Blob> {
   if (!window.Preview) throw new Error(i18n.t('3D preview is not available'));
@@ -34,7 +34,7 @@ export function FileDrop({
     setPreview('');
     setPreviewStatus('');
     if (file && !supportsFilePreview(file)) {
-      setPreviewStatus(i18n.t('3D preview is available for STL, OBJ and 3MF files up to 20 MiB.'));
+      setPreviewStatus(i18n.t('Preview unavailable for this file'));
     } else if (file) {
       setPreviewStatus(i18n.t('Generating preview…'));
       const draw = async () => {

@@ -56,3 +56,40 @@ test('queue order is private, versioned and invalidated by replacing an approved
     assert.throws(() => requests.cancel(first.id, a, 2), /cannot be cancelled/);
   } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('request metadata and embedded preview follow the current file version', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-metadata-'));
+  const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);
+  const owner = { id: 'owner', role: 'member' };
+  try {
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const file = Buffer.from(`; thumbnail begin 2x2 12\n; ${png.toString('base64')}\n; thumbnail end\n; filament_type = PLA;PETG\n; filament used [g] = 12.5, 3.2\n; estimated printing time (normal mode) = 2h 5m\n`);
+    const item = requests.create(owner, { title: 'Part', fileName: 'part.gcode', file });
+    assert.equal(item.estimate, '2h 5m');
+    assert.equal(item.material, 'PLA;PETG');
+    assert.equal(item.grams, 15.7);
+    assert.deepEqual(requests.thumbnail(item.id), png);
+    requests.replace(item.id, owner, { version: 1, fileName: 'new.gcode', file: Buffer.from('; filament_type = ABS\n') });
+    assert.equal(requests.get(item.id).material, 'ABS');
+    assert.equal(requests.get(item.id).grams, null);
+    assert.equal(requests.thumbnail(item.id), null);
+  } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+test('3MF request uses the same embedded preview as the library', () => {
+  const { zip } = require('../slicer/project-fixture');
+  const { zipPreview } = require('../lib/library');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-3mf-'));
+  const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);
+  try {
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const file = zip({ 'Metadata/plate_1.png': png });
+    const pathToFile = path.join(dir, 'model.3mf');
+    fs.writeFileSync(pathToFile, file);
+    const request = requests.create({ id: 'owner', role: 'member' }, { title: 'Part', fileName: 'part.3mf', file });
+    assert.deepEqual(requests.thumbnail(request.id), png);
+    assert.deepEqual(zipPreview(pathToFile), requests.thumbnail(request.id));
+  } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

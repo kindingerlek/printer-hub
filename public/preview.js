@@ -84,8 +84,8 @@ async function thumbnail(item) {
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(1, 2, 1.5);
     scene.add(sun);
-    // A plain grey, as this picture is kept and shown under every theme.
-    const obj = await load(item, '#b4b8bf');
+    // Match the model preview color across themes.
+    const obj = await load(item, '#23998E');
     obj.rotation.x = -Math.PI / 2;
     scene.add(obj);
     const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());

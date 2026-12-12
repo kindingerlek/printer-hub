@@ -1,5 +1,6 @@
 import i18n from '../i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { PastPrintDialog } from './PastPrintDialog';
@@ -19,6 +20,8 @@ const date = (value: number) =>
   new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) {
+  const tooltipId = useId();
+  const [tooltip, setTooltip] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const printer = printers.find((entry) => entry.id === job.printerId);
   const ready = !!printer && printer.online && ['idle', 'completed'].includes(printer.status);
   const title = !printer
@@ -26,15 +29,52 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
     : ready
       ? i18n.t('Print {{file}} on {{printer}}', { file: job.file, printer: printer.name })
       : `${printer.name} is ${printer.online ? printer.status : 'offline'}`;
+  const showTooltip = (element: HTMLElement) => {
+    if (ready) return;
+    const rect = element.getBoundingClientRect();
+    const below = rect.top < 60;
+    const halfWidth = Math.min(130, (window.innerWidth - 24) / 2);
+    setTooltip({
+      left: Math.max(halfWidth + 12, Math.min(window.innerWidth - halfWidth - 12, rect.left + rect.width / 2)),
+      top: below ? rect.bottom + 8 : rect.top - 8,
+      below,
+    });
+  };
   return (
-    <Button
-      size="small"
-      disabled={!ready}
-      title={title}
-      onClick={() => window.PrinterFilesBridge.openPrint(job.printerId, job.file)}
-    >
-      {i18n.t('Reprint')}
-    </Button>
+    <>
+      <Button
+        size="small"
+        variant="ghost"
+        className="job-icon-button"
+        aria-disabled={!ready}
+        title={ready ? title : undefined}
+        aria-label={i18n.t('Reprint')}
+        aria-describedby={tooltip ? tooltipId : undefined}
+        onMouseEnter={(event) => showTooltip(event.currentTarget)}
+        onMouseLeave={() => setTooltip(null)}
+        onFocus={(event) => showTooltip(event.currentTarget)}
+        onBlur={() => setTooltip(null)}
+        onClick={() => {
+          if (ready) window.PrinterFilesBridge.openPrint(job.printerId, job.file);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 9V3h12v6M6 18H4V9h16v9h-2M6 14h12v7H6zM17 11h1" />
+        </svg>
+      </Button>
+      {tooltip &&
+        createPortal(
+          <span
+            id={tooltipId}
+            role="tooltip"
+            className={`job-tooltip${tooltip.below ? ' below' : ''}`}
+            style={{ left: tooltip.left, top: tooltip.top }}
+          >
+            {title}
+          </span>,
+          document.body
+        )}
+    </>
   );
 }
 
@@ -97,28 +137,7 @@ function JobRow({
           </select>
         )}
       </td>
-      <td className="num">
-        <input
-          key={`${job.id}-${job.quantity}-${job.quantitySet}`}
-          type="number"
-          min="0"
-          defaultValue={job.quantity}
-          className={`qty${job.quantitySet ? '' : ' unset'}`}
-          aria-label={i18n.t('Items per plate')}
-          title={
-            job.quantitySet
-              ? ''
-              : i18n.t('Not set yet — enter how many items this plate makes; it becomes the default for this model')
-          }
-          onBlur={(event) => {
-            if ((event.target.value !== String(job.quantity) || !job.quantitySet) && event.target.validity.valid)
-              patch(job, { quantity: event.target.value });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-        />
-      </td>
+      <td className="num">{job.quantitySet ? job.quantity : '—'}</td>
       <td className="num nowrap">{job.printSeconds ? duration(job.printSeconds) : '—'}</td>
       <td
         className="num nowrap"
@@ -133,15 +152,35 @@ function JobRow({
       <td className="actions">
         <div className="row-actions">
           {!job.manual && (
-            <Button size="small" variant="ghost" onClick={() => setReview(true)}>
-              {i18n.t('Filament estimate')}
+            <Button
+              size="small"
+              variant="ghost"
+              className="job-icon-button"
+              title={i18n.t('Filament estimate')}
+              aria-label={i18n.t('Filament estimate')}
+              onClick={() => setReview(true)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 3v6m0 6v6M3 12h6m6 0h6" />
+              </svg>
             </Button>
           )}
           {review && <FilamentAssessmentDialog job={job} close={() => setReview(false)} />}
           {!job.manual && job.outcome !== 'printing' && <ReprintButton job={job} printers={printers} />}
           {job.outcome !== 'printing' && (
-            <Button size="small" variant="ghost" onClick={() => remove(job)}>
-              {i18n.t('Delete')}
+            <Button
+              size="small"
+              variant="ghost"
+              className="job-icon-button"
+              title={i18n.t('Delete')}
+              aria-label={i18n.t('Delete')}
+              onClick={() => remove(job)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
             </Button>
           )}
         </div>

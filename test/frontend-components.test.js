@@ -5,12 +5,20 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const entry = path.join(__dirname, '..', 'frontend', 'test-entry.tsx');
-const output = esbuild.buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', packages: 'external', write: false });
+const output = esbuild.buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', external: ['react', 'react-dom', 'react-dom/server'], write: false });
 const componentModule = new Module(path.join(__dirname, 'frontend-components.cjs'), module);
 componentModule.filename = path.join(__dirname, 'frontend-components.cjs');
 componentModule.paths = module.paths;
 componentModule._compile(output.outputFiles[0].text, componentModule.filename);
 const { renderRequest, renderActivity, renderExpenseDialog, renderAtoms, renderTimelapses, renderPrinter, renderSlot, renderPrinterFiles } = componentModule.exports;
+
+test('request cards show available G-code estimates', () => {
+  const item = { id: 'request', ownerId: 'owner', title: 'Part', notes: '', status: 'pending', fileName: 'part.gcode', version: 1, createdAt: 0, estimate: '2h 5m', material: 'PLA', grams: 15.7 };
+  const html = renderRequest(item, { id: 'owner', role: 'member', username: 'owner' });
+  assert.match(html, /2h 5m/);
+  assert.match(html, /PLA/);
+  assert.match(html, /15.7 g/);
+});
 
 test('request components expose actions according to role and ownership', () => {
   const item = { id: 'request', ownerId: 'owner', title: '<unsafe>', notes: 'A short description', status: 'pending', fileName: 'part.stl', version: 1, createdAt: 0, decisionReason: null };
@@ -280,7 +288,7 @@ test('local request previews support model files and release the temporary sourc
   assert.equal(supportsFilePreview({ name: 'part.STL', size: 1024 }), true);
   assert.equal(supportsFilePreview({ name: 'part.3mf', size: 1024 }), true);
   assert.equal(supportsFilePreview({ name: 'part.gcode', size: 1024 }), false);
-  assert.equal(supportsFilePreview({ name: 'part.stl', size: 21 * 1024 * 1024 }), false);
+  assert.equal(supportsFilePreview({ name: 'part.stl', size: 21 * 1024 * 1024 }), true);
   const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
   const released = [], image = new Blob(['image']);
   URL.createObjectURL = () => 'blob:local-model';
@@ -319,7 +327,7 @@ test('Portuguese translations cover navigation, printer controls and request dia
     assert.match(printer, />Cancelar</);
     const dialog = renderNewRequestDialog();
     assert.match(dialog, /Nova solicitação/);
-    assert.match(dialog, /Um arquivo de até 20 MiB/);
+    assert.match(dialog, /Escolha um arquivo/);
     assert.match(dialog, /Enviar para revisão/);
     assert.equal(testI18n.t('{{count}} printers', { count: 1 }), '1 impressora');
     assert.equal(testI18n.t('{{count}} printers', { count: 2 }), '2 impressoras');

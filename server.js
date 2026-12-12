@@ -510,18 +510,13 @@ function readBody(req) {
 
 async function readRequestBody(req) {
   const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > 28 * 1024 * 1024) throw Object.assign(new Error('Request too large'), { status: 413 });
-    chunks.push(chunk);
-  }
+  for await (const chunk of req) chunks.push(chunk);
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw new Error('Invalid JSON'); }
 }
 
 function decodeRequestFile(value) {
-  if (typeof value !== 'string' || value.length > 4 * Math.ceil(20 * 1024 * 1024 / 3) || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value)) throw new Error('Invalid file encoding');
+  if (typeof value !== 'string' || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value)) throw new Error('Invalid file encoding');
   const file = Buffer.from(value, 'base64');
   if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
   return file;
@@ -562,6 +557,7 @@ const STATIC = {
   '/timelapses.js': ['public/timelapses.js', 'text/javascript; charset=utf-8'],
   '/expense-split.js': ['lib/expense-split.js', 'text/javascript; charset=utf-8'],
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
+  '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/vendor/mpegts.js': ['node_modules/mpegts.js/dist/mpegts.js', 'text/javascript; charset=utf-8'],
@@ -710,6 +706,13 @@ async function handle(req, res) {
         if (!['admin', 'operator', 'member'].includes(actor.role)) return json(res, 403, { error: 'Your role cannot update requests' });
         const body = await readRequestBody(req);
         return json(res, 200, printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+      }
+      if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
+        if (url.searchParams.get('version') !== String(item.version)) return json(res, 409, { error: 'Request version changed' });
+        const png = printRequests.thumbnail(item.id);
+        if (!png) return json(res, 404, { error: 'No preview' });
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+        return res.end(png);
       }
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'GET') {
         const requestedVersion = url.searchParams.get('version');

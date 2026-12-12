@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
 import { useEffect, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
+import { RequestDetailPage } from './requests/RequestDetailPage';
 import { StatementPage } from './finance/StatementPage';
 import { TimelapsesPage } from './timelapses/TimelapsesPage';
 import { StoragePage } from './storage/StoragePage';
@@ -47,6 +48,9 @@ const views = [
   'profiles',
   'statement',
   'requests',
+  'request-new',
+  'request',
+  'queue',
 ];
 const currentView = () => {
   const view = (location.hash.slice(1) || 'printers').split('/')[0];
@@ -112,7 +116,11 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
             id: 'management',
             label: t('Management'),
             items: [
-              { id: 'requests', label: t('Requests'), current: view === 'requests' },
+              ...(state.user?.role === 'viewer'
+                ? []
+                : [{ id: 'request-new', label: t('New request'), current: view === 'request-new' }]),
+              { id: 'queue', label: t('Print queue'), current: view === 'queue' },
+              { id: 'requests', label: t('Request review'), current: view === 'requests' || view === 'request' },
               { id: 'statement', label: t('Statement'), current: view === 'statement' },
             ],
           },
@@ -196,6 +204,15 @@ export function App() {
       </main>
       <section className="view page narrow" data-view="requests" hidden={view !== 'requests'}>
         <div id="fork-requests">{view === 'requests' && <RequestsPage />}</div>
+      </section>
+      <section className="view page narrow" data-view="request" hidden={view !== 'request'}>
+        {view === 'request' && <RequestDetailPage />}
+      </section>
+      <section className="view page narrow" data-view="request-new" hidden={view !== 'request-new'}>
+        {view === 'request-new' && <RequestsPage mode="new" />}
+      </section>
+      <section className="view page narrow" data-view="queue" hidden={view !== 'queue'}>
+        {view === 'queue' && <RequestsPage mode="queue" />}
       </section>
       <section className="view page finance-page" data-view="statement" hidden={view !== 'statement'}>
         <div id="fork-statement">{view === 'statement' && <StatementPage />}</div>
