@@ -17,6 +17,7 @@ export function EditDialog({
   folders: string[];
   close: () => void;
 }) {
+  const mine = !item.access || item.access === 'owner';
   const ext = /\.[^.]+$/.exec(item.name)?.[0] || '';
   const [tags, setTags] = useState((item.tags || []).join(', ')),
     [error, setError] = useState(''),
@@ -40,7 +41,7 @@ export function EditDialog({
             try {
               await api(`/api/library/${encodeURIComponent(item.id)}`, 'PATCH', {
                 name: `${data.get('name')}${ext}`,
-                folder: data.get('folder'),
+                ...(mine ? { folder: data.get('folder') } : {}),
                 tags: tags.split(','),
               });
               close();
@@ -68,21 +69,27 @@ export function EditDialog({
               {i18n.t('Copies already on a printer keep the old name there. The next Send or Print uploads this name.')}
             </p>
           )}
-          <label>
-            {i18n.t('Folder')}{' '}
-            <input
-              name="folder"
-              list="lib-folder-options"
-              placeholder={i18n.t('No folder')}
-              defaultValue={item.folder || ''}
-            />
-            <datalist id="lib-folder-options">
-              {folders.map((folder) => (
-                <option key={folder} value={folder} />
-              ))}
-            </datalist>
-          </label>
-          <p className="dlg-hint">{i18n.t('Pick one or type a new name. Use / for a subfolder, like Magnets/Oval.')}</p>
+          {mine && (
+            <>
+              <label>
+                {i18n.t('Folder')}{' '}
+                <input
+                  name="folder"
+                  list="lib-folder-options"
+                  placeholder={i18n.t('No folder')}
+                  defaultValue={item.folder || ''}
+                />
+                <datalist id="lib-folder-options">
+                  {folders.map((folder) => (
+                    <option key={folder} value={folder} />
+                  ))}
+                </datalist>
+              </label>
+              <p className="dlg-hint">
+                {i18n.t('Pick one or type a new name. Use / for a subfolder, like Magnets/Oval.')}
+              </p>
+            </>
+          )}
           <label>
             {i18n.t('Tags')}{' '}
             <input

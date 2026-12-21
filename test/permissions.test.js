@@ -176,6 +176,13 @@ test('history, rolls and library entries follow the printer list', async () => {
       headers: { Cookie: hub.admin },
       body: 'G1 X1',
     });
+    const [item] = (await hub.call('/api/library', admin)).data;
+    assert.deepEqual((await hub.call('/api/library', user)).data, []);
+    const shared = { everyone: 'use' };
+    assert.equal(
+      (await hub.call(`/api/library/${item.id}/shares`, { ...admin, method: 'PUT', body: shared })).status,
+      200
+    );
     const jobs = (await hub.call('/api/jobs', admin)).data,
       rolls = (await hub.call('/api/spools', admin)).data;
     assert.deepEqual(
@@ -241,7 +248,7 @@ test('user B reaches only their own requests, files and costs', async () => {
     assert.equal((await hub.call(`/api/library/${theirs.id}`, { ...b, method: 'DELETE' })).status, 400);
     assert.equal(
       (await hub.call('/api/library/folders', { ...b, method: 'DELETE', body: { folder: 'Secret' } })).status,
-      403
+      400
     );
     // An identical upload must not hand over someone else's entry.
     const copy = (await upload(b, 'theirs.gcode', 'G1 X2')).data;
@@ -444,7 +451,10 @@ test('accounts can be renamed and their devices signed out, within the same limi
     assert.equal((await hub.call('/api/auth/login', { body: { username: 'before', password: PASSWORD } })).status, 401);
     assert.equal((await hub.call('/api/auth/login', { body: { username: 'after', password: PASSWORD } })).status, 200);
     const { audit } = (await hub.call(`/api/permissions?user=${user.id}`, { cookie })).data;
-    assert.deepEqual([audit[0].action, audit[0].before.username, audit[0].after.username], ['rename', 'before', 'after']);
+    assert.deepEqual(
+      [audit[0].action, audit[0].before.username, audit[0].after.username],
+      ['rename', 'before', 'after']
+    );
 
     const devices = `/api/users/${user.id}/sessions`;
     const list = (await hub.call(devices, other)).data;

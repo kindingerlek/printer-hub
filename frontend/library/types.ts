@@ -1,4 +1,22 @@
 import type { UploadProgressState } from '../components/UploadProgress';
+export const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
+export type ShareLevel = 'use' | 'edit';
+export interface LibraryVersion {
+  version: number;
+  current: boolean;
+  name: string;
+  size: number;
+  sha256: string;
+  thumb: boolean;
+  message: string;
+  by: string | null;
+  at: number;
+  restoredFrom: number | null;
+  pinned: boolean;
+  expiresAt: number | null;
+  removedAt: number | null;
+  prints: { id: string; name: string; ownerName: string | null; removedAt: number | null }[];
+}
 export interface LibraryItem {
   id: string;
   name: string;
@@ -13,6 +31,15 @@ export interface LibraryItem {
   modelId?: string;
   addedAt: number;
   ownerId?: string;
+  ownerName?: string | null;
+  version?: number;
+  versionAt?: number;
+  modelVersion?: number;
+  expiresAt?: number | null;
+  // How the signed-in user got to see it; 'all' is through their permissions.
+  access?: 'owner' | 'edit' | 'use' | 'all';
+  can?: { edit: boolean; share: boolean; versions: boolean; addVersion: boolean };
+  shares?: { everyone?: ShareLevel; users: Record<string, ShareLevel> };
   printerModel?: string;
   slicedFor?: string;
   sentTo?: string[];
@@ -55,6 +82,15 @@ declare global {
     };
   }
 }
+export type LibraryScope = 'mine' | 'shared' | 'others';
+export const inScope = (item: LibraryItem, scope: LibraryScope) =>
+  scope === 'mine'
+    ? !item.access || item.access === 'owner'
+    : scope === 'others'
+      ? item.access === 'all'
+      : item.access === 'use' || item.access === 'edit';
+export const thumbUrl = (item: Pick<LibraryItem, 'id' | 'version'>) =>
+  `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}`;
 export const noFolder = '\0';
 export const within = (item: LibraryItem, folder: string) =>
   item.folder === folder || !!item.folder?.startsWith(`${folder}/`);
@@ -99,7 +135,7 @@ export function selectItems(items: LibraryItem[], folder: string, tags: Set<stri
       (!folder || (folder === noFolder ? !item.folder : within(item, folder))) &&
       [...tags].every((tag) => (item.tags || []).some((value) => value.toLowerCase() === tag)) &&
       (!q ||
-        [item.name, item.printerModel, item.folder, ...(item.tags || [])].some((value) =>
+        [item.name, item.printerModel, item.folder, item.ownerName, ...(item.tags || [])].some((value) =>
           (value || '').toLowerCase().includes(q)
         ))
   );

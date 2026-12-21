@@ -138,14 +138,42 @@ function jobsFor(user, list = jobs.list()) {
   const own = expenses.spools.jobsOf(user.id);
   return list.filter((j) => own.has(j.id) && onVisiblePrinter(user, j));
 }
+// Library files are private to their owner, who can share them.
 const seesItem = (user, item) =>
-  can(user, 'library:view', 'all') || (can(user, 'library:view') && item.ownerId === user.id);
+  can(user, 'library:view', 'all') || (can(user, 'library:view') && !!library.access(item, user.id));
+const ownsItem = (user, item) => item.ownerId === user.id;
 const managesItem = (user, item) =>
-  can(user, 'library:manage', 'all') || (can(user, 'library:manage') && item.ownerId === user.id);
-// A library entry without the names of printers the user can't see.
+  can(user, 'library:manage', 'all') || (can(user, 'library:manage') && ownsItem(user, item));
+const sharesItem = (user, item) =>
+  can(user, 'library:share') && (ownsItem(user, item) || can(user, 'library:manage', 'all'));
+// Older versions and who made them: for those who work on the file.
+const seesVersions = (user, item) =>
+  can(user, 'library:view', 'all') || (can(user, 'library:view') && ['owner', 'edit'].includes(library.access(item, user.id)));
+const addsVersions = (user, item) =>
+  !item.modelId &&
+  can(user, 'library:upload') &&
+  (can(user, 'library:manage', 'all') || ['owner', 'edit'].includes(library.access(item, user.id)));
+const userName = (id) => auth.getUser(id)?.username || null;
+// A library entry as one user may see it: without their colleagues' folders,
+// sharing and history, or the names of printers they can't see.
 function itemFor(user, item) {
-  if (allPrinters(user)) return item;
-  const { slicedFor, ...rest } = item;
+  const { versions, shares, folder, message, versionBy, restoredFrom, pinned, unpinnedAt, ...shown } = item;
+  const share = sharesItem(user, item);
+  const own = {
+    ...shown,
+    ownerName: userName(item.ownerId),
+    access: library.access(item, user.id) || 'all',
+    can: {
+      edit: managesItem(user, item),
+      share,
+      versions: seesVersions(user, item),
+      addVersion: addsVersions(user, item),
+    },
+    ...(ownsItem(user, item) && folder ? { folder } : {}),
+    ...(share && shares ? { shares } : {}),
+  };
+  if (allPrinters(user)) return own;
+  const { slicedFor, ...rest } = own;
   return {
     ...rest,
     ...(slicedFor && canPrinter(user, slicedFor) ? { slicedFor } : {}),
@@ -156,16 +184,9 @@ function itemFor(user, item) {
   };
 }
 const libraryFor = (user, list = libraryView()) =>
-  can(user, 'library:view', 'all') && allPrinters(user)
-    ? list
-    : list.filter((item) => seesItem(user, item)).map((item) => itemFor(user, item));
-// Folder names can give away other people's projects: only those in use by own files.
-function foldersFor(user) {
-  const all = library.folders();
-  if (can(user, 'library:view', 'all')) return all;
-  const used = library.list().filter((item) => item.folder && seesItem(user, item));
-  return all.filter((folder) => used.some((i) => i.folder === folder || i.folder.startsWith(`${folder}/`)));
-}
+  list.filter((item) => seesItem(user, item)).map((item) => itemFor(user, item));
+// Folders are each person's own.
+const foldersFor = (user) => library.folders(user.id);
 const spoolsFor = (user, list = spools.list()) =>
   can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))) : [];
 const timelapsesFor = (user, list = timelapses.list()) =>
@@ -390,7 +411,7 @@ async function planFilament(job, phase) {
 jobs.on('progress', () => broadcast('spools', spools.list()));
 library.on('change', () => {
   broadcast('library', libraryView());
-  broadcast('folders', library.folders());
+  broadcast('folders', null);
 });
 
 // Refuses print files sliced for a different printer.
@@ -401,11 +422,12 @@ function assertFits(item, printer) {
 
 // Library entries as sent to the browser, with per-printer compatibility.
 const libraryView = () =>
-  library.list().map((i) =>
+  library.list().filter((i) => !i.fileRemovedAt).map((i) =>
     i.kind === 'model'
       ? i
       : {
           ...i,
+          expiresAt: library.printExpiresAt(i),
           fits: Object.fromEntries(
             [...printers.values()].map((p) => {
               const f = checkFile(i, p.cfg, p.state.name);
@@ -418,8 +440,9 @@ const libraryView = () =>
 // Sends a library file to a printer's own storage.
 async function sendToPrinter(item, printer) {
   if (item.kind === 'model') throw new Error(`${item.name} is a model; slice it first`);
+  const data = library.read(item.id);
   assertFits(item, printer);
-  await printer.upload(item.name, library.read(item.id));
+  await printer.upload(item.name, data);
   library.markSent(item.id, printer.state.id);
 }
 
@@ -466,6 +489,7 @@ const tag = (s) =>
     .replace(/^_+|_+$/g, '');
 
 async function sliceModel(item, printer, body, user) {
+  const { version: modelVersion, name: modelName } = item; // it may get a new version while this runs
   const profile = slicerProfileFor(printer);
   if (!profile) throw new Error(`No slicer profile for ${printer.state.name}`);
   const copies = Math.max(1, Math.min(64, Math.round(Number(body.copies) || 1)));
@@ -492,15 +516,16 @@ async function sliceModel(item, printer, body, user) {
       (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1] ||
       (result.stats.layerHeight ? `${result.stats.layerHeight.toFixed(2)}mm` : 'custom');
     const material = tag((result.stats.material || 'PLA').split(';')[0]);
-    const base = tag(item.name.replace(/\.[^.]+$/, ''));
+    const base = tag(modelName.replace(/\.[^.]+$/, ''));
     const name = `${base}_${tag(printer.state.id)}_${layer}_${material}${copies > 1 ? `_x${copies}` : ''}.gcode`;
     return await library.addFromStream(
       name,
       fs.createReadStream(result.output),
       {
         modelId: item.id,
+        modelVersion,
         ownerId: user.id,
-        ...(item.folder ? { folder: item.folder } : {}),
+        ...(item.folder && ownsItem(user, item) ? { folder: item.folder } : {}),
         ...(item.tags ? { tags: item.tags } : {}),
         copies,
         slicedFor: printer.state.id,
@@ -517,7 +542,10 @@ async function sliceModel(item, printer, body, user) {
         bedTemp: result.stats.bedTemp,
         nozzleTemp: result.stats.nozzleTemp,
       },
-      { newVersion: true, reuse: (existing) => seesItem(user, existing) }
+      {
+        newVersion: true,
+        reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion,
+      }
     );
   } finally {
     slicerCall('/cleanup', { id: result.id }).catch(() => {});
@@ -610,6 +638,7 @@ async function authRoutes(req, res, url, parts, ctx) {
     const body = await readBody(req);
     const user = await auth.setup(body, ip);
     console.log(`First admin "${user.username}" created from ${ip}`);
+    adoptLibrary();
     const { token, maxAge } = auth.createSession(auth.getUser(user.id), {
       remember: true,
       ip,
@@ -669,10 +698,15 @@ async function authRoutes(req, res, url, parts, ctx) {
     if (!manages && !grants) return deny();
     if (parts.length > 3) {
       // Someone's signed-in devices: /api/users/:id/sessions[/:session]
-      const user = parts[3] === 'sessions' && parts.length < 6 && auth.getUser(parts[2]);
+      const user = ['sessions', 'library'].includes(parts[3]) && parts.length < 6 && auth.getUser(parts[2]);
       if (!user) return (json(res, 404, { error: 'Not found' }), true);
       if (!manages) return deny();
       if (!grants && !covers(ctx.user, user)) return deny('This account has more access than yours');
+      if (parts[3] === 'library') {
+        if (req.method !== 'GET' || parts[4]) return (json(res, 404, { error: 'Not found' }), true);
+        const files = library.owned(user.id);
+        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0) }), true);
+      }
       if (req.method === 'GET' && !parts[4])
         return (json(res, 200, auth.listSessions(user.id, ctx.sessionId)), true);
       if (req.method !== 'DELETE') return (json(res, 404, { error: 'Not found' }), true);
@@ -703,8 +737,22 @@ async function authRoutes(req, res, url, parts, ctx) {
         expenses.shared.hasAssets(target.id)
       )
         return (json(res, 409, { error: 'Transfer ownership before removing partner status' }), true);
-      if (patch) return (json(res, 200, await auth.updateUser(target.id, patch, ctx)), true);
+      if (patch) {
+        const updated = await auth.updateUser(target.id, patch, ctx);
+        if (patch.username !== undefined) library.emit('change'); // shown as the owner
+        return (json(res, 200, updated), true);
+      }
+      // Their library is handed on or deleted, as chosen: never silently.
+      const { library: choice, to } = await readBody(req);
+      const heir = choice === 'transfer' ? auth.getUser(to) : null;
+      if (library.owned(target.id).length) {
+        if (choice !== 'delete' && choice !== 'transfer')
+          return (json(res, 409, { error: 'Choose what happens to this user’s library' }), true);
+        if (choice === 'transfer' && (!heir || heir.id === target.id))
+          return (json(res, 400, { error: 'Unknown user' }), true);
+      }
       auth.deleteUser(target.id, ctx);
+      library.leave(target.id, heir?.id);
       return (json(res, 200, { ok: true }), true);
     }
   }
@@ -811,6 +859,109 @@ function decodeRequestFile(value) {
   const file = Buffer.from(value, 'base64');
   if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
   return file;
+}
+
+// A request's file: sent along, or taken from a library version the person can
+// open. The request keeps its own copy, so later versions don't change it.
+const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
+async function requestFile(user, body) {
+  if (body.libraryId === undefined) return { file: decodeRequestFile(body.fileBase64) };
+  const item = library.items.find((i) => i.id === body.libraryId);
+  if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
+  const version = body.libraryVersion ?? item.version;
+  if (version !== item.version && !seesVersions(user, item))
+    throw Object.assign(new Error('Unknown version'), { status: 404 });
+  const chosen = library.at(item, version);
+  if (chosen.removedAt || chosen.fileRemovedAt)
+    throw Object.assign(new Error('This file was removed'), { status: 410 });
+  if (chosen.size > MAX_REQUEST_BYTES) throw new Error('Files over 100 MB can’t be sent for review');
+  const file = await fs.promises.readFile(library.filePath(chosen));
+  return { fileName: chosen.name, file, source: { id: item.id, version } };
+}
+
+// Disk usage. How much each person's library takes is for those who manage it.
+async function storageFor(user) {
+  const { users, ...report } = await storageReport(dataDir, library, timelapses);
+  if (!can(user, 'storage:view')) return report;
+  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use }));
+  return { ...report, users: list.sort((a, b) => b.bytes - a.bytes) };
+}
+
+// /api/library/:id/versions[/:n[/download|/thumb|/restore|/pin]]
+async function versionRoutes(req, res, url, parts, user, item) {
+  const get = req.method === 'GET';
+  const action = parts[5];
+  if (!seesVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+  if (!parts[4] && get) {
+    const prints = library.items.filter((i) => i.modelId === item.id && seesItem(user, i));
+    return json(
+      res,
+      200,
+      library.versions(item).map((v) => ({
+        version: v.version,
+        current: !!v.current,
+        name: v.name,
+        size: v.size,
+        sha256: v.sha256,
+        thumb: !!v.thumb,
+        message: v.message || '',
+        by: userName(v.versionBy),
+        at: v.versionAt,
+        restoredFrom: v.restoredFrom || null,
+        pinned: !!v.pinned,
+        expiresAt: library.expiresAt(v),
+        removedAt: v.removedAt || null,
+        prints: prints
+          .filter((p) => p.modelVersion === v.version)
+          .map((p) => ({ id: p.id, name: p.name, ownerName: userName(p.ownerId), removedAt: p.fileRemovedAt || null })),
+      }))
+    );
+  }
+  if (!parts[4] && req.method === 'POST') {
+    if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const added = await library.addVersion(item.id, url.searchParams.get('name'), req, {
+      by: user.id,
+      message: url.searchParams.get('message') || '',
+      base: Number(url.searchParams.get('base')),
+    });
+    return json(res, 200, itemFor(user, added));
+  }
+  const version = library.at(item, Number(parts[4]));
+  if (action === 'thumb' && get) {
+    const file = library.thumbPath(version);
+    return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
+  }
+  if (action === 'download' && get) {
+    if (version.removedAt) return json(res, 410, { error: 'This file was removed' });
+    return sendDownload(res, version);
+  }
+  if (action === 'restore' && req.method === 'POST') {
+    if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const { base } = await readBody(req);
+    return json(res, 200, itemFor(user, await library.restore(item.id, version.version, { by: user.id, base })));
+  }
+  if (action === 'pin' && req.method === 'PUT') {
+    if (!managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const { pinned } = await readBody(req);
+    return json(res, 200, itemFor(user, library.pin(item.id, version.version, pinned === true)));
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+// Streams a library file to the browser.
+function sendDownload(res, item) {
+  const file = fs.createReadStream(library.filePath(item));
+  file.on('error', () =>
+    res.headersSent ? res.destroy() : json(res, 404, { error: `${item.name} is missing from the library's storage` })
+  );
+  file.on('open', () => {
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': item.size,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+    });
+    file.pipe(res);
+  });
 }
 
 // Pipes an upstream camera/image URL through to the browser, so the page never
@@ -1059,7 +1210,7 @@ async function handle(req, res) {
         return json(res, 200, printRequests.reorder(actor, await readBody(req)));
       if (parts.length === 2 && req.method === 'POST') {
         const body = await readRequestBody(req);
-        return json(res, 201, printRequests.create(actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+        return json(res, 201, printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }));
       }
       const item = parts[2] && printRequests.get(parts[2]);
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
@@ -1081,7 +1232,7 @@ async function handle(req, res) {
         return json(
           res,
           200,
-          printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) })
+          printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) })
         );
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
@@ -1432,7 +1583,7 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/api/storage' && req.method === 'GET')
-    return json(res, 200, await storageReport(dataDir, library, timelapses));
+    return json(res, 200, await storageFor(user));
 
   // /api/timelapses[/:id[/video|/poster]], /api/timelapses/printers — recorded here, and the printers' own
   if (parts[1] === 'timelapses') {
@@ -1742,26 +1893,41 @@ async function handle(req, res) {
           url.searchParams.get('name'),
           req,
           { ownerId: user.id, ...(folder ? { folder } : {}) },
-          { reuse: (existing) => seesItem(user, existing) }
+          { reuse: (existing) => ownsItem(user, existing) }
         );
         return json(res, 200, itemFor(user, added));
       }
       if (parts[2] === 'folders') {
         if (req.method === 'GET') return json(res, 200, foldersFor(user));
         // Folders are shared, and renaming one moves everybody's files.
-        if (!can(user, 'library:manage', 'all')) return json(res, 403, { error: 'Permission denied' });
         const body = await readBody(req);
-        if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder) });
-        if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to) });
+        if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder, user.id) });
+        if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to, user.id) });
         if (req.method === 'DELETE') {
-          library.removeFolder(body.folder);
+          library.removeFolder(body.folder, user.id);
           return json(res, 200, { ok: true });
         }
         return json(res, 404, { error: 'Not found' });
       }
+      // Who a file can be shared with. Only names, and whether they can open the library.
+      if (parts[2] === 'people' && parts.length === 3 && req.method === 'GET') {
+        const people = auth.listUsers().filter((u) => u.id !== user.id);
+        return json(
+          res,
+          200,
+          people.map((u) => ({ id: u.id, username: u.username, library: can(u, 'library:view') }))
+        );
+      }
       const item = library.get(parts[2]);
       // Same answer as for a file that doesn't exist.
       if (!seesItem(user, item)) throw new Error('Unknown library file');
+      if (parts[3] === 'shares' && parts.length === 4 && req.method === 'PUT') {
+        if (!sharesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
+        const body = await readBody(req);
+        return json(res, 200, itemFor(user, library.setShares(item.id, body, (id) => !!auth.getUser(id))));
+      }
+      if (parts[3] === 'versions') return await versionRoutes(req, res, url, parts, user, item);
+      if (item.fileRemovedAt) return json(res, 410, { error: 'This file was removed' });
       const edits = !['slice', 'send'].includes(parts[3]) && !['GET', 'HEAD'].includes(req.method);
       if (edits && !managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
       if (parts[3] === 'project' && req.method === 'GET') {
@@ -1775,6 +1941,9 @@ async function handle(req, res) {
           if (size > 4 * 1024 * 1024) throw new Error('Preview is too large');
           chunks.push(c);
         }
+        // Drawn from a version that has been replaced since.
+        if (Number(url.searchParams.get('version') || item.version) !== item.version)
+          return json(res, 409, { error: 'This file has a newer version. Refresh and try again.' });
         library.setThumb(item.id, Buffer.concat(chunks));
         return json(res, 200, { ok: true });
       }
@@ -1783,21 +1952,7 @@ async function handle(req, res) {
         return p ? sendThumb(res, p) : json(res, 404, { error: 'No preview' });
       }
       if (parts[3] === 'download' && req.method === 'GET') {
-        const file = fs.createReadStream(library.filePath(item));
-        file.on('error', () =>
-          res.headersSent
-            ? res.destroy()
-            : json(res, 404, { error: `${item.name} is missing from the library's storage` })
-        );
-        file.on('open', () => {
-          res.writeHead(200, {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': item.size,
-            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
-          });
-          file.pipe(res);
-        });
-        return;
+        return sendDownload(res, item);
       }
       if (parts[3] === 'slice' && req.method === 'POST') {
         const body = await readBody(req);
@@ -1815,7 +1970,9 @@ async function handle(req, res) {
       }
       if (!parts[3] && req.method === 'PATCH') {
         const oldName = item.name;
-        const updated = library.update(item.id, await readBody(req));
+        const body = await readBody(req);
+        if (body.folder != null && !ownsItem(user, item)) throw new Error('Only the owner can move this file to a folder');
+        const updated = library.update(item.id, body);
         // The job log goes by file name, so a rename reaches other people's entries.
         if (updated.name !== oldName && can(user, 'library:manage', 'all')) jobs.renamedFile(oldName, updated.name);
         return json(res, 200, itemFor(user, updated));
@@ -1826,7 +1983,7 @@ async function handle(req, res) {
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
-      return json(res, 400, { error: err.message });
+      return json(res, err.status || 400, { error: err.message });
     }
   }
 
@@ -1868,7 +2025,7 @@ async function handle(req, res) {
         url.searchParams.get('name'),
         req,
         { ownerId: user.id },
-        { reuse: (existing) => seesItem(user, existing) }
+        { reuse: (existing) => ownsItem(user, existing) }
       );
       if (item.kind === 'model') return json(res, 200, { ok: true, model: true, file: item.name, libraryId: item.id });
       try {
@@ -1917,6 +2074,25 @@ async function resetFromEnv() {
 *** Sign in, change it under Account, and remove HUB_RESET_PASSWORD.
 `);
 }
+
+// Everything in the library has an owner. Files from before that go to the
+// first person who can manage permissions.
+function adoptLibrary() {
+  const admins = auth.users.filter((u) => can(u, 'permissions:manage')).sort((a, b) => a.createdAt - b.createdAt);
+  if (admins.length) library.adopt(admins[0].id, (id) => !!auth.getUser(id));
+}
+// Replaced versions lose their file after 30 days.
+function purgeLibrary() {
+  try {
+    const removed = library.purge(printRequests.libraryInUse());
+    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over 30 days ago`);
+  } catch (err) {
+    console.error('Library cleanup failed:', err.message);
+  }
+}
+adoptLibrary();
+purgeLibrary();
+setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
 
 server.listen(port, async () => {
   console.log(`Printer Hub running at http://localhost:${port}`);

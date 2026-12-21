@@ -7,10 +7,12 @@ import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { EditDialog, FolderDialog } from './LibraryDialogs';
 import { LibraryRow, TagList } from './LibraryRows';
-import { bytes, noFolder, selectItems, within } from './types';
-import type { LibraryItem, Printer, Slicer } from './types';
+import { LibraryRequestDialog } from './RequestFromLibrary';
+import { ShareDialog } from './ShareDialog';
+import { VersionsDialog } from './VersionsDialog';
+import { bytes, extensions, inScope, noFolder, selectItems, within } from './types';
+import type { LibraryItem, LibraryScope, Printer, Slicer } from './types';
 
-const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
 export function LibraryPage() {
   const snapshot = () => window.LibraryBridge?.snapshot();
   const [items, setItems] = useState<LibraryItem[]>(() => snapshot()?.library || []),
@@ -35,7 +37,14 @@ export function LibraryPage() {
     [bad, setBad] = useState(false),
     [free, setFree] = useState<number | null>(null);
   const canUpload = may('library:upload'),
-    managesAll = may('library:manage', 'all');
+    canFolder = may('library:manage'),
+    seesAll = may('library:view', 'all');
+  const [scope, setScope] = useState<LibraryScope>('mine'),
+    [versions, setVersions] = useState(''),
+    [sharing, setSharing] = useState(''),
+    [request, setRequest] = useState<{ id: string; version: number } | null>(null);
+  // Looked up each time, so an open dialog follows live updates.
+  const find = (id: string) => items.find((item) => item.id === id);
   const [progress, setProgress] = useState<UploadProgressState>(null);
   useEffect(() => {
     const changed = () => {
@@ -66,7 +75,13 @@ export function LibraryPage() {
     setMessage(text);
     setBad(error);
   };
-  const panel = items.filter((item) => (kind === 'model' ? item.kind === 'model' : item.kind !== 'model'));
+  const scoped = items.filter((item) => inScope(item, scope));
+  const panel = scoped.filter((item) => (kind === 'model' ? item.kind === 'model' : item.kind !== 'model'));
+  const changeScope = (value: LibraryScope) => {
+    setScope(value);
+    setFolder('');
+    setTags(new Set());
+  };
   const shown = selectItems(panel, folder, tags, query),
     inFolder = selectItems(panel, folder, new Set(), '');
   const tagNames = new Map<string, string>();
@@ -105,6 +120,7 @@ export function LibraryPage() {
             folder: into || i18n.t(item.kind === 'model' ? 'Models' : 'Print files'),
           })
         );
+        if (scope !== 'mine') changeScope('mine');
         changeKind(item.kind === 'model' ? 'model' : 'print');
       } catch (err) {
         report(`${file.name}: ${(err as Error).message}`, true);
@@ -120,7 +136,7 @@ export function LibraryPage() {
     }
   };
   const removeFolder = async (value: string) => {
-    const count = items.filter((item) => within(item, value)).length,
+    const count = items.filter((item) => inScope(item, 'mine') && within(item, value)).length,
       parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
     if (
       !confirm(
@@ -150,7 +166,7 @@ export function LibraryPage() {
         aria-current={folder === value ? 'true' : undefined}
         onClick={() => setFolder(value)}
         onDragOver={(event) => {
-          if (managesAll && value && event.dataTransfer.types.includes('application/x-lib-item')) {
+          if (canFolder && value && event.dataTransfer.types.includes('application/x-lib-item')) {
             event.preventDefault();
             event.currentTarget.classList.add('over');
           }
@@ -160,13 +176,13 @@ export function LibraryPage() {
           event.preventDefault();
           event.currentTarget.classList.remove('over');
           const id = event.dataTransfer.getData('application/x-lib-item');
-          if (managesAll && value && id) void move(id, value === noFolder ? '' : value);
+          if (canFolder && value && id) void move(id, value === noFolder ? '' : value);
         }}
       >
         <span className="lib-folder-name">{label}</span>
         <span className="count">{count || ''}</span>
       </button>
-      {managesAll && value && value !== noFolder && (
+      {canFolder && value && value !== noFolder && (
         <span className="lib-folder-tools">
           <Button
             size="small"
@@ -249,11 +265,11 @@ export function LibraryPage() {
         <div className="seg" role="tablist" aria-label={i18n.t('Library section')}>
           <button type="button" role="tab" aria-selected={kind === 'print'} onClick={() => changeKind('print')}>
             {i18n.t('Print files')}{' '}
-            <span className="count">{items.filter((item) => item.kind !== 'model').length || ''}</span>
+            <span className="count">{scoped.filter((item) => item.kind !== 'model').length || ''}</span>
           </button>
           <button type="button" role="tab" aria-selected={kind === 'model'} onClick={() => changeKind('model')}>
             {i18n.t('Models')}{' '}
-            <span className="count">{items.filter((item) => item.kind === 'model').length || ''}</span>
+            <span className="count">{scoped.filter((item) => item.kind === 'model').length || ''}</span>
           </button>
         </div>
         <label className="grow">
@@ -279,28 +295,53 @@ export function LibraryPage() {
         </p>
       )}
       <div className="lib-layout">
-        <nav className="lib-folders" aria-label={i18n.t('Folders')}>
-          <div className="lib-folders-h">
-            <span>{i18n.t('Folders')}</span>
-            {managesAll && (
-              <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
-                {i18n.t('New')}
-              </Button>
-            )}
-          </div>
-          <ul>
-            {row(i18n.t('All files'), '', panel.length)}
-            {!!folders.length && row(i18n.t('No folder'), noFolder, panel.filter((item) => !item.folder).length)}
-            {folders.map((value) => {
-              const parts = value.split('/');
-              return row(
-                parts[parts.length - 1],
-                value,
-                panel.filter((item) => within(item, value)).length,
-                parts.length - 1
-              );
-            })}
+        <nav className="lib-folders" aria-label={i18n.t('Library')}>
+          <ul className="lib-scopes">
+            {(
+              [
+                ['mine', 'My files'],
+                ['shared', 'Shared with me'],
+                ...(seesAll ? [['others', 'Other users’ files']] : []),
+              ] as [LibraryScope, string][]
+            ).map(([value, label]) => (
+              <li key={value}>
+                <button
+                  type="button"
+                  className="lib-folder"
+                  aria-current={scope === value ? 'true' : undefined}
+                  onClick={() => changeScope(value)}
+                >
+                  <span className="lib-folder-name">{i18n.t(label)}</span>
+                  <span className="count">{items.filter((item) => inScope(item, value)).length || ''}</span>
+                </button>
+              </li>
+            ))}
           </ul>
+          {scope === 'mine' && (
+            <>
+              <div className="lib-folders-h">
+                <span>{i18n.t('Folders')}</span>
+                {canFolder && (
+                  <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
+                    {i18n.t('New')}
+                  </Button>
+                )}
+              </div>
+              <ul>
+                {row(i18n.t('All files'), '', panel.length)}
+                {!!folders.length && row(i18n.t('No folder'), noFolder, panel.filter((item) => !item.folder).length)}
+                {folders.map((value) => {
+                  const parts = value.split('/');
+                  return row(
+                    parts[parts.length - 1],
+                    value,
+                    panel.filter((item) => within(item, value)).length,
+                    parts.length - 1
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </nav>
         <div className="lib-main">
           {!!tagNames.size && (
@@ -351,6 +392,9 @@ export function LibraryPage() {
                     tags={tags}
                     toggleTag={toggleTag}
                     edit={setEditing}
+                    versions={(entry) => setVersions(entry.id)}
+                    share={(entry) => setSharing(entry.id)}
+                    request={(entry) => setRequest({ id: entry.id, version: entry.version || 1 })}
                     report={report}
                   />
                 ))}
@@ -358,20 +402,38 @@ export function LibraryPage() {
             </table>
             {!shown.length && (
               <p className="table-empty">
-                {query || folder || tags.size
-                  ? i18n.t('No {{kind}} match. Try another folder, tag or search.', {
-                      kind: i18n.t(kind === 'model' ? 'models' : 'print files'),
-                    })
-                  : kind === 'model'
-                    ? i18n.t('No models yet. Drop .stl, .obj, .step or .3mf files above.')
-                    : i18n.t(
-                        "No print files yet. Drop some above, slice a model, or upload from a printer's Start print dialog."
-                      )}
+                {scope !== 'mine' && !query && !tags.size
+                  ? i18n.t(
+                      scope === 'shared' ? 'Nothing here has been shared with you.' : 'Nobody else has files here.'
+                    )
+                  : query || folder || tags.size
+                    ? i18n.t('No {{kind}} match. Try another folder, tag or search.', {
+                        kind: i18n.t(kind === 'model' ? 'models' : 'print files'),
+                      })
+                    : kind === 'model'
+                      ? i18n.t('No models yet. Drop .stl, .obj, .step or .3mf files above.')
+                      : i18n.t(
+                          "No print files yet. Drop some above, slice a model, or upload from a printer's Start print dialog."
+                        )}
               </p>
             )}
           </div>
         </div>
       </div>
+      {find(versions) && (
+        <VersionsDialog
+          item={find(versions)!}
+          close={() => setVersions('')}
+          request={(version) => {
+            setRequest({ id: versions, version });
+            setVersions('');
+          }}
+        />
+      )}
+      {find(sharing) && <ShareDialog item={find(sharing)!} close={() => setSharing('')} />}
+      {request && find(request.id) && (
+        <LibraryRequestDialog item={find(request.id)!} version={request.version} close={() => setRequest(null)} />
+      )}
       {editing && <EditDialog item={editing} items={items} folders={folders} close={() => setEditing(null)} />}
       {folderDialog !== false && (
         <FolderDialog

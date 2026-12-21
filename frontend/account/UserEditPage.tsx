@@ -9,6 +9,7 @@ import { ChangeHistory, PermissionsEditor, roleLabels } from './PermissionsEdito
 import type { Change, Printer } from './PermissionsEditor';
 import { SessionsTable, when } from './SessionsTable';
 import type { Session } from './SessionsTable';
+import { bytes } from '../library/types';
 import type { User } from '../types';
 
 export interface AccountUser extends User {
@@ -174,13 +175,90 @@ function GeneralSection({
   );
 }
 
+// Deleting an account asks what happens to its library, if it has one.
+function DeleteAccount({
+  user,
+  others,
+  busy,
+  remove,
+}: {
+  user: AccountUser;
+  others: User[];
+  busy: boolean;
+  remove: (body: { library?: string; to?: string }) => void;
+}) {
+  const [files, setFiles] = useState<{ count: number; bytes: number } | null>(null),
+    [choice, setChoice] = useState<'transfer' | 'delete'>('transfer'),
+    [to, setTo] = useState(others[0]?.id || '');
+  useEffect(() => {
+    let active = true;
+    api<{ count: number; bytes: number }>(`/api/users/${encodeURIComponent(user.id)}/library`)
+      .then((result) => {
+        if (active) setFiles(result);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+  const has = !!files?.count;
+  return (
+    <Panel>
+      <Panel.Header>
+        <Panel.Title>{i18n.t('Delete account')}</Panel.Title>
+      </Panel.Header>
+      <p className="dlg-hint">{i18n.t('Ends every session at once. This can’t be undone.')}</p>
+      {has && (
+        <fieldset className="user-library">
+          <legend>
+            {i18n.t('Library: {{count}} file(s), {{size}}', { count: files.count, size: bytes(files.bytes) })}
+          </legend>
+          <label className="check">
+            <input type="radio" name="heir" checked={choice === 'transfer'} onChange={() => setChoice('transfer')} />
+            {i18n.t('Transfer to')}{' '}
+            <select
+              className="small"
+              aria-label={i18n.t('New owner')}
+              value={to}
+              disabled={choice !== 'transfer'}
+              onChange={(event) => setTo(event.target.value)}
+            >
+              {others.map((other) => (
+                <option key={other.id} value={other.id}>
+                  {other.username}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input type="radio" name="heir" checked={choice === 'delete'} onChange={() => setChoice('delete')} />
+            {i18n.t('Delete the files and all their versions')}
+          </label>
+        </fieldset>
+      )}
+      <Button
+        className="danger"
+        disabled={busy || !files}
+        onClick={() => {
+          if (confirm(i18n.t("Delete {{name}}? They're signed out everywhere.", { name: user.username })))
+            remove(has ? { library: choice, ...(choice === 'transfer' ? { to } : {}) } : {});
+        }}
+      >
+        {i18n.t('Delete account')}
+      </Button>
+    </Panel>
+  );
+}
+
 function SecuritySection({
   user,
+  others: people,
   self,
   notify,
   deleted,
 }: {
   user: AccountUser;
+  others: User[];
   self: boolean;
   notify: (text: string) => void;
   deleted: () => void;
@@ -290,22 +368,12 @@ function SecuritySection({
         )}
       </Panel>
       {!self && (
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>{i18n.t('Delete account')}</Panel.Title>
-          </Panel.Header>
-          <p className="dlg-hint">{i18n.t('Ends every session at once. This can’t be undone.')}</p>
-          <Button
-            className="danger"
-            disabled={busy}
-            onClick={() => {
-              if (confirm(i18n.t("Delete {{name}}? They're signed out everywhere.", { name: user.username })))
-                void run(() => api(base, 'DELETE'), deleted);
-            }}
-          >
-            {i18n.t('Delete account')}
-          </Button>
-        </Panel>
+        <DeleteAccount
+          user={user}
+          others={people}
+          busy={busy}
+          remove={(body) => void run(() => api(base, 'DELETE', body), deleted)}
+        />
       )}
     </>
   );
@@ -314,12 +382,14 @@ function SecuritySection({
 export function UserEditPage({
   me,
   user,
+  others,
   section,
   reload,
   deleted,
 }: {
   me: User;
   user: AccountUser;
+  others: User[];
   section: string;
   reload: () => void;
   deleted: () => void;
@@ -402,7 +472,7 @@ export function UserEditPage({
           )}
           {allowed.includes('security') && (
             <div className="user-section" hidden={current !== 'security'}>
-              <SecuritySection user={user} self={self} notify={setNotice} deleted={deleted} />
+              <SecuritySection user={user} others={others} self={self} notify={setNotice} deleted={deleted} />
             </div>
           )}
           {allowed.includes('history') && (

@@ -157,7 +157,16 @@ export function renderLibraryDialogs() {
   );
 }
 
-export function renderLibraryRow() {
+export { inScope } from './library/types';
+import type { LibraryItem } from './library/types';
+import { VersionEntry } from './library/VersionsDialog';
+export const renderVersion = (props: Pick<Parameters<typeof VersionEntry>[0], 'item' | 'version'>) =>
+  renderToStaticMarkup(<VersionEntry {...props} busy={false} restore={() => {}} pin={() => {}} />);
+import { ShareFields } from './library/ShareDialog';
+export const renderShare = (props: Omit<Parameters<typeof ShareFields>[0], 'change'>) =>
+  renderToStaticMarkup(<ShareFields {...props} change={() => {}} />);
+
+export function renderLibraryRow(more: Partial<LibraryItem> = {}) {
   return renderToStaticMarkup(
     <table>
       <tbody>
@@ -167,6 +176,7 @@ export function renderLibraryRow() {
             name: 'part.gcode',
             addedAt: 0,
             fits: { sim: { ok: false, reason: 'was sliced for another printer' } },
+            ...more,
           }}
           items={[]}
           printers={[{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }]}
@@ -175,6 +185,9 @@ export function renderLibraryRow() {
           tags={new Set()}
           toggleTag={() => {}}
           edit={() => {}}
+          versions={() => {}}
+          share={() => {}}
+          request={() => {}}
           report={() => {}}
         />
       </tbody>

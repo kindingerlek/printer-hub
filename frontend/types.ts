@@ -19,6 +19,7 @@ export interface RequestItem {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   fileName: string;
   version: number;
+  libraryVersion?: number | null;
   createdAt: number;
   decisionReason: string | null;
   decidedAt?: number | null;

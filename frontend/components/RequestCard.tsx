@@ -1,7 +1,8 @@
 import i18n from '../i18n';
 import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
-import { api, encodeFile } from '../api';
+import { api } from '../api';
+import { LibraryPick, requestFile } from '../library/RequestFromLibrary';
 import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
 import { Card } from './Card';
@@ -162,6 +163,7 @@ export function RequestCard({
   notify: (message: string, error?: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
+    [libraryId, setLibraryId] = useState(''),
     [reason, setReason] = useState(''),
     [revisionMessage, setRevisionMessage] = useState(''),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
@@ -333,6 +335,11 @@ export function RequestCard({
             <a className="request-file" href={`${url}/file`}>
               {item.fileName}
             </a>
+            {item.libraryVersion && (
+              <p className="request-notes">
+                {i18n.t('From the library, version {{number}}', { number: item.libraryVersion })}
+              </p>
+            )}
             {item.decisionReason && (
               <p className="request-notes">
                 {i18n.t('Reason:')} {item.decisionReason}
@@ -397,13 +404,11 @@ export function RequestCard({
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
-                  if (!file) throw new Error(i18n.t('Choose a non-empty file'));
                   await action(
                     '/file',
                     {
                       version: item.version,
-                      fileName: file.name,
-                      fileBase64: await encodeFile(file),
+                      ...(await requestFile(file, libraryId)),
                       message: revisionMessage,
                     },
                     'PUT'
@@ -413,7 +418,16 @@ export function RequestCard({
                 }
               }}
             >
-              <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
+              {!libraryId && (
+                <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
+              )}
+              <LibraryPick
+                value={libraryId}
+                change={(id) => {
+                  setLibraryId(id);
+                  setFile(null);
+                }}
+              />
               <label>
                 {i18n.t('Revision message')}
                 <textarea

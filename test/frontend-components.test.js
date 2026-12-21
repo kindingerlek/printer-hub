@@ -325,8 +325,11 @@ test('library edit and folder dialogs expose file metadata and folder context', 
 });
 
 test('library does not enable sending a file to an incompatible simulated printer', () => {
-  assert.doesNotMatch(signedIn('viewer', componentModule.exports.renderLibraryRow), />Send<|>Print…<|Delete/);
-  const html = signedIn('operator', componentModule.exports.renderLibraryRow);
+  assert.doesNotMatch(
+    signedIn('viewer', () => componentModule.exports.renderLibraryRow()),
+    />Send<|>Print…<|Delete/
+  );
+  const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
   assert.match(html, /sliced for another printer/);
   assert.match(html, /disabled=""[^>]*>Send/);
   assert.match(html, /disabled=""[^>]*>Print/);
@@ -715,8 +718,93 @@ test('user editor offers only the sections the signed-in user may change', () =>
   assert.deepEqual(userSections(as({ 'users:manage': 'all' }), plain), ['general', 'security']);
   assert.deepEqual(userSections(as({ 'users:manage': 'all' }), admin), []);
   assert.deepEqual(userSections(as({ 'permissions:manage': 'all' }), admin), ['permissions', 'history']);
-  const nav = renderUserNav({ user: plain, allowed: ['general', 'security'], current: 'security', unsaved: { general: true } });
+  const nav = renderUserNav({
+    user: plain,
+    allowed: ['general', 'security'],
+    current: 'security',
+    unsaved: { general: true },
+  });
   assert.match(nav, /href="#settings\/users\/b\/security" aria-current="page"/);
   assert.equal((nav.match(/Unsaved changes" title/g) || []).length, 1);
   assert.doesNotMatch(nav, /Permissions/);
+});
+
+test('library row offers only what the user may do with that file', () => {
+  const { renderLibraryRow, inScope } = componentModule.exports;
+  const row = (more) => signedIn('operator', () => renderLibraryRow({ version: 3, ...more }));
+  const all = { edit: true, share: true, versions: true, addVersion: true },
+    none = { edit: false, share: false, versions: false, addVersion: false };
+  const mine = row({ access: 'owner', can: all, ownerName: 'me', shares: { users: { a: 'use' } } });
+  for (const label of ['Versions…', 'Share…', 'Rename, move or tag…', 'Delete…', 'Shared'])
+    assert.ok(mine.includes(`>${label}<`), label);
+  assert.doesNotMatch(mine, /From me/);
+  const theirs = row({ access: 'use', can: none, ownerName: 'ana' });
+  assert.match(theirs, /From ana/);
+  assert.match(theirs, /<span class="pill tag">Version 3</);
+  assert.match(theirs, /Request print…/);
+  assert.doesNotMatch(theirs, /Versions…|Share…|Rename|Delete…/);
+  assert.deepEqual(
+    ['owner', 'edit', 'use', 'all'].map((access) =>
+      ['mine', 'shared', 'others'].find((scope) => inScope({ access }, scope))
+    ),
+    ['mine', 'shared', 'shared', 'others']
+  );
+});
+
+test('version history shows what is kept, pinned and removed', () => {
+  const { renderVersion } = componentModule.exports;
+  const item = {
+    id: 'm',
+    name: 'm.stl',
+    addedAt: 0,
+    can: { edit: true, share: true, versions: true, addVersion: true },
+  };
+  const base = {
+    version: 1,
+    current: false,
+    name: 'm.stl',
+    size: 10,
+    sha256: 'abc',
+    thumb: false,
+    message: 'Thicker walls',
+    by: 'ana',
+    at: 1,
+    restoredFrom: null,
+    pinned: false,
+    expiresAt: Date.UTC(2030, 0, 15),
+    removedAt: null,
+    prints: [],
+  };
+  const kept = renderVersion({ item, version: base });
+  assert.match(kept, /Thicker walls/);
+  assert.match(kept, /File kept until Jan 1\d, 2030/);
+  assert.match(kept, />Restore</);
+  assert.match(kept, />Pin</);
+  assert.doesNotMatch(renderVersion({ item, version: { ...base, current: true } }), />Restore</);
+  const gone = renderVersion({
+    item,
+    version: {
+      ...base,
+      expiresAt: null,
+      removedAt: 5,
+      prints: [{ id: 'p', name: 'p.gcode', ownerName: 'ana', removedAt: 5 }],
+    },
+  });
+  assert.match(gone, /Thicker walls/);
+  assert.match(gone, /p\.gcode · File removed on/);
+  assert.doesNotMatch(gone, /download|Restore|>Pin</);
+});
+
+test('share dialog lists everyone and each person with their level', () => {
+  const html = componentModule.exports.renderShare({
+    people: [
+      { id: 'a', username: 'ana', library: true },
+      { id: 'b', username: 'bia', library: false },
+    ],
+    everyone: '',
+    users: { a: 'edit' },
+  });
+  assert.equal((html.match(/<select/g) || []).length, 3);
+  assert.match(html, /aria-label="Access of ana"[^>]*>.*?<option value="edit" selected="">Collaborate/);
+  assert.equal((html.match(/Has no library access yet/g) || []).length, 1);
 });

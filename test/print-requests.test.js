@@ -20,7 +20,7 @@ test('migration preserves existing request and its approval as version history',
     assert.equal(history[0].decision, 'approved');
     assert.equal(history[0].decidedBy, 'operator');
     assert.equal(history[0].fileSha256, 'hash');
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 16);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 17);
     assert.equal(new PrintRequests(store.db).queue({ id: 'owner', role: 'viewer' }).items.length, 0);
   } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

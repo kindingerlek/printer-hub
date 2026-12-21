@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
 import { api } from '../api';
 import { may } from '../permissions';
+import { thumbUrl } from '../library/types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
@@ -858,7 +859,7 @@ export function SharedDialogHost() {
         <Modal titleId="picture-title" onClose={() => setPicture(null)}>
           <Modal.Body>
             <h3 id="picture-title">{picture.name}</h3>
-            <img className="td-img" alt="" src={`/api/library/${encodeURIComponent(picture.id)}/thumb`} />
+            <img className="td-img" alt="" src={thumbUrl(picture)} />
             <Modal.Actions>
               <Button variant="ghost" onClick={() => setPicture(null)}>
                 {i18n.t('Close')}

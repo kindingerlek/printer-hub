@@ -1,9 +1,11 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { may, mayManageFile } from '../permissions';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
-import { bytes, sliceSummary } from './types';
+import { RowMenu } from './RowMenu';
+import type { MenuAction } from './RowMenu';
+import { bytes, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem, Printer, Slicer } from './types';
 
 type Props = {
@@ -15,6 +17,9 @@ type Props = {
   tags: Set<string>;
   toggleTag: (tag: string) => void;
   edit: (item: LibraryItem) => void;
+  versions: (item: LibraryItem) => void;
+  share: (item: LibraryItem) => void;
+  request: (item: LibraryItem) => void;
   report: (message: string, bad?: boolean) => void;
 };
 function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle: () => void }) {
@@ -62,7 +67,7 @@ function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] })
       onClick={() => window.LibraryBridge.preview(item)}
     >
       {source ? (
-        <img className="lib-thumb" src={`/api/library/${encodeURIComponent(source.id)}/thumb`} alt="" loading="lazy" />
+        <img className="lib-thumb" src={thumbUrl(source)} alt="" loading="lazy" />
       ) : (
         <span className="lib-thumb empty">{/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase() || ''}</span>
       )}
@@ -89,7 +94,20 @@ function suggested(item: LibraryItem, printers: Printer[]) {
     printers.find((p) => fit(item, p.id).ok)
   );
 }
-export function LibraryRow({ item, items, printers, slicer, folder, tags, toggleTag, edit, report }: Props) {
+export function LibraryRow({
+  item,
+  items,
+  printers,
+  slicer,
+  folder,
+  tags,
+  toggleTag,
+  edit,
+  versions,
+  share,
+  request,
+  report,
+}: Props) {
   const model = item.kind === 'model',
     [selected, setSelected] = useState(() => suggested(item, printers)?.id || ''),
     [busy, setBusy] = useState(false);
@@ -97,7 +115,8 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     if (!printers.some((p) => p.id === selected && fit(item, p.id).ok))
       setSelected(suggested(item, printers)?.id || '');
   }, [item, printers, selected]);
-  const canEdit = mayManageFile(item),
+  const canEdit = !!item.can?.edit,
+    mine = !item.access || item.access === 'owner',
     canStart = may('print:start'),
     canSlice = may('library:slice');
   const printer = printers.find((entry) => entry.id === selected),
@@ -130,7 +149,9 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     if (
       !confirm(
         model
-          ? i18n.t('Delete {{name}}? Its sliced print files stay in the library.', { name: item.name })
+          ? i18n.t('Delete {{name}} and all its versions? Its sliced print files stay in the library.', {
+              name: item.name,
+            })
           : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name })
       )
     )
@@ -141,25 +162,38 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
       report((err as Error).message, true);
     }
   };
+  const day = (time: number) =>
+    new Date(time).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' });
+  const outdated = !!source && !!item.modelVersion && item.modelVersion !== source.version;
+  const actions: MenuAction[] = [
+    ...(item.can?.versions && !item.modelId ? [{ label: i18n.t('Versions…'), run: () => versions(item) }] : []),
+    ...(item.can?.share ? [{ label: i18n.t('Share…'), run: () => share(item) }] : []),
+    ...(may('print:submit') ? [{ label: i18n.t('Request print…'), run: () => request(item) }] : []),
+    ...(canEdit
+      ? [
+          { label: i18n.t(mine ? 'Rename, move or tag…' : 'Rename or tag…'), run: () => edit(item) },
+          { label: i18n.t('Delete…'), run: () => void remove(), danger: true },
+        ]
+      : []),
+  ];
   const info = [
+    !mine && item.ownerName && i18n.t('From {{name}}', { name: item.ownerName }),
     !folder && item.folder,
     model
       ? i18n.t('Added {{date}}', {
-          date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
+          date: day(item.addedAt),
         })
       : source
-        ? i18n.t('Sliced from {{name}}', { name: source.name })
+        ? outdated
+          ? i18n.t('Sliced from version {{number}} of {{name}}, now replaced', {
+              number: item.modelVersion,
+              name: source.name,
+            })
+          : i18n.t('Sliced from {{name}}', { name: source.name })
         : i18n.t('Added {{date}}', {
-            date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            }),
+            date: day(item.addedAt),
           }),
+    item.expiresAt && i18n.t('deleted on {{date}}', { date: day(item.expiresAt) }),
     !model && item.copies && item.copies > 1 && i18n.t('{{count}} copies', { count: item.copies }),
     !model && item.material,
     !model && item.grams && `${Math.round(item.grams)} g`,
@@ -179,7 +213,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     .join(' · ');
   return (
     <tr
-      draggable={canEdit}
+      draggable={canEdit && mine}
       onDragStart={(event) => {
         event.dataTransfer.setData('application/x-lib-item', item.id);
         event.dataTransfer.effectAllowed = 'move';
@@ -217,6 +251,15 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             </button>
             <span className="lib-sub">{info}</span>
             <span className="lib-row-tags">
+              {(item.version || 1) > 1 &&
+                (item.can?.versions ? (
+                  <button type="button" className="lib-tag" title={i18n.t('Versions…')} onClick={() => versions(item)}>
+                    {i18n.t('Version {{number}}', { number: item.version })}
+                  </button>
+                ) : (
+                  <span className="pill tag">{i18n.t('Version {{number}}', { number: item.version })}</span>
+                ))}
+              {item.shares && <span className="pill tag">{i18n.t('Shared')}</span>}
               {item.colors &&
                 item.colors.length > 1 &&
                 item.colors.map((color) => (
@@ -294,18 +337,6 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
               </>
             )
           )}
-          {canEdit && (
-            <Button
-              size="small"
-              variant="ghost"
-              className="icon"
-              title={i18n.t('Rename, move or tag')}
-              aria-label={i18n.t('Edit {{name}}', { name: item.name })}
-              onClick={() => edit(item)}
-            >
-              ✎
-            </Button>
-          )}
           <a
             className="btn small ghost icon"
             title={i18n.t('Download')}
@@ -314,18 +345,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
           >
             ⤓
           </a>
-          {canEdit && (
-            <Button
-              size="small"
-              variant="ghost"
-              className="icon"
-              title={model ? i18n.t('Delete model') : i18n.t('Delete from library')}
-              aria-label={i18n.t('Delete {{name}}', { name: item.name })}
-              onClick={() => void remove()}
-            >
-              ✕
-            </Button>
-          )}
+          <RowMenu label={i18n.t('More actions for {{name}}', { name: item.name })} actions={actions} />
         </div>
       </td>
     </tr>

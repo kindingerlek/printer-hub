@@ -89,6 +89,7 @@ export function UsersPage() {
             key={user.id}
             me={me}
             user={user}
+            others={users.filter((entry) => entry.id !== user.id)}
             section={section}
             reload={reload}
             deleted={() => {

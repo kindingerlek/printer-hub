@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
+import { thumbUrl } from '../library/types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { UploadProgress } from '../components/UploadProgress';
@@ -158,7 +159,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
                     }}
                   >
                     {item?.thumb ? (
-                      <img className="file-thumb" src={`/api/library/${encodeURIComponent(item.id)}/thumb`} alt="" />
+                      <img className="file-thumb" src={thumbUrl(item)} alt="" />
                     ) : (
                       <span className="file-thumb" />
                     )}
