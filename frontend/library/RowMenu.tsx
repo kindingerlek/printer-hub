@@ -1,24 +1,27 @@
 import { useId, useRef } from 'react';
+import type { ReactNode } from 'react';
 
-export type MenuAction = { label: string; run: () => void; danger?: boolean };
+export type MenuAction = { label: string; run?: () => void; href?: string; danger?: boolean };
 
-// A row's less common actions. A popover, so the scrolling table can't cut it off.
-export function RowMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+// A button that opens a panel. A popover, so the scrolling table can't cut it off.
+export function Popover({
+  label,
+  content,
+  className = 'btn small ghost icon',
+  children,
+}: {
+  label: string;
+  content: ReactNode;
+  className?: string;
+  children: (close: () => void) => ReactNode;
+}) {
   const id = useId(),
     button = useRef<HTMLButtonElement>(null),
     menu = useRef<HTMLDivElement>(null);
-  if (!actions.length) return null;
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        className="btn small ghost icon"
-        title={label}
-        aria-label={label}
-        popoverTarget={id}
-      >
-        ⋯
+      <button ref={button} type="button" className={className} title={label} aria-label={label} popoverTarget={id}>
+        {content}
       </button>
       <div
         ref={menu}
@@ -34,20 +37,38 @@ export function RowMenu({ label, actions }: { label: string; actions: MenuAction
           menu.current.style.left = `${Math.max(8, at.right - size.width)}px`;
         }}
       >
-        {actions.map((action) => (
-          <button
-            key={action.label}
-            type="button"
-            className={action.danger ? 'danger' : undefined}
-            onClick={() => {
-              menu.current?.hidePopover();
-              action.run();
-            }}
-          >
-            {action.label}
-          </button>
-        ))}
+        {children(() => menu.current?.hidePopover())}
       </div>
     </>
+  );
+}
+
+// The less common actions of a row or folder.
+export function RowMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+  if (!actions.length) return null;
+  return (
+    <Popover label={label} content="⋯">
+      {(close) =>
+        actions.map((action) =>
+          action.href ? (
+            <a key={action.label} href={action.href} onClick={close}>
+              {action.label}
+            </a>
+          ) : (
+            <button
+              key={action.label}
+              type="button"
+              className={action.danger ? 'danger' : undefined}
+              onClick={() => {
+                close();
+                action.run?.();
+              }}
+            >
+              {action.label}
+            </button>
+          )
+        )
+      }
+    </Popover>
   );
 }

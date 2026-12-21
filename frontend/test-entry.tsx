@@ -21,7 +21,7 @@ export { shortageDetails } from './printing/PrintDialog';
 import { FileDialog } from './printing/PrinterFilesDialog';
 export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
-export { selectItems, sliceSummary, noFolder } from './library/types';
+export { selectItems, groupItems, sortGroups, duration, sliceSummary, noFolder } from './library/types';
 import { EditDialog, FolderDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';
@@ -166,7 +166,28 @@ import { ShareFields } from './library/ShareDialog';
 export const renderShare = (props: Omit<Parameters<typeof ShareFields>[0], 'change'>) =>
   renderToStaticMarkup(<ShareFields {...props} change={() => {}} />);
 
-export function renderLibraryRow(more: Partial<LibraryItem> = {}) {
+import { SendDialog } from './library/SendDialog';
+import { LibrarySidebar } from './library/LibrarySidebar';
+export { changeTags } from './library/BulkActions';
+export const renderSend = (props: Pick<Parameters<typeof SendDialog>[0], 'item' | 'printers'>) =>
+  renderToStaticMarkup(<SendDialog {...props} close={() => {}} sent={() => {}} />);
+export const renderSidebar = (
+  props: Pick<Parameters<typeof LibrarySidebar>[0], 'items' | 'folders' | 'scope' | 'folder' | 'canFolder'>
+) =>
+  renderToStaticMarkup(
+    <LibrarySidebar
+      {...props}
+      id="places"
+      open
+      seesAll={false}
+      go={() => {}}
+      move={() => {}}
+      create={() => {}}
+      rename={() => {}}
+      remove={() => {}}
+    />
+  );
+export function renderLibraryRow(more: Partial<LibraryItem> = {}, row: Partial<Parameters<typeof LibraryRow>[0]> = {}) {
   return renderToStaticMarkup(
     <table>
       <tbody>
@@ -188,7 +209,9 @@ export function renderLibraryRow(more: Partial<LibraryItem> = {}) {
           versions={() => {}}
           share={() => {}}
           request={() => {}}
+          send={() => {}}
           report={() => {}}
+          {...row}
         />
       </tbody>
     </table>

@@ -12,11 +12,13 @@ export function ShareFields({
   everyone,
   users,
   change,
+  none = i18n.t('Not shared'),
 }: {
   people: Person[];
   everyone: ShareLevel | '';
   users: Record<string, ShareLevel>;
   change: (everyone: ShareLevel | '', users: Record<string, ShareLevel>) => void;
+  none?: string;
 }) {
   const level = (name: string, value: ShareLevel | '', set: (value: ShareLevel | '') => void) => (
     <select
@@ -25,7 +27,7 @@ export function ShareFields({
       value={value}
       onChange={(event) => set(event.target.value as ShareLevel | '')}
     >
-      <option value="">{i18n.t('Not shared')}</option>
+      <option value="">{none}</option>
       <option value="use">{i18n.t('View and use')}</option>
       <option value="edit">{i18n.t('Collaborate')}</option>
     </select>

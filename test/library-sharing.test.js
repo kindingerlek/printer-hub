@@ -307,3 +307,19 @@ test('only admins start with access to other people’s files, and members with 
     []
   );
 });
+
+test('moving a model takes along what was sliced from it and kept beside it', () =>
+  local(async (lib) => {
+    const { id } = await lib.addFromStream('part.stl', body('one'), { ownerId: 'a', folder: 'A' });
+    const add = (name, extra) => lib.addFromStream(name, body(name), { ownerId: 'a', modelId: id, folder: 'A', ...extra });
+    const beside = await add('beside.gcode');
+    const elsewhere = await add('elsewhere.gcode', { folder: 'B' });
+    const others = await add('others.gcode', { ownerId: 'b' });
+    const loose = await add('loose.gcode', { modelId: undefined });
+    lib.update(id, { folder: 'C' });
+    assert.deepEqual([id, beside.id, elsewhere.id, others.id, loose.id].map((i) => lib.get(i).folder), ['C', 'C', 'B', 'A', 'A']);
+    lib.update(id, { folder: '' });
+    assert.deepEqual([lib.get(id).folder, lib.get(beside.id).folder], [undefined, undefined]);
+    lib.update(beside.id, { folder: 'D' });
+    assert.equal(lib.get(id).folder, undefined);
+  }));
