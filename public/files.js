@@ -34,7 +34,7 @@ const Files = (() => {
   // ---- Files on a printer ---------------------------------------------------
 
   function openPrinterFiles(printerId) {
-    window.dispatchEvent(new CustomEvent('hub:open-printer-files', { detail: { printerId, printerName: printerName(printerId), library: library.map(({ id, name, previousNames, thumb }) => ({ id, name, previousNames, thumb })) } }));
+    window.dispatchEvent(new CustomEvent('hub:open-printer-files', { detail: { printerId, printerName: printerName(printerId), library: library.map(({ id, name, previousNames, thumb, version }) => ({ id, name, previousNames, thumb, version })) } }));
   }
 
   // Control and the React file picker share the same upload and slicing flow.
@@ -74,14 +74,14 @@ const Files = (() => {
 
   async function drawNextModelThumb() {
     if (drawingModel || !window.Preview?.thumbnail) return;
-    if (document.body.dataset.role === 'viewer' || location.hash.split('/')[0] !== '#library') return;
-    const m = library.find((i) => i.kind === 'model' && !i.thumb && !modelThumbsTried.has(i.id) && window.Preview.supports(i.name) && i.size <= MAX_MODEL_THUMB);
+    if (location.hash.split('/')[0] !== '#library') return;
+    const m = library.find((i) => i.kind === 'model' && i.can?.edit && !i.thumb && !modelThumbsTried.has(`${i.id}:${i.version}`) && window.Preview.supports(i.name) && i.size <= MAX_MODEL_THUMB);
     if (!m) return;
     drawingModel = true;
-    modelThumbsTried.add(m.id);
+    modelThumbsTried.add(`${m.id}:${m.version}`);
     try {
       const body = await window.Preview.thumbnail(m);
-      const res = await fetch(`/api/library/${enc(m.id)}/thumb`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body });
+      const res = await fetch(`/api/library/${enc(m.id)}/thumb?version=${m.version}`, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body });
       if (!res.ok) throw new Error(`status ${res.status}`);
     } catch (err) {
       console.warn(`No preview for ${m.name}: ${err.message}`);
@@ -94,12 +94,13 @@ const Files = (() => {
   function showImage(item) {
     const source = item.thumb ? item : library.find((s) => s.modelId === item.id && s.thumb);
     if (!source) return toast(t('No preview for {{name}}', { name: item.name }), true);
-    window.dispatchEvent(new CustomEvent('hub:picture', { detail: { name: item.name, id: source.id } }));
+    window.dispatchEvent(new CustomEvent('hub:picture', { detail: { name: item.name, id: source.id, version: source.version } }));
   }
 
   let slicer = { available: false, printers: [] };
 
   async function refreshSlicer() {
+    if (!window.HubCan?.('library:view')) return;
     try { slicer = await api('/api/slicer'); } catch { slicer = { available: false, printers: [] }; }
     window.dispatchEvent(new Event('hub:library'));
   }
@@ -120,6 +121,8 @@ const Files = (() => {
     supportsPreview: (name) => !!window.Preview?.supports(name),
     refreshPreviews: drawNextModelThumb,
   };
+  // Once the user is known, and again every minute.
+  window.addEventListener('hub:chrome', function first() { if (!window.HubChrome.snapshot().user) return; window.removeEventListener('hub:chrome', first); refreshSlicer(); });
   document.addEventListener('DOMContentLoaded', () => { refreshSlicer(); setInterval(refreshSlicer, 60000); });
   return { openPrinterFiles, openPrint, setLibrary, setFolders, renderLibrary, uploadToPrinter, showImage };
 })();

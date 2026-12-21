@@ -1,4 +1,22 @@
 import type { UploadProgressState } from '../components/UploadProgress';
+export const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
+export type ShareLevel = 'use' | 'edit';
+export interface LibraryVersion {
+  version: number;
+  current: boolean;
+  name: string;
+  size: number;
+  sha256: string;
+  thumb: boolean;
+  message: string;
+  by: string | null;
+  at: number;
+  restoredFrom: number | null;
+  pinned: boolean;
+  expiresAt: number | null;
+  removedAt: number | null;
+  prints: { id: string; name: string; ownerName: string | null; removedAt: number | null }[];
+}
 export interface LibraryItem {
   id: string;
   name: string;
@@ -12,6 +30,16 @@ export interface LibraryItem {
   thumb?: boolean;
   modelId?: string;
   addedAt: number;
+  ownerId?: string;
+  ownerName?: string | null;
+  version?: number;
+  versionAt?: number;
+  modelVersion?: number;
+  expiresAt?: number | null;
+  // How the signed-in user got to see it; 'all' is through their permissions.
+  access?: 'owner' | 'edit' | 'use' | 'all';
+  can?: { edit: boolean; share: boolean; versions: boolean; addVersion: boolean };
+  shares?: { everyone?: ShareLevel; users: Record<string, ShareLevel> };
   printerModel?: string;
   slicedFor?: string;
   sentTo?: string[];
@@ -54,6 +82,15 @@ declare global {
     };
   }
 }
+export type LibraryScope = 'mine' | 'shared' | 'others';
+export const inScope = (item: LibraryItem, scope: LibraryScope) =>
+  scope === 'mine'
+    ? !item.access || item.access === 'owner'
+    : scope === 'others'
+      ? item.access === 'all'
+      : item.access === 'use' || item.access === 'edit';
+export const thumbUrl = (item: Pick<LibraryItem, 'id' | 'version'>) =>
+  `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}`;
 export const noFolder = '\0';
 export const within = (item: LibraryItem, folder: string) =>
   item.folder === folder || !!item.folder?.startsWith(`${folder}/`);
@@ -98,8 +135,80 @@ export function selectItems(items: LibraryItem[], folder: string, tags: Set<stri
       (!folder || (folder === noFolder ? !item.folder : within(item, folder))) &&
       [...tags].every((tag) => (item.tags || []).some((value) => value.toLowerCase() === tag)) &&
       (!q ||
-        [item.name, item.printerModel, item.folder, ...(item.tags || [])].some((value) =>
+        [item.name, item.printerModel, item.folder, item.ownerName, ...(item.tags || [])].some((value) =>
           (value || '').toLowerCase().includes(q)
         ))
   );
+}
+
+export type LibraryKind = 'all' | 'model' | 'print';
+// A model with the print files sliced from it, or a print file on its own.
+// `forced`: listed only because of the print files that match, so they show.
+export type LibraryGroup = { item: LibraryItem; prints: LibraryItem[]; forced: boolean };
+const isModel = (item: LibraryItem) => item.kind === 'model';
+export function groupItems(
+  items: LibraryItem[],
+  folder: string,
+  tags: Set<string>,
+  query: string,
+  kind: LibraryKind
+): LibraryGroup[] {
+  const inFolder = selectItems(items, folder, new Set(), ''),
+    matched = new Set(selectItems(items, folder, tags, query)),
+    models = new Set(inFolder.filter(isModel).map((item) => item.id)),
+    sliced = new Map<string, LibraryItem[]>();
+  for (const item of items) if (item.modelId) sliced.set(item.modelId, [...(sliced.get(item.modelId) || []), item]);
+  const groups: LibraryGroup[] = [];
+  for (const item of inFolder) {
+    if (isModel(item)) {
+      if (kind === 'print') continue;
+      const prints = sliced.get(item.id) || [];
+      if (matched.has(item)) groups.push({ item, prints, forced: false });
+      else if (kind === 'all') {
+        const hits = selectItems(prints, '', tags, query);
+        if (hits.length) groups.push({ item, prints: hits, forced: true });
+      }
+    } else if (matched.has(item) && kind !== 'model' && (kind === 'print' || !models.has(item.modelId || '')))
+      groups.push({ item, prints: [], forced: false });
+  }
+  return groups;
+}
+
+export type LibrarySort = { by: 'date' | 'name' | 'size' | 'time'; desc: boolean };
+// "1d 2h 5m" in seconds, or null.
+export function duration(value?: string) {
+  const units: Record<string, number> = { d: 86400, h: 3600, m: 60, s: 1 };
+  const parts = [...(value || '').matchAll(/(\d+)\s*([dhms])/gi)];
+  return parts.length ? parts.reduce((sum, part) => sum + Number(part[1]) * units[part[2].toLowerCase()], 0) : null;
+}
+export function sortGroups(groups: LibraryGroup[], sort: LibrarySort): LibraryGroup[] {
+  const value = ({ item, prints }: LibraryGroup) => {
+    if (sort.by === 'size') return item.size || 0;
+    if (sort.by === 'date') return Math.max(...[item, ...prints].map((entry) => entry.versionAt || entry.addedAt));
+    const times = [item, ...prints].map((entry) => duration(entry.estimate)).filter((time) => time !== null);
+    return times.length ? Math.max(...times) : null;
+  };
+  const direction = sort.desc ? -1 : 1;
+  const compare = (a: LibraryGroup, b: LibraryGroup) => {
+    if (sort.by !== 'name') {
+      const x = value(a),
+        y = value(b);
+      // What has no print time goes last either way.
+      if (x === null || y === null) {
+        if (x !== y) return x === null ? 1 : -1;
+      } else if (x !== y) return (x - y) * direction;
+    }
+    const names = a.item.name.localeCompare(b.item.name, undefined, { sensitivity: 'base', numeric: true });
+    return sort.by === 'name' ? names * direction : names;
+  };
+  const single = (item: LibraryItem) => ({ item, prints: [], forced: false });
+  return groups
+    .map((group) => ({
+      ...group,
+      prints: group.prints
+        .map(single)
+        .sort(compare)
+        .map((entry) => entry.item),
+    }))
+    .sort(compare);
 }

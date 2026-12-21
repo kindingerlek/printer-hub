@@ -1,19 +1,37 @@
 import i18n from '../i18n';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
-import { bytes, sliceSummary } from './types';
+import { Icon } from './LibrarySidebar';
+import { RowMenu } from './RowMenu';
+import { canPrint, fit, sendItem, suggested } from './SendDialog';
+import type { MenuAction } from './RowMenu';
+import { bytes, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem, Printer, Slicer } from './types';
 
 type Props = {
   item: LibraryItem;
   items: LibraryItem[];
+  // The print files listed under this model, and whether they show.
+  prints?: LibraryItem[];
+  expanded?: boolean;
+  toggle?: () => void;
+  child?: boolean;
+  selected?: boolean;
+  select?: () => void;
+  // What dragging this row moves.
+  dragging?: string[];
   printers: Printer[];
   slicer: Slicer;
   folder: string;
   tags: Set<string>;
   toggleTag: (tag: string) => void;
   edit: (item: LibraryItem) => void;
+  versions: (item: LibraryItem) => void;
+  share: (item: LibraryItem) => void;
+  request: (item: LibraryItem) => void;
+  send: (item: LibraryItem) => void;
   report: (message: string, bad?: boolean) => void;
 };
 function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle: () => void }) {
@@ -27,23 +45,6 @@ function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle
     >
       {tag}
     </button>
-  );
-}
-export function TagList({
-  tags,
-  selected,
-  toggle,
-}: {
-  tags: string[];
-  selected: Set<string>;
-  toggle: (tag: string) => void;
-}) {
-  return (
-    <>
-      {tags.map((tag) => (
-        <Tag key={tag.toLowerCase()} tag={tag} selected={selected.has(tag.toLowerCase())} toggle={() => toggle(tag)} />
-      ))}
-    </>
   );
 }
 function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] }) {
@@ -61,72 +62,77 @@ function Thumbnail({ item, items }: { item: LibraryItem; items: LibraryItem[] })
       onClick={() => window.LibraryBridge.preview(item)}
     >
       {source ? (
-        <img className="lib-thumb" src={`/api/library/${encodeURIComponent(source.id)}/thumb`} alt="" loading="lazy" />
+        <img className="lib-thumb" src={thumbUrl(source)} alt="" loading="lazy" draggable={false} />
       ) : (
         <span className="lib-thumb empty">{/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase() || ''}</span>
       )}
     </button>
   );
 }
-const fit = (item: LibraryItem, id: string) => item.fits?.[id] || { ok: true, unknown: true };
-function suggested(item: LibraryItem, printers: Printer[]) {
-  const model = (item.printerModel || '').toLowerCase();
-  return (
-    printers.find((p) => fit(item, p.id).ok && !fit(item, p.id).unknown) ||
-    printers.find(
-      (p) =>
-        model &&
-        p.model &&
-        (model.includes(p.model.toLowerCase()) || p.model.toLowerCase().includes(model)) &&
-        fit(item, p.id).ok
-    ) ||
-    printers.find((p) => model.includes('kobra') && p.type === 'anycubic' && fit(item, p.id).ok) ||
-    printers.find(
-      (p) =>
-        (model.includes('flashforge') || model.includes('adventurer')) && p.type === 'flashforge' && fit(item, p.id).ok
-    ) ||
-    printers.find((p) => fit(item, p.id).ok)
-  );
-}
-export function LibraryRow({ item, items, printers, slicer, folder, tags, toggleTag, edit, report }: Props) {
+export function LibraryRow({
+  item,
+  items,
+  prints = [],
+  expanded = false,
+  toggle,
+  child = false,
+  selected = false,
+  select,
+  dragging,
+  printers,
+  slicer,
+  folder,
+  tags,
+  toggleTag,
+  edit,
+  versions,
+  share,
+  request,
+  send,
+  report,
+}: Props) {
   const model = item.kind === 'model',
-    [selected, setSelected] = useState(() => suggested(item, printers)?.id || ''),
     [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!printers.some((p) => p.id === selected && fit(item, p.id).ok))
-      setSelected(suggested(item, printers)?.id || '');
-  }, [item, printers, selected]);
-  const printer = printers.find((entry) => entry.id === selected),
-    compatible = fit(item, selected).ok;
-  const canSend = compatible && !!printer?.online && !!printer.capabilities?.files;
-  const canPrint = canSend && !!printer && ['idle', 'completed'].includes(printer.status);
-  const reason = !compatible
-    ? `This file ${fit(item, selected).reason}`
-    : printer && !canPrint
-      ? `${printer.name} is ${printer.online ? printer.status : 'offline'}`
-      : '';
+  const canEdit = !!item.can?.edit,
+    mine = !item.access || item.access === 'owner',
+    canStart = may('print:start'),
+    canSlice = may('library:slice');
+  const compatible = printers.some((entry) => fit(item, entry.id).ok);
   const printerName = (id?: string) => printers.find((p) => p.id === id)?.name || id || '—';
   const source = item.modelId && items.find((entry) => entry.id === item.modelId);
-  const slices = items.filter((entry) => entry.modelId === item.id);
-  const send = async (print: boolean) => {
+  const blocked = model
+    ? slicer.available
+      ? ''
+      : i18n.t('The slicer service is not running')
+    : compatible
+      ? ''
+      : i18n.t('Not sliced for any of your printers');
+  // With a single printer that is ready there is nothing to choose.
+  const print = async () => {
+    const only = printers.length === 1 ? suggested(item, printers) : undefined;
+    if (!only || !canPrint(item, only)) return send(item);
     setBusy(true);
     try {
-      if (!print || !(item.sentTo || []).includes(selected)) {
-        await api(`/api/library/${encodeURIComponent(item.id)}/send`, 'POST', { printerId: selected });
-        report(i18n.t('Sent to {{name}}', { name: printerName(selected) }));
-      }
-      if (print) window.PrinterFilesBridge.openPrint(selected, item.name);
+      await sendItem(item, only, true);
+      window.PrinterFilesBridge.openPrint(only.id, item.name);
     } catch (err) {
       report((err as Error).message, true);
     } finally {
       setBusy(false);
     }
   };
+  const start = () => {
+    if (blocked) report(blocked, true);
+    else if (model) window.LibraryBridge.slice(item);
+    else if (!busy) void print();
+  };
   const remove = async () => {
     if (
       !confirm(
         model
-          ? i18n.t('Delete {{name}}? Its sliced print files stay in the library.', { name: item.name })
+          ? i18n.t('Delete {{name}} and all its versions? Its sliced print files stay in the library.', {
+              name: item.name,
+            })
           : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name })
       )
     )
@@ -137,25 +143,42 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
       report((err as Error).message, true);
     }
   };
+  const day = (time: number) =>
+    new Date(time).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' });
+  const outdated = !!source && !!item.modelVersion && item.modelVersion !== source.version;
+  const actions: MenuAction[] = [
+    ...(model && window.LibraryBridge?.supportsPreview(item.name)
+      ? [{ label: i18n.t('Preview'), run: () => window.LibraryBridge.preview(item) }]
+      : []),
+    { label: i18n.t('Download'), href: `/api/library/${encodeURIComponent(item.id)}/download` },
+    ...(item.can?.versions && !item.modelId ? [{ label: i18n.t('Versions…'), run: () => versions(item) }] : []),
+    ...(item.can?.share ? [{ label: i18n.t('Share…'), run: () => share(item) }] : []),
+    ...(may('print:submit') ? [{ label: i18n.t('Request print…'), run: () => request(item) }] : []),
+    ...(canEdit
+      ? [
+          { label: i18n.t(mine ? 'Rename, move or tag…' : 'Rename or tag…'), run: () => edit(item) },
+          { label: i18n.t('Delete…'), run: () => void remove(), danger: true },
+        ]
+      : []),
+  ];
   const info = [
+    !mine && item.ownerName && i18n.t('From {{name}}', { name: item.ownerName }),
     !folder && item.folder,
     model
       ? i18n.t('Added {{date}}', {
-          date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          }),
+          date: day(item.addedAt),
         })
-      : source
-        ? i18n.t('Sliced from {{name}}', { name: source.name })
+      : source && (!child || outdated)
+        ? outdated
+          ? i18n.t('Sliced from version {{number}} of {{name}}, now replaced', {
+              number: item.modelVersion,
+              name: source.name,
+            })
+          : i18n.t('Sliced from {{name}}', { name: source.name })
         : i18n.t('Added {{date}}', {
-            date: new Date(item.addedAt).toLocaleDateString(i18n.language, {
-              month: 'short',
-              day: 'numeric',
-              year: 'numeric',
-            }),
+            date: day(item.addedAt),
           }),
+    item.expiresAt && i18n.t('deleted on {{date}}', { date: day(item.expiresAt) }),
     !model && item.copies && item.copies > 1 && i18n.t('{{count}} copies', { count: item.copies }),
     !model && item.material,
     !model && item.grams && `${Math.round(item.grams)} g`,
@@ -173,14 +196,30 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
   ]
     .filter(Boolean)
     .join(' · ');
+  const madeFor = model
+    ? [...new Set(prints.map((entry) => printerName(entry.slicedFor)).filter((name) => name !== '—'))].join(', ')
+    : item.printerModel || (item.slicedFor ? printerName(item.slicedFor) : '');
+  const version = `v${item.version}`,
+    versionTitle = i18n.t('Version {{number}}', { number: item.version });
   return (
     <tr
-      draggable
+      className={[child && 'lib-child', selected && 'lib-selected'].filter(Boolean).join(' ') || undefined}
+      draggable={canEdit && mine}
       onDragStart={(event) => {
-        event.dataTransfer.setData('application/x-lib-item', item.id);
+        event.dataTransfer.setData('application/x-lib-item', JSON.stringify(dragging || [item.id]));
         event.dataTransfer.effectAllowed = 'move';
       }}
     >
+      <td className="lib-check">
+        {select && (
+          <input
+            type="checkbox"
+            checked={selected}
+            aria-label={i18n.t('Select {{name}}', { name: item.name })}
+            onChange={select}
+          />
+        )}
+      </td>
       <td
         className="item lib-item"
         title={[
@@ -196,22 +235,50 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
         <div className="lib-row">
           <Thumbnail item={item} items={items} />
           <span className="lib-text">
-            <button
-              type="button"
-              className="lib-name lib-name-btn"
-              title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
-              onClick={() => {
-                if (model) {
-                  if (slicer.available) window.LibraryBridge.slice(item);
-                  else report(i18n.t('The slicer service is not running'), true);
-                } else if (canPrint && !busy) void send(true);
-                else report(reason || i18n.t('This file can’t be printed right now'), true);
-              }}
-            >
-              {item.name}
-            </button>
-            <span className="lib-sub">{info}</span>
+            <span className="lib-title">
+              <button
+                type="button"
+                className="lib-name lib-name-btn"
+                disabled={model ? !canSlice : !canStart}
+                title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
+                onClick={start}
+              >
+                {item.name}
+              </button>
+              {(item.version || 1) > 1 &&
+                (item.can?.versions && !item.modelId ? (
+                  <button
+                    type="button"
+                    className="lib-mark"
+                    title={versionTitle}
+                    aria-label={versionTitle}
+                    onClick={() => versions(item)}
+                  >
+                    {version}
+                  </button>
+                ) : (
+                  <span className="lib-mark" title={versionTitle}>
+                    {version}
+                  </span>
+                ))}
+              {item.shares && (
+                <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+                  <Icon name="people" />
+                </span>
+              )}
+            </span>
+            <span className="lib-sub">
+              {info}
+              <span className="lib-narrow">
+                {['', madeFor, bytes(item.size)].filter((part, index) => !index || part).join(' · ')}
+              </span>
+            </span>
             <span className="lib-row-tags">
+              {!!prints.length && toggle && (
+                <button type="button" className="lib-expand" aria-expanded={expanded} onClick={toggle}>
+                  <span aria-hidden="true">▸</span> {i18n.t('{{count}} print files', { count: prints.length })}
+                </button>
+              )}
               {item.colors &&
                 item.colors.length > 1 &&
                 item.colors.map((color) => (
@@ -222,97 +289,30 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
                     style={{ background: color.color }}
                   />
                 ))}
-              <TagList tags={item.tags || []} selected={tags} toggle={toggleTag} />
+              {(item.tags || []).map((tag) => (
+                <Tag
+                  key={tag.toLowerCase()}
+                  tag={tag}
+                  selected={tags.has(tag.toLowerCase())}
+                  toggle={() => toggleTag(tag)}
+                />
+              ))}
             </span>
           </span>
         </div>
       </td>
-      <td className="nowrap">
-        {model
-          ? slices.length
-            ? [...new Set(slices.map((slice) => printerName(slice.slicedFor)))]
-                .map((name) => `${name} (${slices.filter((slice) => printerName(slice.slicedFor) === name).length})`)
-                .join(', ')
-            : '—'
-          : item.printerModel || (item.slicedFor ? printerName(item.slicedFor) : '—')}
+      <td className="lib-made-for" title={madeFor}>
+        {madeFor || '—'}
       </td>
-      <td className="num nowrap">{bytes(item.size)}</td>
+      <td className="num nowrap lib-size">{bytes(item.size)}</td>
       <td className="actions">
         <div className="row-actions">
-          {model ? (
-            <>
-              {window.LibraryBridge.supportsPreview(item.name) && (
-                <Button size="small" onClick={() => window.LibraryBridge.preview(item)}>
-                  {i18n.t('Preview')}
-                </Button>
-              )}
-              <Button
-                size="small"
-                variant="primary"
-                disabled={!slicer.available}
-                title={slicer.available ? '' : i18n.t('The slicer service is not running')}
-                onClick={() => window.LibraryBridge.slice(item)}
-              >
-                {i18n.t('Slice…')}
-              </Button>
-            </>
-          ) : (
-            <>
-              <select
-                className="small"
-                aria-label={i18n.t('Printer')}
-                value={selected}
-                disabled={!selected}
-                onChange={(event) => setSelected(event.target.value)}
-              >
-                {printers.map((p) => (
-                  <option key={p.id} value={p.id} disabled={!fit(item, p.id).ok}>
-                    {fit(item, p.id).ok ? p.name : i18n.t('{{name}} (sliced for another printer)', { name: p.name })}
-                  </option>
-                ))}
-              </select>
-              <Button size="small" disabled={!canSend || busy} title={reason} onClick={() => void send(false)}>
-                {i18n.t('Send')}
-              </Button>
-              <Button
-                size="small"
-                variant="primary"
-                disabled={!canPrint || busy}
-                title={reason}
-                onClick={() => void send(true)}
-              >
-                {i18n.t('Print…')}
-              </Button>
-            </>
+          {(model ? canSlice : canStart) && (
+            <Button size="small" variant="primary" disabled={!!blocked || busy} title={blocked} onClick={start}>
+              {model ? i18n.t('Slice…') : i18n.t('Print…')}
+            </Button>
           )}
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={i18n.t('Rename, move or tag')}
-            aria-label={i18n.t('Edit {{name}}', { name: item.name })}
-            onClick={() => edit(item)}
-          >
-            ✎
-          </Button>
-          <a
-            className="btn small ghost icon"
-            title={i18n.t('Download')}
-            aria-label={i18n.t('Download {{name}}', { name: item.name })}
-            href={`/api/library/${encodeURIComponent(item.id)}/download`}
-          >
-            ⤓
-          </a>
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={model ? i18n.t('Delete model') : i18n.t('Delete from library')}
-            aria-label={i18n.t('Delete {{name}}', { name: item.name })}
-            onClick={() => void remove()}
-          >
-            ✕
-          </Button>
+          <RowMenu label={i18n.t('More actions for {{name}}', { name: item.name })} actions={actions} />
         </div>
       </td>
     </tr>

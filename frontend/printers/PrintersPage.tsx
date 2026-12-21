@@ -1,4 +1,6 @@
 import i18n from '../i18n';
+import { can, currentUser } from '../permissions';
+import type { User } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -66,7 +68,7 @@ function duration(seconds?: number) {
 }
 const degree = (value?: number) => (value == null ? '—' : `${Math.round(value)}°`);
 
-export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly: boolean }) {
+export function PrinterCard({ printer, user }: { printer: Printer; user: User | null }) {
   const element = useRef<HTMLElement>(null),
     [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
@@ -195,27 +197,30 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
           )}
           {(printer.error || error) && <p className="err">{printer.error || error}</p>}
           <div className="actions">
-            {online && caps.pause && ['printing', 'heating'].includes(state) && (
+            {online && can(user, 'print:control') && caps.pause && ['printing', 'heating'].includes(state) && (
               <Button className="act-pause" disabled={!!busy} onClick={() => void run('pause')}>
                 {i18n.t('Pause')}
               </Button>
             )}
-            {online && caps.resume && state === 'paused' && (
+            {online && can(user, 'print:control') && caps.resume && state === 'paused' && (
               <Button variant="primary" className="act-resume" disabled={!!busy} onClick={() => void run('resume')}>
                 {i18n.t('Resume')}
               </Button>
             )}
-            {online && caps.cancel && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
-              <Button
-                variant="danger"
-                className="act-cancel"
-                disabled={!!busy}
-                onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
-              >
-                {i18n.t('Cancel')}
-              </Button>
-            )}
-            {online && state === 'completed' && (
+            {online &&
+              can(user, 'print:cancel') &&
+              caps.cancel &&
+              ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
+                <Button
+                  variant="danger"
+                  className="act-cancel"
+                  disabled={!!busy}
+                  onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
+                >
+                  {i18n.t('Cancel')}
+                </Button>
+              )}
+            {online && can(user, 'print:control') && state === 'completed' && (
               <Button
                 className="act-clear"
                 title={i18n.t('The plate is clear: mark the printer ready for the next print')}
@@ -225,7 +230,7 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
                 {i18n.t('Clear')}
               </Button>
             )}
-            {online && caps.files && ['idle', 'completed'].includes(state) && (
+            {online && can(user, 'print:start') && caps.files && ['idle', 'completed'].includes(state) && (
               <Button
                 variant="primary"
                 className="act-print"
@@ -240,13 +245,13 @@ export function PrinterCard({ printer, readOnly }: { printer: Printer; readOnly:
                 type="button"
                 role="switch"
                 aria-checked={!!printer.light}
-                tabIndex={readOnly ? -1 : 0}
+                tabIndex={can(user, 'printers:light') ? 0 : -1}
                 title={
                   printer.light
                     ? i18n.t('Light is on. Click to turn it off.')
                     : i18n.t('Light is off. Click to turn it on.')
                 }
-                disabled={!!busy}
+                disabled={!!busy || !can(user, 'printers:light')}
                 onClick={() => void run('light', { on: !printer.light })}
               >
                 <span className="switch-track" aria-hidden="true" />
@@ -271,12 +276,11 @@ export function PrintersPage() {
     setItems(window.PrinterDashboard.list());
     return () => window.removeEventListener('hub:printers', update);
   }, []);
-  const role = document.body.dataset.role || '',
-    readOnly = ['viewer', 'member'].includes(role);
+  const user = currentUser();
   if (!items.length)
     return (
       <div className="grid-empty">
-        {role === 'admin' ? (
+        {can(user, 'printers:manage') ? (
           <>
             <h2>{i18n.t('Connect your first printer')}</h2>
             <p>
@@ -291,7 +295,7 @@ export function PrintersPage() {
         ) : (
           <>
             <h2>{i18n.t('No printers yet')}</h2>
-            <p>{i18n.t('An admin needs to add printers in Settings.')}</p>
+            <p>{i18n.t('No printer has been added or shared with you.')}</p>
           </>
         )}
       </div>
@@ -299,7 +303,7 @@ export function PrintersPage() {
   return (
     <>
       {items.map((printer) => (
-        <PrinterCard key={printer.id} printer={printer} readOnly={readOnly} />
+        <PrinterCard key={printer.id} printer={printer} user={user} />
       ))}
     </>
   );

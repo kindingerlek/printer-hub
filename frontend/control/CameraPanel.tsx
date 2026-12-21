@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useRef, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { FullscreenButton } from '../components/FullscreenButton';
 import type { ControlPrinter } from './types';
 
@@ -62,25 +63,27 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
       <div ref={cam} className={`cam ctl-cam${crop ? ' editing-crop' : ''}`}>
         <div className="cam-empty">{i18n.t('No camera')}</div>
         <FullscreenButton onClick={() => window.ControlBridge.fullscreen()} />
-        <button
-          className="cam-crop"
-          type="button"
-          title={i18n.t('Show only part of the camera image, e.g. the build plate')}
-          onClick={() => {
-            const box = cam.current && cameraFrame(cam.current);
-            if (!box) {
-              setError(i18n.t('Wait for the camera picture first'));
-              return;
-            }
-            setError('');
-            setFrame(box);
-            setCrop(printer.cameraCrop ? { ...printer.cameraCrop } : full);
-            window.ControlBridge.editingCrop(true);
-            window.ControlBridge.applyCrop(null);
-          }}
-        >
-          {i18n.t('Crop')}
-        </button>
+        {may('printers:manage') && (
+          <button
+            className="cam-crop"
+            type="button"
+            title={i18n.t('Show only part of the camera image, e.g. the build plate')}
+            onClick={() => {
+              const box = cam.current && cameraFrame(cam.current);
+              if (!box) {
+                setError(i18n.t('Wait for the camera picture first'));
+                return;
+              }
+              setError('');
+              setFrame(box);
+              setCrop(printer.cameraCrop ? { ...printer.cameraCrop } : full);
+              window.ControlBridge.editingCrop(true);
+              window.ControlBridge.applyCrop(null);
+            }}
+          >
+            {i18n.t('Crop')}
+          </button>
+        )}
         {crop && frame && (
           <div
             className="crop-editor"

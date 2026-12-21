@@ -10,6 +10,7 @@ interface Storage {
   other: { bytes: number };
   total: number;
   disk: { size: number; free: number } | null;
+  users?: { id: string; username: string | null; count: number; bytes: number }[];
 }
 const bytes = (n: number) =>
   n >= 1073741824
@@ -126,6 +127,28 @@ export function StoragePage() {
           </tbody>
         </table>
       </div>
+      {!!storage?.users?.length && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{i18n.t('Library by user')}</th>
+                <th className="num">{i18n.t('Items')}</th>
+                <th className="num">{i18n.t('Size on disk')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {storage.users.map((user) => (
+                <tr key={user.id}>
+                  <td>{user.username || i18n.t('No owner')}</td>
+                  <td className="num">{user.count.toLocaleString()}</td>
+                  <td className="num nowrap">{bytes(user.bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <p className="dlg-hint">
         {i18n.t("Measured on the disk that holds the hub's data. In Docker, that's the disk behind its volume.")}
       </p>

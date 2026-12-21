@@ -29,6 +29,18 @@ const {
   renderPrinterFiles,
 } = componentModule.exports;
 
+// Components ask the signed-in user what they may do.
+const signedIn = (role, render) => {
+  const before = global.window;
+  global.window = { ...before, HubChrome: { snapshot: () => ({ user: { id: 'u', username: 'u', role } }) } };
+  try {
+    return render();
+  } finally {
+    if (before) global.window = before;
+    else delete global.window;
+  }
+};
+
 test('request cards show available G-code estimates', () => {
   const item = {
     id: 'request',
@@ -214,7 +226,7 @@ test('timelapses page renders its empty state', () => {
 test('printer card renders simulated job status and actions', () => {
   global.window = { PrinterDashboard: { recording: () => false } };
   try {
-    const html = renderPrinter();
+    const html = renderPrinter({ id: 'op', role: 'operator', username: 'op' });
     assert.match(html, /Simulated printer/);
     assert.match(html, /part.gcode/);
     assert.match(html, /35%/);
@@ -241,7 +253,7 @@ test('print options explain each slot problem independently', () => {
 });
 
 test('printer file picker renders upload, filtering and confirmation options', () => {
-  const html = renderPrinterFiles();
+  const html = signedIn('operator', renderPrinterFiles);
   assert.match(html, /Files on Simulator/);
   assert.match(html, /Upload from computer/);
   assert.match(html, /Print after upload/);
@@ -317,10 +329,20 @@ test('library edit and folder dialogs expose file metadata and folder context', 
 });
 
 test('library does not enable sending a file to an incompatible simulated printer', () => {
-  const html = componentModule.exports.renderLibraryRow();
-  assert.match(html, /sliced for another printer/);
-  assert.match(html, /disabled=""[^>]*>Send/);
+  assert.doesNotMatch(
+    signedIn('viewer', () => componentModule.exports.renderLibraryRow()),
+    />Print…<|Delete/
+  );
+  const html = signedIn('operator', () => componentModule.exports.renderLibraryRow());
   assert.match(html, /disabled=""[^>]*>Print/);
+  const dialog = componentModule.exports.renderSend({
+    item: { id: 'one', name: 'part.gcode', addedAt: 0, fits: { sim: { ok: false, reason: 'no' } } },
+    printers: [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
+  });
+  assert.match(dialog, /type="radio"[^>]*disabled=""/);
+  assert.match(dialog, /sliced for another printer/);
+  assert.match(dialog, /disabled=""[^>]*>Only send/);
+  assert.match(dialog, /disabled=""[^>]*>Print/);
 });
 
 test('printer control locks movement during simulated printing and for read-only users', () => {
@@ -551,7 +573,7 @@ test('Portuguese translations cover navigation, printer controls and request dia
     assert.match(renderHeader('admin', 'printers'), /Produção/);
     assert.match(renderHeader('admin', 'printers'), /Gestão/);
     assert.match(renderHeader('admin', 'printers'), /Configurações/);
-    const printer = renderPrinter();
+    const printer = renderPrinter({ id: 'op', role: 'operator', username: 'op' });
     assert.match(printer, /Imprimindo/);
     assert.match(printer, />Pausar</);
     assert.match(printer, />Cancelar</);
@@ -582,9 +604,9 @@ test('shortage preview combines colors on the same roll and respects remaining b
 });
 
 test('statement shares settings navigation and uses a labelled spool dialog', () => {
-  const { settings, statement, spool } = componentModule.exports.renderStatementControls([
-    { id: 'a', username: 'Ana' },
-  ]);
+  const { settings, statement, spool } = signedIn('admin', () =>
+    componentModule.exports.renderStatementControls([{ id: 'a', username: 'Ana' }])
+  );
   for (const markup of [settings, statement]) assert.match(markup, /<nav class="seg settings-tabs"/);
   assert.match(settings, /href="#settings\/printers" aria-current="page"/);
   assert.match(settings, /href="#settings\/users"/);
@@ -738,4 +760,213 @@ test('purchase summary keeps recorded buyers, purchase price and contributions d
   assert.match(summary, /Who bought it.*Alice, Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
   assert.doesNotMatch(summary, /Carol/);
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
+});
+
+test('navigation follows custom permissions rather than the role', () => {
+  const { renderHeader } = componentModule.exports;
+  const none = renderHeader('admin', 'account', { claims: {}, printers: 'all' });
+  assert.doesNotMatch(none, /data-menu-trigger|#settings/);
+  const storage = renderHeader('member', 'storage', { claims: { 'storage:view': 'all' }, printers: 'all' });
+  assert.match(storage, /href="#storage" aria-current="true"/);
+  assert.doesNotMatch(storage, /data-menu-trigger/);
+});
+
+test('printer card shows only the actions a user was given', () => {
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    const user = {
+      id: 'a',
+      username: 'a',
+      role: 'member',
+      permissions: { claims: { 'printers:view': 'all' }, printers: 'all' },
+    };
+    assert.doesNotMatch(renderPrinter(user), />Pause<|>Cancel</);
+    user.permissions.claims['print:cancel'] = 'all';
+    assert.match(renderPrinter(user), />Cancel</);
+    assert.doesNotMatch(renderPrinter(user), />Pause</);
+  } finally {
+    delete global.window;
+  }
+});
+
+test('permission editor groups every claim and reports changes in words', () => {
+  const { renderPermissionGroups, describeChange } = componentModule.exports;
+  const { CLAIMS, GROUPS } = require('../lib/permissions');
+  const html = renderPermissionGroups({ 'requests:view': 'own', 'print:submit': 'all' });
+  assert.equal((html.match(/<details/g) || []).length, GROUPS.length);
+  assert.doesNotMatch(html, /<details[^>]* open/);
+  assert.equal((html.match(/type="checkbox"/g) || []).length, CLAIMS.length);
+  assert.equal((html.match(/checked=""/g) || []).length, 2);
+  assert.match(html, /<option value="own" selected="">Own only/);
+  const lines = describeChange(
+    {
+      before: { role: 'member', claims: { 'requests:view': 'own' }, printers: 'all' },
+      after: { role: 'member', claims: { 'requests:view': 'all', 'queue:view': 'own' }, printers: ['x'] },
+    },
+    [{ id: 'x', name: 'Printer X' }]
+  );
+  assert.deepEqual(lines, ['+ View requests (All)', '+ View the queue (Own only)', 'Printers: Printer X']);
+});
+
+test('every permission text is translated', () => {
+  const { GROUPS } = require('../lib/permissions');
+  const pt = require('../locales/pt-BR.json');
+  for (const group of GROUPS)
+    for (const { label, description } of [group, ...group.claims])
+      for (const text of [label, description]) if (text) assert.ok(pt[text], text);
+});
+
+test('user editor offers only the sections the signed-in user may change', () => {
+  const { userSections, renderUserNav } = componentModule.exports;
+  const as = (claims) => ({ id: 'me', username: 'me', role: 'member', permissions: { claims, printers: 'all' } });
+  const admin = { id: 'a', username: 'a', role: 'admin' },
+    plain = { id: 'b', username: 'b', role: 'member', permissions: { claims: {}, printers: [] } };
+  assert.deepEqual(userSections(admin, plain), ['general', 'permissions', 'security', 'history']);
+  assert.deepEqual(userSections(as({ 'users:manage': 'all' }), plain), ['general', 'security']);
+  assert.deepEqual(userSections(as({ 'users:manage': 'all' }), admin), []);
+  assert.deepEqual(userSections(as({ 'permissions:manage': 'all' }), admin), ['permissions', 'history']);
+  const nav = renderUserNav({
+    user: plain,
+    allowed: ['general', 'security'],
+    current: 'security',
+    unsaved: { general: true },
+  });
+  assert.match(nav, /href="#settings\/users\/b\/security" aria-current="page"/);
+  assert.equal((nav.match(/Unsaved changes" title/g) || []).length, 1);
+  assert.doesNotMatch(nav, /Permissions/);
+});
+
+test('library row offers only what the user may do with that file', () => {
+  const { renderLibraryRow, inScope } = componentModule.exports;
+  const row = (more) => signedIn('operator', () => renderLibraryRow({ version: 3, ...more }));
+  const all = { edit: true, share: true, versions: true, addVersion: true },
+    none = { edit: false, share: false, versions: false, addVersion: false };
+  const mine = row({ access: 'owner', can: all, ownerName: 'me', shares: { users: { a: 'use' } } });
+  for (const label of ['Versions…', 'Share…', 'Rename, move or tag…', 'Delete…', 'Download'])
+    assert.ok(mine.includes(`>${label}<`), label);
+  assert.match(mine, /aria-label="Shared"/);
+  assert.match(mine, /<button[^>]*title="Version 3"[^>]*>v3</);
+  assert.doesNotMatch(mine, /From me/);
+  const theirs = row({ access: 'use', can: none, ownerName: 'ana' });
+  assert.match(theirs, /From ana/);
+  assert.match(theirs, /<span class="lib-mark" title="Version 3">v3</);
+  assert.match(theirs, /Request print…/);
+  assert.doesNotMatch(theirs, /Versions…|Share…|Rename|Delete…/);
+  assert.deepEqual(
+    ['owner', 'edit', 'use', 'all'].map((access) =>
+      ['mine', 'shared', 'others'].find((scope) => inScope({ access }, scope))
+    ),
+    ['mine', 'shared', 'shared', 'others']
+  );
+});
+
+test('library shows print files under their model, sorted and filtered', () => {
+  const { groupItems, sortGroups, duration } = componentModule.exports;
+  const files = [
+    { id: 'm', name: 'box.stl', kind: 'model', folder: 'A', addedAt: 1, size: 5 },
+    { id: 'p', name: 'box_plate.gcode', kind: 'print', modelId: 'm', folder: 'B', tags: ['PETG'], addedAt: 9, estimate: '1h 5m' },
+    { id: 'q', name: 'box_two.gcode', kind: 'print', modelId: 'm', folder: 'A', addedAt: 2, estimate: '2h' },
+    { id: 'l', name: 'loose.gcode', kind: 'print', modelId: 'gone', addedAt: 5, size: 9 },
+  ];
+  const list = (...args) =>
+    groupItems(files, ...args).map(({ item, prints, forced }) => [item.id, prints.map((p) => p.id).join(''), forced]);
+  const none = new Set();
+  assert.deepEqual(list('', none, '', 'all'), [['m', 'pq', false], ['l', '', false]]);
+  // Browsing a folder that holds only the print file still finds it.
+  assert.deepEqual(list('B', none, '', 'all'), [['p', '', false]]);
+  // A match among the print files brings their model, with only what matches.
+  assert.deepEqual(list('', new Set(['petg']), '', 'all'), [['m', 'p', true]]);
+  assert.deepEqual(list('', none, '', 'model'), [['m', 'pq', false]]);
+  assert.deepEqual(list('', none, '', 'print').map(([id]) => id), ['p', 'q', 'l']);
+  const order = (by, desc) => sortGroups(groupItems(files, '', none, '', 'all'), { by, desc });
+  assert.deepEqual(order('date', true)[0].prints.map((p) => p.id), ['p', 'q']);
+  assert.equal(order('date', true)[0].item.id, 'm');
+  assert.equal(order('size', true)[0].item.id, 'l');
+  assert.equal(order('name', true)[0].item.id, 'l');
+  // No print time goes last in both directions.
+  for (const desc of [true, false]) assert.equal(order('time', desc)[1].item.id, 'l');
+  assert.equal(duration('1d 2h 5m'), 93900);
+  assert.equal(duration('unknown'), null);
+});
+
+test('library sidebar marks one place and counts every kind of file', () => {
+  const html = componentModule.exports.renderSidebar({
+    items: [
+      { id: 'm', name: 'a.stl', kind: 'model', folder: 'A/B', addedAt: 1 },
+      { id: 'p', name: 'a.gcode', kind: 'print', addedAt: 1 },
+      { id: 's', name: 's.gcode', kind: 'print', access: 'use', addedAt: 1 },
+    ],
+    folders: ['A', 'A/B'],
+    scope: 'mine',
+    folder: 'A/B',
+    canFolder: true,
+  });
+  assert.equal((html.match(/aria-current="true"/g) || []).length, 1);
+  assert.match(html, /My files<\/span><span class="count">2</);
+  assert.match(html, /Shared with me<\/span><span class="count">1</);
+  assert.match(html, /aria-label="Actions for folder A\/B"/);
+  assert.match(html, /aria-label="Subfolders of A"/);
+});
+
+test('bulk tagging adds and removes without repeating tags', () => {
+  const { changeTags } = componentModule.exports;
+  assert.deepEqual(changeTags(['PLA', 'Gift'], ['pla', 'New'], new Set(['gift'])), ['PLA', 'New']);
+});
+
+test('version history shows what is kept, pinned and removed', () => {
+  const { renderVersion } = componentModule.exports;
+  const item = {
+    id: 'm',
+    name: 'm.stl',
+    addedAt: 0,
+    can: { edit: true, share: true, versions: true, addVersion: true },
+  };
+  const base = {
+    version: 1,
+    current: false,
+    name: 'm.stl',
+    size: 10,
+    sha256: 'abc',
+    thumb: false,
+    message: 'Thicker walls',
+    by: 'ana',
+    at: 1,
+    restoredFrom: null,
+    pinned: false,
+    expiresAt: Date.UTC(2030, 0, 15),
+    removedAt: null,
+    prints: [],
+  };
+  const kept = renderVersion({ item, version: base });
+  assert.match(kept, /Thicker walls/);
+  assert.match(kept, /File kept until Jan 1\d, 2030/);
+  assert.match(kept, />Restore</);
+  assert.match(kept, />Pin</);
+  assert.doesNotMatch(renderVersion({ item, version: { ...base, current: true } }), />Restore</);
+  const gone = renderVersion({
+    item,
+    version: {
+      ...base,
+      expiresAt: null,
+      removedAt: 5,
+      prints: [{ id: 'p', name: 'p.gcode', ownerName: 'ana', removedAt: 5 }],
+    },
+  });
+  assert.match(gone, /Thicker walls/);
+  assert.match(gone, /p\.gcode · File removed on/);
+  assert.doesNotMatch(gone, /download|Restore|>Pin</);
+});
+
+test('share dialog lists everyone and each person with their level', () => {
+  const html = componentModule.exports.renderShare({
+    people: [
+      { id: 'a', username: 'ana', library: true },
+      { id: 'b', username: 'bia', library: false },
+    ],
+    everyone: '',
+    users: { a: 'edit' },
+  });
+  assert.equal((html.match(/<select/g) || []).length, 3);
+  assert.match(html, /aria-label="Access of ana"[^>]*>.*?<option value="edit" selected="">Collaborate/);
+  assert.equal((html.match(/Has no library access yet/g) || []).length, 1);
 });

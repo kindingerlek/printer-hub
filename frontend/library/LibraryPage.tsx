@@ -1,15 +1,50 @@
 import i18n from '../i18n';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { EditDialog, FolderDialog } from './LibraryDialogs';
-import { LibraryRow, TagList } from './LibraryRows';
-import { bytes, noFolder, selectItems, within } from './types';
-import type { LibraryItem, Printer, Slicer } from './types';
+import { BulkBar, BulkDialog, movable, moveItems } from './BulkActions';
+import { LibraryRow } from './LibraryRows';
+import { LibrarySidebar, scopeLabels } from './LibrarySidebar';
+import { LibraryToolbar } from './LibraryToolbar';
+import { LibraryRequestDialog } from './RequestFromLibrary';
+import { SendDialog } from './SendDialog';
+import { ShareDialog } from './ShareDialog';
+import { VersionsDialog } from './VersionsDialog';
+import { bytes, extensions, groupItems, inScope, noFolder, selectItems, sortGroups, within } from './types';
+import type { LibraryItem, LibraryKind, LibraryScope, LibrarySort, Printer, Slicer } from './types';
 
-const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
+// Remembered in this browser, when it allows that.
+function useStored<T>(key: string, initial: T, valid: (value: T) => boolean): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      return saved !== null && valid(saved) ? saved : initial;
+    } catch {
+      return initial;
+    }
+  });
+  return [
+    value,
+    (next) => {
+      setValue(next);
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        /* storage unavailable */
+      }
+    },
+  ];
+}
+const toggled = (set: Set<string>, value: string) => {
+  const next = new Set(set);
+  if (!next.delete(value)) next.add(value);
+  return next;
+};
+
 export function LibraryPage() {
   const snapshot = () => window.LibraryBridge?.snapshot();
   const [items, setItems] = useState<LibraryItem[]>(() => snapshot()?.library || []),
@@ -19,13 +54,20 @@ export function LibraryPage() {
     [folder, setFolder] = useState(''),
     [tags, setTags] = useState(new Set<string>()),
     [query, setQuery] = useState('');
-  const [kind, setKind] = useState<'model' | 'print'>(() => {
-    try {
-      return localStorage.getItem('libPanel') === 'model' ? 'model' : 'print';
-    } catch {
-      return 'print';
-    }
-  });
+  const [kind, setKind] = useStored<LibraryKind>('libKind', 'all', (value) =>
+      ['all', 'model', 'print'].includes(value)
+    ),
+    [sort, setSort] = useStored<LibrarySort>('libSort', { by: 'date', desc: true }, (value) =>
+      ['date', 'name', 'size', 'time'].includes(value.by)
+    );
+  const [expanded, setExpanded] = useState(new Set<string>()),
+    [selection, setSelection] = useState(new Set<string>()),
+    [bulk, setBulk] = useState<'move' | 'tag' | 'share' | null>(null),
+    [sending, setSending] = useState(''),
+    [placesOpen, setPlacesOpen] = useState(false);
+  const page = useRef<HTMLDivElement>(null),
+    picker = useRef<HTMLInputElement>(null),
+    known = useRef<Set<string> | null>(null);
   const [editing, setEditing] = useState<LibraryItem | null>(null),
     [folderDialog, setFolderDialog] = useState<string | null | false>(false),
     [over, setOver] = useState(false),
@@ -33,11 +75,25 @@ export function LibraryPage() {
     [message, setMessage] = useState(''),
     [bad, setBad] = useState(false),
     [free, setFree] = useState<number | null>(null);
+  const canUpload = may('library:upload'),
+    canFolder = may('library:manage'),
+    seesAll = may('library:view', 'all');
+  const [scope, setScope] = useState<LibraryScope>('mine'),
+    [versions, setVersions] = useState(''),
+    [sharing, setSharing] = useState(''),
+    [request, setRequest] = useState<{ id: string; version: number } | null>(null);
+  // Looked up each time, so an open dialog follows live updates.
+  const find = (id: string) => items.find((item) => item.id === id);
   const [progress, setProgress] = useState<UploadProgressState>(null);
   useEffect(() => {
     const changed = () => {
       const state = snapshot();
       if (state) {
+        // Something was just sliced: show it under its model.
+        const before = known.current,
+          sliced = before ? state.library.filter((item) => item.modelId && !before.has(item.id)) : [];
+        if (sliced.length) setExpanded((previous) => new Set([...previous, ...sliced.map((item) => item.modelId!)]));
+        known.current = new Set(state.library.map((item) => item.id));
         setItems([...state.library]);
         setFolders([...state.folders]);
         setSlicer(state.slicer);
@@ -63,32 +119,33 @@ export function LibraryPage() {
     setMessage(text);
     setBad(error);
   };
-  const panel = items.filter((item) => (kind === 'model' ? item.kind === 'model' : item.kind !== 'model'));
-  const shown = selectItems(panel, folder, tags, query),
-    inFolder = selectItems(panel, folder, new Set(), '');
+  const go = (nextScope: LibraryScope, nextFolder = '') => {
+    setScope(nextScope);
+    setFolder(nextFolder);
+    setTags(new Set());
+    setSelection(new Set());
+    setPlacesOpen(false);
+    setMessage('');
+  };
+  const toggleTag = (tag: string) => setTags((previous) => toggled(previous, tag.toLowerCase()));
+  const scoped = items.filter((item) => inScope(item, scope)),
+    inFolder = selectItems(scoped, folder, new Set(), ''),
+    matching = selectItems(inFolder, '', tags, query).filter(
+      (item) => kind === 'all' || (item.kind === 'model') === (kind === 'model')
+    ),
+    groups = sortGroups(groupItems(scoped, folder, tags, query, kind), sort);
+  const isOpen = (group: (typeof groups)[number]) => group.forced || expanded.has(group.item.id);
+  // Only rows on screen count as selected, so nothing out of sight is changed.
+  const rows = groups.flatMap((group) => [group.item, ...(isOpen(group) ? group.prints : [])]),
+    selectable = rows.filter((item) => item.can?.edit || item.can?.share),
+    picked = selectable.filter((item) => selection.has(item.id));
   const tagNames = new Map<string, string>();
   for (const item of inFolder)
     for (const tag of item.tags || []) if (!tagNames.has(tag.toLowerCase())) tagNames.set(tag.toLowerCase(), tag);
   for (const tag of tags) if (!tagNames.has(tag)) tagNames.set(tag, tag);
-  const toggleTag = (tag: string) =>
-    setTags((previous) => {
-      const next = new Set(previous),
-        key = tag.toLowerCase();
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  const changeKind = (value: 'model' | 'print') => {
-    setKind(value);
-    try {
-      localStorage.setItem('libPanel', value);
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const into = scope === 'mine' && folder !== noFolder ? folder : '';
   const upload = async (files: File[]) => {
     setUploading(true);
-    const into = folder && folder !== noFolder ? folder : '';
     for (const file of files) {
       try {
         const item = await window.LibraryBridge.upload(
@@ -96,28 +153,70 @@ export function LibraryPage() {
           file,
           setProgress
         );
+        if (scope !== 'mine') go('mine');
+        if (kind !== 'all' && (item.kind === 'model') !== (kind === 'model')) setKind('all');
         report(
           i18n.t('Saved {{file}} to {{folder}}', {
             file: file.name,
-            folder: into || i18n.t(item.kind === 'model' ? 'Models' : 'Print files'),
+            folder: into || i18n.t('My files'),
           })
         );
-        changeKind(item.kind === 'model' ? 'model' : 'print');
       } catch (err) {
         report(`${file.name}: ${(err as Error).message}`, true);
       }
     }
     setUploading(false);
   };
-  const move = async (id: string, destination: string) => {
+  const latest = useRef(upload);
+  latest.current = upload;
+  const busy = useRef(uploading);
+  busy.current = uploading;
+  // Files can be dropped anywhere while this page shows and no dialog is open.
+  useEffect(() => {
+    if (!canUpload) return;
+    const ours = (event: DragEvent) =>
+      !!event.dataTransfer?.types.includes('Files') &&
+      !!page.current?.offsetParent &&
+      !document.querySelector('dialog[open]');
+    const drag = (event: DragEvent) => {
+      if (!ours(event)) return;
+      event.preventDefault();
+      setOver(true);
+    };
+    const leave = (event: DragEvent) => {
+      if (!event.relatedTarget) setOver(false);
+    };
+    const drop = (event: DragEvent) => {
+      setOver(false);
+      if (!ours(event)) return;
+      event.preventDefault();
+      const files = [...event.dataTransfer!.files];
+      if (files.length && !busy.current) void latest.current(files);
+    };
+    window.addEventListener('dragenter', drag);
+    window.addEventListener('dragover', drag);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', drag);
+      window.removeEventListener('dragover', drag);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [canUpload]);
+  const move = async (ids: string[], destination: string) => {
     try {
-      await api(`/api/library/${encodeURIComponent(id)}`, 'PATCH', { folder: destination });
+      await moveItems(
+        items.filter((item) => ids.includes(item.id)),
+        destination
+      );
+      setSelection(new Set());
     } catch (err) {
       report((err as Error).message, true);
     }
   };
   const removeFolder = async (value: string) => {
-    const count = items.filter((item) => within(item, value)).length,
+    const count = items.filter((item) => inScope(item, 'mine') && within(item, value)).length,
       parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
     if (
       !confirm(
@@ -137,246 +236,281 @@ export function LibraryPage() {
       report((err as Error).message, true);
     }
   };
-  const row = (label: string, value: string, count: number, depth = 0) => (
-    <li key={value}>
-      <button
-        type="button"
-        className="lib-folder"
-        style={{ paddingLeft: 8 + depth * 14 }}
-        title={value && value !== noFolder ? value : label}
-        aria-current={folder === value ? 'true' : undefined}
-        onClick={() => setFolder(value)}
-        onDragOver={(event) => {
-          if (value && event.dataTransfer.types.includes('application/x-lib-item')) {
-            event.preventDefault();
-            event.currentTarget.classList.add('over');
-          }
-        }}
-        onDragLeave={(event) => event.currentTarget.classList.remove('over')}
-        onDrop={(event) => {
-          event.preventDefault();
-          event.currentTarget.classList.remove('over');
-          const id = event.dataTransfer.getData('application/x-lib-item');
-          if (value && id) void move(id, value === noFolder ? '' : value);
-        }}
-      >
-        <span className="lib-folder-name">{label}</span>
-        <span className="count">{count || ''}</span>
-      </button>
-      {value && value !== noFolder && (
-        <span className="lib-folder-tools">
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={i18n.t('Rename folder')}
-            aria-label={i18n.t('Rename folder {{name}}', { name: value })}
-            onClick={() => setFolderDialog(value)}
-          >
-            ✎
-          </Button>
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={i18n.t('Remove folder')}
-            aria-label={i18n.t('Remove folder {{name}}', { name: value })}
-            onClick={() => void removeFolder(value)}
-          >
-            ✕
-          </Button>
-        </span>
-      )}
-    </li>
+  const total = (list: LibraryItem[]) => bytes(list.reduce((sum, item) => sum + (item.size || 0), 0));
+  const filtered = !!query.trim() || !!tags.size || kind !== 'all';
+  const crumbs = !folder || folder === noFolder ? [] : folder.split('/');
+  const place = folder === noFolder ? i18n.t('No folder') : crumbs[crumbs.length - 1] || i18n.t(scopeLabels[scope]);
+  const row = (item: LibraryItem, more: Partial<Parameters<typeof LibraryRow>[0]> = {}) => {
+    const selected = picked.includes(item);
+    return (
+      <LibraryRow
+        key={item.id}
+        item={item}
+        items={items}
+        selected={selected}
+        select={selectable.includes(item) ? () => setSelection((previous) => toggled(previous, item.id)) : undefined}
+        dragging={selected ? picked.filter(movable).map((entry) => entry.id) : undefined}
+        printers={printers}
+        slicer={slicer}
+        folder={folder}
+        tags={tags}
+        toggleTag={toggleTag}
+        edit={setEditing}
+        versions={(entry) => setVersions(entry.id)}
+        share={(entry) => setSharing(entry.id)}
+        request={(entry) => setRequest({ id: entry.id, version: entry.version || 1 })}
+        send={(entry) => setSending(entry.id)}
+        report={report}
+        {...more}
+      />
+    );
+  };
+  const fileTypes = i18n.t(
+    'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
   );
-  const noun = kind === 'model' ? '{{count}} models' : '{{count}} print files',
-    total = (list: LibraryItem[]) => bytes(list.reduce((sum, item) => sum + (item.size || 0), 0));
   return (
-    <>
-      <div
-        className={`dropzone${over ? ' over' : ''}`}
-        id="lib-drop"
-        onDragEnter={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={(event) => {
-          event.preventDefault();
-          setOver(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          if (!uploading) void upload([...event.dataTransfer.files]);
-        }}
-      >
-        <p>
-          <strong>{i18n.t('Drop files here')}</strong> {i18n.t('or')}{' '}
-          <label className="link-btn">
-            {i18n.t('browse')}{' '}
+    <div className="lib-page" ref={page}>
+      <header className="lib-head">
+        <h2 className="lib-crumbs">
+          {crumbs.length || folder === noFolder ? (
+            <button type="button" onClick={() => go('mine')}>
+              {i18n.t('My files')}
+            </button>
+          ) : (
+            <span>{place}</span>
+          )}
+          {folder === noFolder && (
+            <>
+              <span aria-hidden="true">/</span>
+              <span>{place}</span>
+            </>
+          )}
+          {crumbs.map((name, index) => (
+            <Fragment key={crumbs.slice(0, index + 1).join('/')}>
+              <span aria-hidden="true">/</span>
+              {index === crumbs.length - 1 ? (
+                <span>{name}</span>
+              ) : (
+                <button type="button" onClick={() => go('mine', crumbs.slice(0, index + 1).join('/'))}>
+                  {name}
+                </button>
+              )}
+            </Fragment>
+          ))}
+        </h2>
+        <button
+          type="button"
+          className="btn lib-places"
+          aria-expanded={placesOpen}
+          aria-controls="lib-places"
+          onClick={() => setPlacesOpen(!placesOpen)}
+        >
+          <span>{place}</span> <span aria-hidden="true">▾</span>
+        </button>
+        {canUpload && (
+          <>
+            <Button variant="primary" disabled={uploading} title={fileTypes} onClick={() => picker.current?.click()}>
+              {i18n.t('Upload files')}
+            </Button>
             <input
+              ref={picker}
               type="file"
               accept={extensions}
               multiple
               hidden
-              disabled={uploading}
               onChange={(event) => {
                 const files = [...(event.target.files || [])];
                 event.target.value = '';
                 if (files.length) void upload(files);
               }}
             />
-          </label>
-        </p>
-        <p className="dlg-hint">
-          {i18n.t(
-            'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
-          )}
-          {folder && folder !== noFolder ? i18n.t(' New files go into {{folder}}.', { folder }) : ''}
-        </p>
-        <UploadProgress value={progress} />
-      </div>
-      <div className="toolbar">
-        <div className="seg" role="tablist" aria-label={i18n.t('Library section')}>
-          <button type="button" role="tab" aria-selected={kind === 'print'} onClick={() => changeKind('print')}>
-            {i18n.t('Print files')}{' '}
-            <span className="count">{items.filter((item) => item.kind !== 'model').length || ''}</span>
-          </button>
-          <button type="button" role="tab" aria-selected={kind === 'model'} onClick={() => changeKind('model')}>
-            {i18n.t('Models')}{' '}
-            <span className="count">{items.filter((item) => item.kind === 'model').length || ''}</span>
-          </button>
-        </div>
-        <label className="grow">
-          {i18n.t('Search')}{' '}
-          <input
-            type="search"
-            placeholder={i18n.t('File name, tag, folder or printer model')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        <p className={`slicer-status${slicer.available ? '' : ' off'}`} title={slicer.error || ''}>
-          {slicer.available
-            ? i18n.t('Slicer ready · OrcaSlicer{{version}}', {
-                version: slicer.version && slicer.version !== 'unknown' ? ` ${slicer.version}` : '',
-              })
-            : i18n.t('Slicer offline')}
-        </p>
-      </div>
+          </>
+        )}
+      </header>
+      <UploadProgress value={progress} />
       {message && (
         <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
           {message}
         </p>
       )}
       <div className="lib-layout">
-        <nav className="lib-folders" aria-label={i18n.t('Folders')}>
-          <div className="lib-folders-h">
-            <span>{i18n.t('Folders')}</span>
-            <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
-              {i18n.t('New')}
-            </Button>
-          </div>
-          <ul>
-            {row(i18n.t('All files'), '', panel.length)}
-            {!!folders.length && row(i18n.t('No folder'), noFolder, panel.filter((item) => !item.folder).length)}
-            {folders.map((value) => {
-              const parts = value.split('/');
-              return row(
-                parts[parts.length - 1],
-                value,
-                panel.filter((item) => within(item, value)).length,
-                parts.length - 1
-              );
-            })}
-          </ul>
-        </nav>
+        <LibrarySidebar
+          id="lib-places"
+          open={placesOpen}
+          items={items}
+          folders={folders}
+          scope={scope}
+          folder={folder}
+          seesAll={seesAll}
+          canFolder={canFolder}
+          go={go}
+          move={(ids, destination) => void move(ids, destination)}
+          create={() => setFolderDialog(null)}
+          rename={setFolderDialog}
+          remove={(value) => void removeFolder(value)}
+        />
         <div className="lib-main">
-          {!!tagNames.size && (
-            <div className="lib-tag-filter">
-              <span className="lib-tag-label">{i18n.t('Tags')}</span>
-              <TagList
-                tags={[...tagNames.values()].sort((a, b) => a.localeCompare(b))}
-                selected={tags}
-                toggle={toggleTag}
-              />
+          {picked.length ? (
+            <BulkBar items={picked} clear={() => setSelection(new Set())} open={setBulk} report={report} />
+          ) : (
+            <LibraryToolbar
+              query={query}
+              setQuery={setQuery}
+              kind={kind}
+              setKind={setKind}
+              tagNames={[...tagNames.values()].sort((a, b) => a.localeCompare(b))}
+              tags={tags}
+              toggleTag={toggleTag}
+              sort={sort}
+              setSort={setSort}
+            />
+          )}
+          {!slicer.available && may('library:slice') && inFolder.some((item) => item.kind === 'model') && (
+            <p className="slicer-status off" title={slicer.error || ''}>
+              {i18n.t('Slicer offline: models can’t be sliced until its service is running.')}
+            </p>
+          )}
+          {groups.length ? (
+            <div className="table-wrap">
+              <table className="table lib-table">
+                <thead>
+                  <tr>
+                    <th className="lib-check">
+                      {!!selectable.length && (
+                        <input
+                          type="checkbox"
+                          aria-label={i18n.t('Select all')}
+                          checked={picked.length === selectable.length}
+                          ref={(input) => {
+                            if (input) input.indeterminate = !!picked.length && picked.length < selectable.length;
+                          }}
+                          onChange={() =>
+                            setSelection(
+                              new Set(picked.length === selectable.length ? [] : selectable.map((item) => item.id))
+                            )
+                          }
+                        />
+                      )}
+                    </th>
+                    <th>{i18n.t('File')}</th>
+                    <th className="lib-made-for">{i18n.t('Printer')}</th>
+                    <th className="num lib-size">{i18n.t('Size')}</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((group) => (
+                    <Fragment key={group.item.id}>
+                      {row(group.item, {
+                        prints: group.prints,
+                        expanded: isOpen(group),
+                        toggle: group.forced
+                          ? undefined
+                          : () => setExpanded((previous) => toggled(previous, group.item.id)),
+                      })}
+                      {isOpen(group) && group.prints.map((item) => row(item, { child: true }))}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : scope === 'mine' && !scoped.length && canUpload ? (
+            <button
+              type="button"
+              className="dropzone lib-empty"
+              disabled={uploading}
+              onClick={() => picker.current?.click()}
+            >
+              <strong>{i18n.t('Drop files here or click to choose')}</strong>
+              <span className="dlg-hint">{fileTypes}</span>
+            </button>
+          ) : (
+            <div className="table-wrap">
+              <p className="table-empty">
+                {filtered
+                  ? i18n.t('Nothing matches. Try another search, type or tag.')
+                  : scope === 'shared'
+                    ? i18n.t('Nothing here has been shared with you.')
+                    : scope === 'others'
+                      ? i18n.t('Nobody else has files here.')
+                      : folder
+                        ? i18n.t('This folder is empty.')
+                        : i18n.t('You have no files yet.')}
+              </p>
             </div>
           )}
-          {!!panel.length && (
+          {!!inFolder.length && (
             <p className="storage-line">
-              {shown.length === panel.length
-                ? i18n.t('{{items}} · {{size}} on disk', {
-                    items: i18n.t(noun, { count: panel.length }),
-                    size: total(panel),
+              {filtered
+                ? i18n.t('Showing {{shown}} of {{items}} · {{used}} of {{total}} on disk', {
+                    shown: matching.length,
+                    items: i18n.t('{{count}} files', { count: inFolder.length }),
+                    used: total(matching),
+                    total: total(inFolder),
                   })
-                : i18n.t('Showing {{shown}} of {{items}} · {{used}} of {{total}} on disk', {
-                    shown: shown.length,
-                    items: i18n.t(noun, { count: panel.length }),
-                    used: total(shown),
-                    total: total(panel),
+                : i18n.t('{{items}} · {{size}} on disk', {
+                    items: i18n.t('{{count}} files', { count: inFolder.length }),
+                    size: total(inFolder),
                   })}
               {free != null && i18n.t(' · {{size}} free', { size: bytes(free) })}
             </p>
           )}
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{kind === 'model' ? i18n.t('Model') : i18n.t('File')}</th>
-                  <th>{kind === 'model' ? i18n.t('Sliced versions') : i18n.t('Sliced for')}</th>
-                  <th className="num">{i18n.t('Size')}</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id={kind === 'model' ? 'model-body' : 'lib-body'}>
-                {shown.map((item) => (
-                  <LibraryRow
-                    key={item.id}
-                    item={item}
-                    items={items}
-                    printers={printers}
-                    slicer={slicer}
-                    folder={folder}
-                    tags={tags}
-                    toggleTag={toggleTag}
-                    edit={setEditing}
-                    report={report}
-                  />
-                ))}
-              </tbody>
-            </table>
-            {!shown.length && (
-              <p className="table-empty">
-                {query || folder || tags.size
-                  ? i18n.t('No {{kind}} match. Try another folder, tag or search.', {
-                      kind: i18n.t(kind === 'model' ? 'models' : 'print files'),
-                    })
-                  : kind === 'model'
-                    ? i18n.t('No models yet. Drop .stl, .obj, .step or .3mf files above.')
-                    : i18n.t(
-                        "No print files yet. Drop some above, slice a model, or upload from a printer's Start print dialog."
-                      )}
-              </p>
-            )}
-          </div>
         </div>
       </div>
+      {over && (
+        <div className="lib-drop" aria-hidden="true">
+          <strong>{i18n.t('Drop to upload to {{folder}}', { folder: into || i18n.t('My files') })}</strong>
+        </div>
+      )}
+      {bulk && (
+        <BulkDialog
+          task={bulk}
+          items={picked}
+          folders={folders}
+          close={() => setBulk(null)}
+          done={(text) => {
+            report(text);
+            setSelection(new Set());
+          }}
+        />
+      )}
+      {find(sending) && (
+        <SendDialog
+          item={find(sending)!}
+          printers={printers}
+          close={() => setSending('')}
+          sent={(printer, print) => {
+            if (print) window.PrinterFilesBridge.openPrint(printer.id, find(sending)!.name);
+            else report(i18n.t('Sent to {{name}}', { name: printer.name }));
+          }}
+        />
+      )}
+      {find(versions) && (
+        <VersionsDialog
+          item={find(versions)!}
+          close={() => setVersions('')}
+          request={(version) => {
+            setRequest({ id: versions, version });
+            setVersions('');
+          }}
+        />
+      )}
+      {find(sharing) && <ShareDialog item={find(sharing)!} close={() => setSharing('')} />}
+      {request && find(request.id) && (
+        <LibraryRequestDialog item={find(request.id)!} version={request.version} close={() => setRequest(null)} />
+      )}
       {editing && <EditDialog item={editing} items={items} folders={folders} close={() => setEditing(null)} />}
       {folderDialog !== false && (
         <FolderDialog
           existing={folderDialog}
-          folder={folder}
+          folder={into}
           close={() => setFolderDialog(false)}
           saved={(value) => {
             setFolders((current) => (current.includes(value) ? current : [...current, value]));
-            if (!folderDialog || folder === folderDialog) setFolder(value);
+            if (!folderDialog || folder === folderDialog) go('mine', value);
           }}
         />
       )}
-    </>
+    </div>
   );
 }

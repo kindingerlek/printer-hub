@@ -25,6 +25,8 @@ const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
 const { FilamentTelemetry } = require('./lib/filament-telemetry');
 const { SpoolDebits } = require('./lib/spool-debits');
+const { PermissionAudit } = require('./lib/permission-audit');
+const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -81,6 +83,8 @@ function resolveBuyer(body) {
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
+const permissionAudit = new PermissionAudit(expenses.db);
+auth.audit = (entry, save) => permissionAudit.record(entry, save);
 if (auth.users.some((u) => u.partner === undefined)) {
   for (const u of auth.users) u.partner ??= u.role !== 'viewer' && expenses.shared.hasAssets(u.id);
   auth.save();
@@ -91,7 +95,16 @@ const partners = () =>
     .listUsers()
     .filter((u) => u.partner)
     .map(({ id, username }) => ({ id, username }));
-const expensePrinters = () => [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name }));
+const memberName = (id) => auth.getUser(id)?.username || 'Former member';
+const seesAllCosts = (user) => can(user, 'costs:view', 'all');
+// Printers someone may record costs for: the ones they can see or partly own.
+const expensePrinters = (user) =>
+  [...printers.values()]
+    .map(({ state }) => ({ id: state.id, name: state.name }))
+    .filter(
+      ({ id }) =>
+        seesAllCosts(user) || canPrinter(user, id) || expenses.assets.current(id).owners.some((o) => o.id === user.id)
+    );
 const filamentAssessment = new FilamentAssessment(expenses.db);
 const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
@@ -102,7 +115,8 @@ const printers = new Map(); // id -> running driver
 
 // ---- Live updates (Server-Sent Events) ---------------------------------------
 
-const clients = new Map(); // response -> session and role
+const clients = new Map(); // live event stream -> session and user
+const mediaStreams = new Map(); // open camera response -> session and user
 // Finished jobs cleared from the hub (Clear): printer id -> file. The printer
 // shows as ready until it reports something else (a new job, or idle itself).
 const cleared = new Map();
@@ -116,26 +130,117 @@ function view(state) {
   return { ...state, status: 'idle', job: null };
 }
 const snapshot = () => [...printers.values()].map((p) => view(p.state));
+
+// ---- What each user may see ----------------------------------------------------
+
+const printersFor = (user, list = snapshot()) =>
+  can(user, 'printers:view') ? list.filter((p) => canPrinter(user, p.id)) : [];
+// Records tied to a printer. Without a printer (or with one since removed) they
+// are only for people who can see every printer.
+const onVisiblePrinter = (user, record) => allPrinters(user) || (!!record.printerId && canPrinter(user, record.printerId));
+function jobsFor(user, list = jobs.list()) {
+  if (!can(user, 'history:view')) return [];
+  if (can(user, 'history:view', 'all')) return allPrinters(user) ? list : list.filter((j) => onVisiblePrinter(user, j));
+  const own = expenses.spools.jobsOf(user.id);
+  return list.filter((j) => own.has(j.id) && onVisiblePrinter(user, j));
+}
+// Library files are private to their owner, who can share them.
+const seesItem = (user, item) =>
+  can(user, 'library:view', 'all') || (can(user, 'library:view') && !!library.access(item, user.id));
+const ownsItem = (user, item) => item.ownerId === user.id;
+const managesItem = (user, item) =>
+  can(user, 'library:manage', 'all') || (can(user, 'library:manage') && ownsItem(user, item));
+const sharesItem = (user, item) =>
+  can(user, 'library:share') && (ownsItem(user, item) || can(user, 'library:manage', 'all'));
+// Older versions and who made them: for those who work on the file.
+const seesVersions = (user, item) =>
+  can(user, 'library:view', 'all') || (can(user, 'library:view') && ['owner', 'edit'].includes(library.access(item, user.id)));
+const addsVersions = (user, item) =>
+  !item.modelId &&
+  can(user, 'library:upload') &&
+  (can(user, 'library:manage', 'all') || ['owner', 'edit'].includes(library.access(item, user.id)));
+const userName = (id) => auth.getUser(id)?.username || null;
+// A library entry as one user may see it: without their colleagues' folders,
+// sharing and history, or the names of printers they can't see.
+function itemFor(user, item) {
+  const { versions, shares, folder, message, versionBy, restoredFrom, pinned, unpinnedAt, ...shown } = item;
+  const share = sharesItem(user, item);
+  const own = {
+    ...shown,
+    ownerName: userName(item.ownerId),
+    access: library.access(item, user.id) || 'all',
+    can: {
+      edit: managesItem(user, item),
+      share,
+      versions: seesVersions(user, item),
+      addVersion: addsVersions(user, item),
+    },
+    ...(ownsItem(user, item) && folder ? { folder } : {}),
+    ...(share && shares ? { shares } : {}),
+  };
+  if (allPrinters(user)) return own;
+  const { slicedFor, ...rest } = own;
+  return {
+    ...rest,
+    ...(slicedFor && canPrinter(user, slicedFor) ? { slicedFor } : {}),
+    ...(item.sentTo ? { sentTo: item.sentTo.filter((id) => canPrinter(user, id)) } : {}),
+    ...(item.fits
+      ? { fits: Object.fromEntries(Object.entries(item.fits).filter(([id]) => canPrinter(user, id))) }
+      : {}),
+  };
+}
+const libraryFor = (user, list = libraryView()) =>
+  list.filter((item) => seesItem(user, item)).map((item) => itemFor(user, item));
+// Folders are each person's own.
+const foldersFor = (user) => library.folders(user.id);
+const spoolsFor = (user, list = spools.list()) =>
+  can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))) : [];
+const timelapsesFor = (user, list = timelapses.list()) =>
+  can(user, 'timelapses:view') ? (allPrinters(user) ? list : list.filter((t) => onVisiblePrinter(user, t))) : [];
+
+// What each live event looks like for one user; undefined sends nothing. An
+// event missing here reaches nobody.
+const EVENTS = {
+  printer: (user, state) => printersFor(user, [state])[0],
+  printers: (user, list) => (can(user, 'printers:view') ? printersFor(user, list) : undefined),
+  job: (user, job) => jobsFor(user, [job])[0],
+  jobs: (user, list) => (can(user, 'history:view') ? jobsFor(user, list) : undefined),
+  library: (user, list) => (can(user, 'library:view') ? libraryFor(user, list) : undefined),
+  folders: (user) => (can(user, 'library:view') ? foldersFor(user) : undefined),
+  spools: (user, list) => (can(user, 'spools:view') ? spoolsFor(user, list) : undefined),
+  timelapses: (user, list) => (can(user, 'timelapses:view') ? timelapsesFor(user, list) : undefined),
+  'spoolman-change': (user, data) =>
+    canAny(user, ['spools:view', 'inventory:manage', 'print:start']) ? data : undefined,
+  'display-settings': (_user, data) => data,
+};
 const broadcast = (event, data) => {
-  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  if (!clients.size) return;
+  const messages = new Map(); // most people get the same data: write it out once
   for (const [res, client] of clients) {
-    if (client.role === 'member' && !['printer', 'printers'].includes(event)) continue;
-    res.write(msg);
+    // Looked up every time, so a change of permissions counts from the next event.
+    const user = auth.publicUser(auth.getUser(client.userId));
+    const visible = user && EVENTS[event]?.(user, data);
+    if (visible === undefined || visible === null) continue;
+    if (!messages.has(visible)) messages.set(visible, `event: ${event}\ndata: ${JSON.stringify(visible)}\n\n`);
+    res.write(messages.get(visible));
   }
 };
-// Signing out (or being removed) ends that session's live stream right away.
-auth.on('revoked', (ids) => {
+function endStreams(matches) {
   for (const [res, client] of clients)
-    if (ids.includes(client.sessionId)) {
+    if (matches(client)) {
       res.end();
       clients.delete(res);
     }
-});
-// Reconnect streams after a role change so cached permissions cannot persist.
-auth.on('change', () => {
-  for (const res of clients.keys()) res.end();
-  clients.clear();
-});
+  for (const [res, client] of mediaStreams)
+    if (matches(client)) {
+      res.destroy();
+      mediaStreams.delete(res);
+    }
+}
+// Signing out (or being removed) ends that session's live streams right away.
+auth.on('revoked', (ids) => endStreams((client) => ids.includes(client.sessionId)));
+// After a change of access the browser reconnects and gets only what's allowed now.
+auth.on('change', (userId) => endStreams((client) => client.userId === userId));
 
 // "1h 23m 4s" / "1d 2h 3m" (slicer headers) -> seconds.
 function parseDuration(text) {
@@ -312,7 +417,7 @@ async function planFilament(job, phase) {
 jobs.on('progress', () => broadcast('spools', spools.list()));
 library.on('change', () => {
   broadcast('library', libraryView());
-  broadcast('folders', library.folders());
+  broadcast('folders', null);
 });
 
 // Refuses print files sliced for a different printer.
@@ -323,11 +428,12 @@ function assertFits(item, printer) {
 
 // Library entries as sent to the browser, with per-printer compatibility.
 const libraryView = () =>
-  library.list().map((i) =>
+  library.list().filter((i) => !i.fileRemovedAt).map((i) =>
     i.kind === 'model'
       ? i
       : {
           ...i,
+          expiresAt: library.printExpiresAt(i),
           fits: Object.fromEntries(
             [...printers.values()].map((p) => {
               const f = checkFile(i, p.cfg, p.state.name);
@@ -340,8 +446,9 @@ const libraryView = () =>
 // Sends a library file to a printer's own storage.
 async function sendToPrinter(item, printer) {
   if (item.kind === 'model') throw new Error(`${item.name} is a model; slice it first`);
+  const data = library.read(item.id);
   assertFits(item, printer);
-  await printer.upload(item.name, library.read(item.id));
+  await printer.upload(item.name, data);
   library.markSent(item.id, printer.state.id);
 }
 
@@ -387,7 +494,8 @@ const tag = (s) =>
     .replace(/[^A-Za-z0-9.+-]+/g, '_')
     .replace(/^_+|_+$/g, '');
 
-async function sliceModel(item, printer, body) {
+async function sliceModel(item, printer, body, user) {
+  const { version: modelVersion, name: modelName } = item; // it may get a new version while this runs
   const profile = slicerProfileFor(printer);
   if (!profile) throw new Error(`No slicer profile for ${printer.state.name}`);
   const copies = Math.max(1, Math.min(64, Math.round(Number(body.copies) || 1)));
@@ -414,14 +522,16 @@ async function sliceModel(item, printer, body) {
       (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1] ||
       (result.stats.layerHeight ? `${result.stats.layerHeight.toFixed(2)}mm` : 'custom');
     const material = tag((result.stats.material || 'PLA').split(';')[0]);
-    const base = tag(item.name.replace(/\.[^.]+$/, ''));
+    const base = tag(modelName.replace(/\.[^.]+$/, ''));
     const name = `${base}_${tag(printer.state.id)}_${layer}_${material}${copies > 1 ? `_x${copies}` : ''}.gcode`;
     return await library.addFromStream(
       name,
       fs.createReadStream(result.output),
       {
         modelId: item.id,
-        ...(item.folder ? { folder: item.folder } : {}),
+        modelVersion,
+        ownerId: user.id,
+        ...(item.folder && ownsItem(user, item) ? { folder: item.folder } : {}),
         ...(item.tags ? { tags: item.tags } : {}),
         copies,
         slicedFor: printer.state.id,
@@ -438,7 +548,10 @@ async function sliceModel(item, printer, body) {
         bedTemp: result.stats.bedTemp,
         nozzleTemp: result.stats.nozzleTemp,
       },
-      { newVersion: true }
+      {
+        newVersion: true,
+        reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion,
+      }
     );
   } finally {
     slicerCall('/cleanup', { id: result.id }).catch(() => {});
@@ -531,6 +644,7 @@ async function authRoutes(req, res, url, parts, ctx) {
     const body = await readBody(req);
     const user = await auth.setup(body, ip);
     console.log(`First admin "${user.username}" created from ${ip}`);
+    adoptLibrary();
     const { token, maxAge } = auth.createSession(auth.getUser(user.id), {
       remember: true,
       ip,
@@ -584,21 +698,67 @@ async function authRoutes(req, res, url, parts, ctx) {
     }
   }
   if (parts[1] === 'users') {
-    if (ctx.user.role !== 'admin') return (json(res, 403, { error: 'Only admins can manage users' }), true);
+    const deny = (error = 'Permission denied') => (json(res, 403, { error }), true);
+    const manages = can(ctx.user, 'users:manage'),
+      grants = can(ctx.user, 'permissions:manage');
+    if (!manages && !grants) return deny();
+    if (parts.length > 3) {
+      // Someone's signed-in devices: /api/users/:id/sessions[/:session]
+      const user = ['sessions', 'library'].includes(parts[3]) && parts.length < 6 && auth.getUser(parts[2]);
+      if (!user) return (json(res, 404, { error: 'Not found' }), true);
+      if (!manages) return deny();
+      if (!grants && !covers(ctx.user, user)) return deny('This account has more access than yours');
+      if (parts[3] === 'library') {
+        if (req.method !== 'GET' || parts[4]) return (json(res, 404, { error: 'Not found' }), true);
+        const files = library.owned(user.id);
+        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0) }), true);
+      }
+      if (req.method === 'GET' && !parts[4])
+        return (json(res, 200, auth.listSessions(user.id, ctx.sessionId)), true);
+      if (req.method !== 'DELETE') return (json(res, 404, { error: 'Not found' }), true);
+      if (parts[4]) auth.revoke(user.id, parts[4]);
+      else auth.revokeOthers({ user, sessionId: ctx.sessionId });
+      return (json(res, 200, { ok: true }), true);
+    }
     if (!parts[2] && req.method === 'GET') return (json(res, 200, auth.listUsers()), true);
-    if (!parts[2] && req.method === 'POST') return (json(res, 200, await auth.createUser(await readBody(req))), true);
-    if (parts[2] && ['PATCH', 'DELETE'].includes(req.method)) {
+    if (!parts[2] && req.method === 'POST') {
+      if (!manages) return deny();
+      const body = await readBody(req);
+      // A role is a set of permissions, so choosing one is granting access.
+      if (!grants && (body.role != null || body.permissions != null)) return deny();
+      const access = grants ? {} : { role: 'member', permissions: { claims: {}, printers: [] } };
+      return (json(res, 200, await auth.createUser({ ...body, ...access }, ctx)), true);
+    }
+    const target = parts[2] && auth.getUser(parts[2]);
+    if (target && ['PATCH', 'DELETE'].includes(req.method)) {
       const patch = req.method === 'PATCH' ? await readBody(req) : null;
+      if (patch && !grants && (patch.role !== undefined || patch.permissions !== undefined)) return deny();
+      const account = ['username', 'locale', 'password', 'partner'];
+      if (!manages && (!patch || account.some((key) => patch[key] !== undefined))) return deny();
+      // Otherwise resetting an admin's password would be a way to become one.
+      if (!grants && !covers(ctx.user, target)) return deny('This account has more access than yours');
       if (
         (!patch || patch.partner === false || patch.role === 'viewer') &&
-        isPartner(parts[2]) &&
-        expenses.shared.hasAssets(parts[2])
+        isPartner(target.id) &&
+        expenses.shared.hasAssets(target.id)
       )
         return (json(res, 409, { error: 'Transfer ownership before removing partner status' }), true);
-      if (patch) return (json(res, 200, await auth.updateUser(parts[2], patch, ctx)), true);
-    }
-    if (parts[2] && req.method === 'DELETE') {
-      auth.deleteUser(parts[2], ctx);
+      if (patch) {
+        const updated = await auth.updateUser(target.id, patch, ctx);
+        if (patch.username !== undefined) library.emit('change'); // shown as the owner
+        return (json(res, 200, updated), true);
+      }
+      // Their library is handed on or deleted, as chosen: never silently.
+      const { library: choice, to } = await readBody(req);
+      const heir = choice === 'transfer' ? auth.getUser(to) : null;
+      if (library.owned(target.id).length) {
+        if (choice !== 'delete' && choice !== 'transfer')
+          return (json(res, 409, { error: 'Choose what happens to this user’s library' }), true);
+        if (choice === 'transfer' && (!heir || heir.id === target.id))
+          return (json(res, 400, { error: 'Unknown user' }), true);
+      }
+      auth.deleteUser(target.id, ctx);
+      library.leave(target.id, heir?.id);
       return (json(res, 200, { ok: true }), true);
     }
   }
@@ -705,6 +865,109 @@ function decodeRequestFile(value) {
   const file = Buffer.from(value, 'base64');
   if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
   return file;
+}
+
+// A request's file: sent along, or taken from a library version the person can
+// open. The request keeps its own copy, so later versions don't change it.
+const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
+async function requestFile(user, body) {
+  if (body.libraryId === undefined) return { file: decodeRequestFile(body.fileBase64) };
+  const item = library.items.find((i) => i.id === body.libraryId);
+  if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
+  const version = body.libraryVersion ?? item.version;
+  if (version !== item.version && !seesVersions(user, item))
+    throw Object.assign(new Error('Unknown version'), { status: 404 });
+  const chosen = library.at(item, version);
+  if (chosen.removedAt || chosen.fileRemovedAt)
+    throw Object.assign(new Error('This file was removed'), { status: 410 });
+  if (chosen.size > MAX_REQUEST_BYTES) throw new Error('Files over 100 MB can’t be sent for review');
+  const file = await fs.promises.readFile(library.filePath(chosen));
+  return { fileName: chosen.name, file, source: { id: item.id, version } };
+}
+
+// Disk usage. How much each person's library takes is for those who manage it.
+async function storageFor(user) {
+  const { users, ...report } = await storageReport(dataDir, library, timelapses);
+  if (!can(user, 'storage:view')) return report;
+  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use }));
+  return { ...report, users: list.sort((a, b) => b.bytes - a.bytes) };
+}
+
+// /api/library/:id/versions[/:n[/download|/thumb|/restore|/pin]]
+async function versionRoutes(req, res, url, parts, user, item) {
+  const get = req.method === 'GET';
+  const action = parts[5];
+  if (!seesVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+  if (!parts[4] && get) {
+    const prints = library.items.filter((i) => i.modelId === item.id && seesItem(user, i));
+    return json(
+      res,
+      200,
+      library.versions(item).map((v) => ({
+        version: v.version,
+        current: !!v.current,
+        name: v.name,
+        size: v.size,
+        sha256: v.sha256,
+        thumb: !!v.thumb,
+        message: v.message || '',
+        by: userName(v.versionBy),
+        at: v.versionAt,
+        restoredFrom: v.restoredFrom || null,
+        pinned: !!v.pinned,
+        expiresAt: library.expiresAt(v),
+        removedAt: v.removedAt || null,
+        prints: prints
+          .filter((p) => p.modelVersion === v.version)
+          .map((p) => ({ id: p.id, name: p.name, ownerName: userName(p.ownerId), removedAt: p.fileRemovedAt || null })),
+      }))
+    );
+  }
+  if (!parts[4] && req.method === 'POST') {
+    if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const added = await library.addVersion(item.id, url.searchParams.get('name'), req, {
+      by: user.id,
+      message: url.searchParams.get('message') || '',
+      base: Number(url.searchParams.get('base')),
+    });
+    return json(res, 200, itemFor(user, added));
+  }
+  const version = library.at(item, Number(parts[4]));
+  if (action === 'thumb' && get) {
+    const file = library.thumbPath(version);
+    return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
+  }
+  if (action === 'download' && get) {
+    if (version.removedAt) return json(res, 410, { error: 'This file was removed' });
+    return sendDownload(res, version);
+  }
+  if (action === 'restore' && req.method === 'POST') {
+    if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const { base } = await readBody(req);
+    return json(res, 200, itemFor(user, await library.restore(item.id, version.version, { by: user.id, base })));
+  }
+  if (action === 'pin' && req.method === 'PUT') {
+    if (!managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
+    const { pinned } = await readBody(req);
+    return json(res, 200, itemFor(user, library.pin(item.id, version.version, pinned === true)));
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+// Streams a library file to the browser.
+function sendDownload(res, item) {
+  const file = fs.createReadStream(library.filePath(item));
+  file.on('error', () =>
+    res.headersSent ? res.destroy() : json(res, 404, { error: `${item.name} is missing from the library's storage` })
+  );
+  file.on('open', () => {
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': item.size,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
+    });
+    file.pipe(res);
+  });
 }
 
 // Pipes an upstream camera/image URL through to the browser, so the page never
@@ -912,7 +1175,7 @@ async function handle(req, res) {
   if (parts[0] !== 'api') return json(res, 404, { error: 'Not found' });
   if (url.pathname === '/api/health') return json(res, 200, { ok: true });
 
-  // Everything else under /api needs a signed-in user with a role that allows it.
+  // Everything else under /api needs a signed-in user with a permission that allows it.
   const ctx = auth.resolve(cookies(req)[COOKIE]);
   if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req))
     return json(res, 403, { error: 'Cross-site request refused' });
@@ -922,6 +1185,27 @@ async function handle(req, res) {
     return json(res, err.status || 400, { error: err.message });
   }
   if (!ctx) return json(res, 401, { error: 'Sign in required' }, { 'Set-Cookie': clearCookie(req) });
+  if (!allowed(ctx.user, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: 'Permission denied' });
+  const { user } = ctx;
+  const allCosts = seesAllCosts(user);
+  const costViewer = allCosts ? null : user.id;
+
+  // For Users → Permissions: every printer, and the latest changes.
+  if (parts[1] === 'permissions' && parts.length === 2 && req.method === 'GET') {
+    return json(res, 200, {
+      printers: [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name })),
+      audit: permissionAudit.list(url.searchParams.get('user')),
+    });
+  }
+  // Names for the finance forms, without the rest of the account details.
+  if (parts[1] === 'members' && parts.length === 2 && req.method === 'GET') {
+    if (!allCosts) return json(res, 403, { error: 'Permission denied' });
+    return json(
+      res,
+      200,
+      auth.listUsers().map(({ id, username, partner, role }) => ({ id, username, partner, role }))
+    );
+  }
   if (parts[1] === 'print-requests') {
     try {
       const actor = ctx.user;
@@ -932,10 +1216,10 @@ async function handle(req, res) {
         return json(res, 200, printRequests.reorder(actor, await readBody(req)));
       if (parts.length === 2 && req.method === 'POST') {
         const body = await readRequestBody(req);
-        return json(res, 201, printRequests.create(actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+        return json(res, 201, printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }));
       }
       const item = parts[2] && printRequests.get(parts[2]);
-      const canRead = item && (item.ownerId === actor.id || ['operator', 'admin'].includes(actor.role));
+      const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
       if (!canRead) return json(res, 404, { error: 'Not found' });
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
       if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST')
@@ -950,13 +1234,11 @@ async function handle(req, res) {
         return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
-        if (!['admin', 'operator', 'member'].includes(actor.role))
-          return json(res, 403, { error: 'Your role cannot update requests' });
         const body = await readRequestBody(req);
         return json(
           res,
           200,
-          printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) })
+          printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) })
         );
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
@@ -991,14 +1273,10 @@ async function handle(req, res) {
       return json(res, err.status || 400, { error: err.message });
     }
   }
-  if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`))
-    return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
-
   if (parts[1] === 'display-settings' && parts.length === 2) {
     if (req.method === 'GET')
       return json(res, 200, expenses.db.prepare('SELECT currency FROM display_settings WHERE id = 1').get());
     if (req.method === 'PATCH') {
-      if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can change display settings' });
       const body = await readBody(req);
       if (!['BRL', 'USD', 'EUR', 'GBP'].includes(body.currency)) return json(res, 400, { error: 'Invalid currency' });
       expenses.db.prepare('UPDATE display_settings SET currency = ? WHERE id = 1').run(body.currency);
@@ -1009,18 +1287,17 @@ async function handle(req, res) {
   }
 
   if (parts[1] === 'asset-transfers' && parts.length === 2) {
-    const admin = ctx.user.role === 'admin';
-    if (req.method === 'GET') {
-      return json(
-        res,
-        200,
-        expenses.transfers.report(admin ? null : ctx.user.id, (id) => auth.getUser(id)?.username || 'Former member')
-      );
-    }
+    if (req.method === 'GET') return json(res, 200, expenses.transfers.report(costViewer, memberName));
     if (req.method === 'POST') {
-      if (!admin) return json(res, 403, { error: 'Admin access required' });
       try {
-        expenses.transfers.save(await readBody(req), ctx.user.id, isPartner, (id) => printers.get(id)?.state.name);
+        const body = await readBody(req);
+        // A paid sale moves the asset and records its payment.
+        const needed =
+          body.action === 'pay'
+            ? ['costs:payments']
+            : ['costs:assets', ...(body.mode === 'paid' ? ['costs:payments'] : [])];
+        if (!needed.every((claim) => can(user, claim))) return json(res, 403, { error: 'Permission denied' });
+        expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name);
         return json(res, 200, { ok: true });
       } catch (err) {
         return json(res, err.status || 400, { error: err.message });
@@ -1028,32 +1305,28 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'printer-assets' && parts.length === 2) {
-    const admin = ctx.user.role === 'admin';
     if (req.method === 'GET') {
       const list = [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name }));
-      const result = expenses.assets.report(
-        list,
-        admin ? null : ctx.user.id,
-        (id) => auth.getUser(id)?.username || 'Former member'
-      );
-      if (ctx.user.role === 'operator') {
-        result.assets = list.map((p) => {
+      const result = expenses.assets.report(list, costViewer, memberName);
+      // Recording an expense needs the shares of printers owned by others too.
+      if (!allCosts && can(user, 'costs:expenses')) {
+        result.assets = expensePrinters(user).map((p) => {
           const current = expenses.assets.current(p.id);
           return {
             ...p,
             revision: current.revision,
-            owners: current.owners.map((o) => ({ ...o, username: auth.getUser(o.id)?.username || 'Former member' })),
+            owners: current.owners.map((o) => ({ ...o, username: memberName(o.id) })),
           };
         });
       }
       return json(res, 200, result);
     }
     if (req.method === 'POST') {
-      if (!admin) return json(res, 403, { error: 'Admin access required' });
       try {
         const body = await readBody(req);
-        const printer = printers.get(body.printer);
-        if (!printer) return json(res, 404, { error: 'Unknown printer' });
+        const needed = body.action === 'cost' ? 'costs:expenses' : 'costs:assets';
+        if (!can(user, needed)) return json(res, 403, { error: 'Permission denied' });
+        if (!expensePrinters(user).some((p) => p.id === body.printer)) return json(res, 404, { error: 'Unknown printer' });
         const exists = isPartner;
         if (body.action === 'ownership') {
           expenses.assets.setOwners(body, ctx.user.id, exists);
@@ -1065,7 +1338,7 @@ async function handle(req, res) {
             { ...body, kind: 'printer', asset: body.printer, categoryId: body.category, members },
             ctx.user.id,
             partners(),
-            expensePrinters()
+            expensePrinters(user)
           );
           return json(res, result.created ? 201 : 200, result.expense);
         }
@@ -1076,18 +1349,15 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spool-accounts' && parts.length === 2) {
-    const admin = ctx.user.role === 'admin';
     if (req.method === 'GET') {
-      const result = expenses.spools.report(
-        admin ? null : ctx.user.id,
-        (id) => auth.getUser(id)?.username || 'Former member'
-      );
-      if (ctx.user.role === 'operator')
+      const result = expenses.spools.report(costViewer, memberName);
+      if (!allCosts && can(user, 'costs:expenses'))
         result.spoolIds = expenses.db
           .prepare('SELECT DISTINCT spool FROM spool_reserves ORDER BY spool')
           .all()
           .map((r) => r.spool);
-      if (admin) {
+      // Pending usage and request titles are only for the person assigning them.
+      if (can(user, 'costs:assets')) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));
         result.expenses = expenses.db
           .prepare(
@@ -1100,13 +1370,13 @@ async function handle(req, res) {
           )
           .all()
           .map((row) => ({ ...row, memberName: auth.getUser(row.member)?.username || 'Former member' }));
-      }
+      } else Object.assign(result, { pending: [], requests: [] });
       return json(res, 200, result);
     }
     if (req.method === 'POST') {
-      if (!admin) return json(res, 403, { error: 'Admin access required' });
       try {
         const result = expenses.spools.save(await readBody(req), ctx.user.id, isPartner);
+        broadcast('jobs', jobs.list()); // an assigned print enters that person's own history
         return json(res, 200, result ?? { ok: true });
       } catch (err) {
         return json(res, 400, { error: err.message });
@@ -1114,19 +1384,11 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'expense-history' && parts.length === 2 && req.method === 'GET') {
-    return json(
-      res,
-      200,
-      expenses.shared.history(
-        ctx.user.role === 'admin' ? null : ctx.user.id,
-        (id) => auth.getUser(id)?.username || 'Former member'
-      )
-    );
+    return json(res, 200, expenses.shared.history(costViewer, memberName));
   }
   if (parts.length === 2 && ['expenses', 'expense-options', 'expense-categories'].includes(parts[1])) {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Permission denied' });
     if (parts[1] === 'expense-options' && req.method === 'GET')
-      return json(res, 200, expenses.shared.options(partners(), expensePrinters()));
+      return json(res, 200, expenses.shared.options(partners(), expensePrinters(user)));
     if (req.method === 'POST') {
       try {
         const body = await readBody(req);
@@ -1135,7 +1397,7 @@ async function handle(req, res) {
           return json(res, 200, { created, categories: expenses.shared.categories() });
         }
         if (parts[1] === 'expenses') {
-          const result = expenses.shared.create(body, ctx.user.id, partners(), expensePrinters());
+          const result = expenses.shared.create(body, ctx.user.id, partners(), expensePrinters(user));
           return json(res, result.created ? 201 : 200, result.expense);
         }
       } catch (err) {
@@ -1145,8 +1407,7 @@ async function handle(req, res) {
   }
   if (parts[1] === 'statement-page' && parts.length === 2 && req.method === 'GET') {
     const general = url.searchParams.get('scope') === 'general';
-    const admin = ctx.user.role === 'admin';
-    if ((general || url.searchParams.has('partner')) && !admin) return json(res, 403, { error: 'Permission denied' });
+    if ((general || url.searchParams.has('partner')) && !allCosts) return json(res, 403, { error: 'Permission denied' });
     const offset = url.searchParams.get('offset') ?? '0';
     if (!/^\d{1,9}$/.test(offset)) return json(res, 400, { error: 'Invalid pagination' });
     const sort = url.searchParams.get('sort') || 'createdAt';
@@ -1160,7 +1421,7 @@ async function handle(req, res) {
     if (filters.kind.some((v) => v.length > 80) || filters.description.some((v) => v.length > 180))
       return json(res, 400, { error: 'Invalid filter' });
     const ids = general ? [...new Set(url.searchParams.getAll('partner'))] : [ctx.user.id];
-    const name = (id) => auth.getUser(id)?.username || 'Former member';
+    const name = memberName;
     const rows = expenses.ledger(ids, {
       offset: Number(offset),
       includeAdvances: !general,
@@ -1169,7 +1430,7 @@ async function handle(req, res) {
       direction,
       filters,
     });
-    const entries = expenses.statementDetails(rows, admin ? null : ctx.user.id, name).map((row) => ({
+    const entries = expenses.statementDetails(rows, costViewer, name).map((row) => ({
       ...row,
       partnerNames: row.partnerIds ? row.partnerIds.split(',').map(name) : [name(row.userId)],
     }));
@@ -1202,7 +1463,7 @@ async function handle(req, res) {
   if (parts[1] === 'debts' && parts.length === 2 && req.method === 'GET') {
     const result = expenses.debts();
     const transfers = result.transfers
-      .filter((entry) => ctx.user.role === 'admin' || entry.from === ctx.user.id || entry.to === ctx.user.id)
+      .filter((entry) => allCosts || entry.from === ctx.user.id || entry.to === ctx.user.id)
       .map((entry) => ({
         ...entry,
         fromName: auth.getUser(entry.from)?.username || 'Former member',
@@ -1215,7 +1476,6 @@ async function handle(req, res) {
     });
   }
   if (parts[1] === 'debt-parties' && parts.length === 2) {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can identify financial parties' });
     if (req.method === 'GET') return json(res, 200, expenses.missingParties());
     if (req.method === 'POST') {
       try {
@@ -1227,8 +1487,7 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'member-statement' && parts.length === 3 && req.method === 'GET') {
-    if (ctx.user.role !== 'admin')
-      return json(res, 403, { error: 'Only admins can review another member’s statement' });
+    if (!allCosts) return json(res, 403, { error: 'Permission denied' });
     if (!auth.getUser(parts[2])) return json(res, 404, { error: 'Unknown member' });
     const rawOffset = url.searchParams.get('offset') ?? '0';
     const rawLimit = url.searchParams.get('limit') ?? '100';
@@ -1240,7 +1499,6 @@ async function handle(req, res) {
     });
   }
   if (parts[1] === 'financial-entries' && parts.length === 2 && req.method === 'POST') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register financial entries' });
     try {
       const entry = await readBody(req);
       const result = expenses.record(
@@ -1254,18 +1512,19 @@ async function handle(req, res) {
     }
   }
 
-  if (url.pathname === '/api/printers' && req.method === 'GET') return json(res, 200, snapshot());
+  if (url.pathname === '/api/printers' && req.method === 'GET') return json(res, 200, printersFor(user));
 
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-    res.write(`event: snapshot\ndata: ${JSON.stringify(snapshot())}\n\n`);
-    if (ctx.user.role !== 'member') {
-      res.write(`event: jobs\ndata: ${JSON.stringify(jobs.list())}\n\n`);
-      res.write(`event: library\ndata: ${JSON.stringify(libraryView())}\n\n`);
-      res.write(`event: folders\ndata: ${JSON.stringify(library.folders())}\n\n`);
-      res.write(`event: spools\ndata: ${JSON.stringify(spools.list())}\n\n`);
+    const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send('snapshot', printersFor(user));
+    if (can(user, 'history:view')) send('jobs', jobsFor(user));
+    if (can(user, 'library:view')) {
+      send('library', libraryFor(user));
+      send('folders', foldersFor(user));
     }
-    clients.set(res, { sessionId: ctx.sessionId, role: ctx.user.role });
+    if (can(user, 'spools:view')) send('spools', spoolsFor(user));
+    clients.set(res, { sessionId: ctx.sessionId, userId: user.id });
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => {
       clients.delete(res);
@@ -1280,13 +1539,16 @@ async function handle(req, res) {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="print-jobs.csv"',
     });
-    return res.end(jobs.csv());
+    return res.end(jobs.csv(jobsFor(user)));
   }
   if (parts[1] === 'jobs') {
     try {
-      if (!parts[2] && req.method === 'GET') return json(res, 200, jobs.list());
+      if (!parts[2] && req.method === 'GET') return json(res, 200, jobsFor(user));
+      if (parts[2]) {
+        const target = jobs.jobs.find((entry) => entry.id === parts[2]);
+        if (!target || !jobsFor(user, [target]).length) return json(res, 404, { error: 'Unknown job' });
+      }
       if (parts[2] && ['filament-telemetry', 'spool-debits'].includes(parts[3])) {
-        if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
         if (parts.length === 4 && parts[3] === 'filament-telemetry' && req.method === 'GET')
@@ -1310,13 +1572,13 @@ async function handle(req, res) {
         return json(res, 404, { error: 'Not found' });
       }
       if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
-        if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
         return json(res, 200, filamentAssessment.get(job));
       }
       if (!parts[2] && req.method === 'POST') {
         const body = await readBody(req);
+        if (!onVisiblePrinter(user, body)) throw new Error('Unknown printer');
         const p = body.printerId && printers.get(body.printerId);
         jobs.addManual({ ...body, printerName: p ? p.state.name : undefined });
         return json(res, 200, { ok: true });
@@ -1339,17 +1601,17 @@ async function handle(req, res) {
   }
 
   if (url.pathname === '/api/storage' && req.method === 'GET')
-    return json(res, 200, await storageReport(dataDir, library, timelapses));
+    return json(res, 200, await storageFor(user));
 
   // /api/timelapses[/:id[/video|/poster]], /api/timelapses/printers — recorded here, and the printers' own
   if (parts[1] === 'timelapses') {
     try {
-      if (!parts[2] && req.method === 'GET') return json(res, 200, timelapses.list());
+      if (!parts[2] && req.method === 'GET') return json(res, 200, timelapsesFor(user));
       if (parts[2] === 'printers' && req.method === 'GET') {
         // Timelapses stored on Klipper (moonraker-timelapse) and OctoPrint printers.
         const out = await Promise.all(
           [...printers.values()]
-            .filter((p) => p.listTimelapses && p.state.online)
+            .filter((p) => p.listTimelapses && p.state.online && canPrinter(user, p.state.id))
             .map(async (p) => ({
               printerId: p.state.id,
               printerName: p.state.name,
@@ -1365,6 +1627,7 @@ async function handle(req, res) {
         );
       }
       const item = timelapses.get(parts[2]);
+      if (!onVisiblePrinter(user, item)) throw new Error('Unknown timelapse');
       if (parts[3] === 'video' && req.method === 'GET') {
         if (item.status !== 'ready') return json(res, 404, { error: 'Not ready' });
         const name = `${(item.file || 'timelapse').replace(/\.[^.]+$/, '')}_timelapse.mp4`;
@@ -1390,7 +1653,7 @@ async function handle(req, res) {
     }
   }
 
-  // /api/printer-setup[/:id], /types, /test — Settings → Printers (admins only)
+  // /api/printer-setup[/:id], /types, /test — Settings → Printers
   if (parts[1] === 'printer-setup') {
     try {
       if (parts[2] === 'types' && req.method === 'GET') {
@@ -1407,20 +1670,29 @@ async function handle(req, res) {
       }
       if (parts[2] === 'test' && req.method === 'POST') {
         const body = await readBody(req);
-        const prev = body.id ? printerStore.get(body.id) : null;
+        const prev = body.id && canPrinter(user, body.id) ? printerStore.get(body.id) : null;
         return json(
           res,
           200,
           await testPrinter(printerStore.clean(body, prev && prev.type === body.type ? prev : null))
         );
       }
-      if (!parts[2] && req.method === 'GET') return json(res, 200, printerStore.list());
+      if (!parts[2] && req.method === 'GET') return json(
+          res,
+          200,
+          printerStore.list().filter((p) => canPrinter(user, p.id))
+        );
+      // A new printer is outside any list of selected printers.
+      if (!parts[2] && req.method === 'POST' && !allPrinters(user))
+        return json(res, 403, { error: 'Adding a printer needs access to all printers' });
+      if (parts[2] && !canPrinter(user, parts[2])) throw new Error('Printer not found');
       if (!parts[2] && req.method === 'POST')
         return json(res, 200, printerStore.view(printerStore.add(await readBody(req))));
       if (parts[2] && req.method === 'PATCH')
         return json(res, 200, printerStore.view(printerStore.update(parts[2], await readBody(req))));
       if (parts[2] && req.method === 'DELETE') {
         printerStore.remove(parts[2]);
+        auth.forgetPrinter(parts[2], ctx);
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Not found' });
@@ -1430,7 +1702,6 @@ async function handle(req, res) {
   }
 
   if (parts[1] === 'spoolman' && parts.length === 2 && req.method === 'GET') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
       return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? (await spoolman.list()).map(describePurchase) : [] });
     } catch {
@@ -1439,7 +1710,7 @@ async function handle(req, res) {
   }
 
   if (parts[1] === 'spoolman' && parts[2] === 'vendors' && parts.length === 3 && req.method === 'GET') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
     try {
       return json(res, 200, await spoolman.listResource('vendor'));
     } catch {
@@ -1447,7 +1718,7 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 4 && req.method === 'PATCH') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
     const body = await readBody(req);
     try {
       const id = Number(parts[3]);
@@ -1459,7 +1730,6 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 3 && req.method === 'GET') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
       return json(res, 200, await spoolman.filaments());
     } catch {
@@ -1467,7 +1737,6 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'buyers' && parts.length === 3 && req.method === 'GET') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     return json(
       res,
       200,
@@ -1475,7 +1744,6 @@ async function handle(req, res) {
     );
   }
   if (parts[1] === 'spoolman' && parts[2] === 'catalog' && parts.length === 3 && req.method === 'GET') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     const query = (url.searchParams.get('query') || '').trim();
     const offset = Number(url.searchParams.get('offset') || 0);
     if (query.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
@@ -1487,7 +1755,6 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'custom-filament' && parts.length === 3 && req.method === 'POST') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
       return json(res, 201, await spoolman.createCustomFilament(await readBody(req)));
     } catch (err) {
@@ -1496,7 +1763,6 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'import-filament' && parts.length === 3 && req.method === 'POST') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
       return json(res, 200, await spoolman.importFilament((await readBody(req)).id));
     } catch {
@@ -1504,7 +1770,7 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 4 && req.method === 'PATCH') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    if (!can(user, 'costs:assets')) return json(res, 403, { error: 'Permission denied' });
     const body = await readBody(req);
     try {
       const id = Number(parts[3]);
@@ -1520,7 +1786,6 @@ async function handle(req, res) {
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 3 && req.method === 'POST') {
-    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     const body = await readBody(req);
     const buyer = resolveBuyer(body);
     if (!buyer) return json(res, 400, { error: 'Select a buyer' });
@@ -1542,7 +1807,7 @@ async function handle(req, res) {
   if (parts[1] === 'spools' && parts[2] === 'assignments' && parts.length === 3 && req.method === 'POST') {
     try {
       const body = await readBody(req);
-      const targetPrinter = printers.get(body.printerId);
+      const targetPrinter = canPrinter(user, body.printerId) && printers.get(body.printerId);
       if (!targetPrinter) throw new Error('Unknown printer');
       if (!Array.isArray(body.assignments) || !body.assignments.length || body.assignments.length > 16)
         throw new Error('Invalid roll assignments');
@@ -1569,10 +1834,10 @@ async function handle(req, res) {
   // /api/spools, /api/spools/:id — filament rolls per printer slot
   if (parts[1] === 'spools') {
     try {
-      if (!parts[2] && req.method === 'GET') return json(res, 200, spools.list());
+      if (!parts[2] && req.method === 'GET') return json(res, 200, spoolsFor(user));
       if (!parts[2] && req.method === 'POST') {
         const body = await readBody(req);
-        if (!printers.has(body.printerId)) throw new Error('Unknown printer');
+        if (!printers.has(body.printerId) || !canPrinter(user, body.printerId)) throw new Error('Unknown printer');
         if (body.spoolmanId != null) {
           const external = await spoolman.spool(body.spoolmanId);
           if (external.id !== Number(body.spoolmanId)) throw new Error('Invalid Spoolman response');
@@ -1581,6 +1846,8 @@ async function handle(req, res) {
         }
         return json(res, 200, spools.install(body));
       }
+      if (parts[2] && !spoolsFor(user).some((roll) => roll.id === parts[2]))
+        return json(res, 404, { error: 'Unknown roll' });
       if (parts[2] && req.method === 'PATCH')
         return json(res, 200, spools.adjust(parts[2], (await readBody(req)).remainingGrams));
       if (parts[2] && req.method === 'DELETE') {
@@ -1598,7 +1865,9 @@ async function handle(req, res) {
     try {
       if (!parts[2]) {
         const h = await slicerHealth();
-        const supported = [...printers.values()].filter((p) => slicerProfileFor(p)).map((p) => p.state.id);
+        const supported = [...printers.values()]
+          .filter((p) => slicerProfileFor(p) && canPrinter(user, p.state.id))
+          .map((p) => p.state.id);
         return json(res, 200, {
           available: h.available,
           version: h.version || null,
@@ -1609,7 +1878,7 @@ async function handle(req, res) {
       }
       if (parts[2] === 'profiles') {
         const p = printers.get(url.searchParams.get('printerId'));
-        if (!p) throw new Error('Unknown printer');
+        if (!p || !canPrinter(user, p.state.id)) throw new Error('Unknown printer');
         const profile = slicerProfileFor(p);
         if (!profile) throw new Error(`No slicer profile for ${p.state.name}`);
         return json(
@@ -1620,10 +1889,10 @@ async function handle(req, res) {
           )
         );
       }
-      // Settings → Slicer profiles: presets imported for a printer (changes are admins only).
+      // Settings → Slicer profiles: presets imported for a printer (changes need slicer:manage).
       if (parts[2] === 'imported' || parts[2] === 'import') {
         const p = printers.get(url.searchParams.get('printerId'));
-        if (!p) throw new Error('Unknown printer');
+        if (!p || !canPrinter(user, p.state.id)) throw new Error('Unknown printer');
         const profile = slicerProfileFor(p);
         if (!profile) throw new Error(`No slicer profile for ${p.state.name}`);
         const q = `vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`;
@@ -1671,23 +1940,50 @@ async function handle(req, res) {
   // /api/library, /api/library/:id[/download|/send|/slice]
   if (parts[1] === 'library') {
     try {
-      if (!parts[2] && req.method === 'GET') return json(res, 200, libraryView());
+      if (!parts[2] && req.method === 'GET') return json(res, 200, libraryFor(user));
       if (!parts[2] && req.method === 'POST') {
         const folder = folderPath(url.searchParams.get('folder'));
-        return json(res, 200, await library.addFromStream(url.searchParams.get('name'), req, folder ? { folder } : {}));
+        const added = await library.addFromStream(
+          url.searchParams.get('name'),
+          req,
+          { ownerId: user.id, ...(folder ? { folder } : {}) },
+          { reuse: (existing) => ownsItem(user, existing) }
+        );
+        return json(res, 200, itemFor(user, added));
       }
       if (parts[2] === 'folders') {
-        if (req.method === 'GET') return json(res, 200, library.folders());
+        if (req.method === 'GET') return json(res, 200, foldersFor(user));
+        // Folders are shared, and renaming one moves everybody's files.
         const body = await readBody(req);
-        if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder) });
-        if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to) });
+        if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder, user.id) });
+        if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to, user.id) });
         if (req.method === 'DELETE') {
-          library.removeFolder(body.folder);
+          library.removeFolder(body.folder, user.id);
           return json(res, 200, { ok: true });
         }
         return json(res, 404, { error: 'Not found' });
       }
+      // Who a file can be shared with. Only names, and whether they can open the library.
+      if (parts[2] === 'people' && parts.length === 3 && req.method === 'GET') {
+        const people = auth.listUsers().filter((u) => u.id !== user.id);
+        return json(
+          res,
+          200,
+          people.map((u) => ({ id: u.id, username: u.username, library: can(u, 'library:view') }))
+        );
+      }
       const item = library.get(parts[2]);
+      // Same answer as for a file that doesn't exist.
+      if (!seesItem(user, item)) throw new Error('Unknown library file');
+      if (parts[3] === 'shares' && parts.length === 4 && req.method === 'PUT') {
+        if (!sharesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
+        const body = await readBody(req);
+        return json(res, 200, itemFor(user, library.setShares(item.id, body, (id) => !!auth.getUser(id))));
+      }
+      if (parts[3] === 'versions') return await versionRoutes(req, res, url, parts, user, item);
+      if (item.fileRemovedAt) return json(res, 410, { error: 'This file was removed' });
+      const edits = !['slice', 'send'].includes(parts[3]) && !['GET', 'HEAD'].includes(req.method);
+      if (edits && !managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
       if (parts[3] === 'project' && req.method === 'GET') {
         return json(res, 200, /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : []);
       }
@@ -1699,6 +1995,9 @@ async function handle(req, res) {
           if (size > 4 * 1024 * 1024) throw new Error('Preview is too large');
           chunks.push(c);
         }
+        // Drawn from a version that has been replaced since.
+        if (Number(url.searchParams.get('version') || item.version) !== item.version)
+          return json(res, 409, { error: 'This file has a newer version. Refresh and try again.' });
         library.setThumb(item.id, Buffer.concat(chunks));
         return json(res, 200, { ok: true });
       }
@@ -1707,41 +2006,30 @@ async function handle(req, res) {
         return p ? sendThumb(res, p) : json(res, 404, { error: 'No preview' });
       }
       if (parts[3] === 'download' && req.method === 'GET') {
-        const file = fs.createReadStream(library.filePath(item));
-        file.on('error', () =>
-          res.headersSent
-            ? res.destroy()
-            : json(res, 404, { error: `${item.name} is missing from the library's storage` })
-        );
-        file.on('open', () => {
-          res.writeHead(200, {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': item.size,
-            'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}`,
-          });
-          file.pipe(res);
-        });
-        return;
+        return sendDownload(res, item);
       }
       if (parts[3] === 'slice' && req.method === 'POST') {
         const body = await readBody(req);
-        const p = printers.get(body.printerId);
+        const p = canPrinter(user, body.printerId) && printers.get(body.printerId);
         if (!p) throw new Error('Unknown printer');
         if (item.kind !== 'model') throw new Error('Only models can be sliced');
-        return json(res, 200, await sliceModel(item, p, body));
+        return json(res, 200, itemFor(user, await sliceModel(item, p, body, user)));
       }
       if (parts[3] === 'send' && req.method === 'POST') {
         const body = await readBody(req);
-        const p = printers.get(body.printerId);
+        const p = canPrinter(user, body.printerId) && printers.get(body.printerId);
         if (!p) throw new Error('Unknown printer');
         await sendToPrinter(item, p);
         return json(res, 200, { ok: true, file: item.name });
       }
       if (!parts[3] && req.method === 'PATCH') {
         const oldName = item.name;
-        const updated = library.update(item.id, await readBody(req));
-        if (updated.name !== oldName) jobs.renamedFile(oldName, updated.name);
-        return json(res, 200, updated);
+        const body = await readBody(req);
+        if (body.folder != null && !ownsItem(user, item)) throw new Error('Only the owner can move this file to a folder');
+        const updated = library.update(item.id, body);
+        // The job log goes by file name, so a rename reaches other people's entries.
+        if (updated.name !== oldName && can(user, 'library:manage', 'all')) jobs.renamedFile(oldName, updated.name);
+        return json(res, 200, itemFor(user, updated));
       }
       if (!parts[3] && req.method === 'DELETE') {
         library.remove(item.id);
@@ -1749,18 +2037,21 @@ async function handle(req, res) {
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
-      return json(res, 400, { error: err.message });
+      return json(res, err.status || 400, { error: err.message });
     }
   }
 
   // /api/printers/:id/:resource
-  const printer = parts[1] === 'printers' && printers.get(parts[2]);
+  const printer = parts[1] === 'printers' && canPrinter(user, parts[2]) && printers.get(parts[2]);
   if (!printer) return json(res, 404, { error: 'Unknown printer' });
   const resource = parts[3];
 
   try {
     if (req.method === 'GET') {
       if (resource === 'camera') {
+        // Kept so that losing access also ends a picture that is already playing.
+        mediaStreams.set(res, { sessionId: ctx.sessionId, userId: user.id });
+        res.on('close', () => mediaStreams.delete(res));
         if (printer.serveCamera) return printer.serveCamera(req, res);
         return proxy(req, res, printer.cameraSource());
       }
@@ -1783,7 +2074,13 @@ async function handle(req, res) {
     }
     // Upload from the browser: kept in the library, then sent to the printer.
     if (req.method === 'POST' && resource === 'upload') {
-      const item = await library.addFromStream(url.searchParams.get('name'), req);
+      if (!can(user, 'library:upload')) return json(res, 403, { error: 'Permission denied' });
+      const item = await library.addFromStream(
+        url.searchParams.get('name'),
+        req,
+        { ownerId: user.id },
+        { reuse: (existing) => ownsItem(user, existing) }
+      );
       if (item.kind === 'model') return json(res, 200, { ok: true, model: true, file: item.name, libraryId: item.id });
       try {
         await sendToPrinter(item, printer);
@@ -1793,7 +2090,12 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, file: item.name, libraryId: item.id });
     }
     if (req.method === 'POST' && ACTIONS[resource]) {
-      await ACTIONS[resource](printer, await readBody(req));
+      const body = await readBody(req);
+      if (resource === 'control') {
+        const needed = Object.hasOwn(CONTROL_ACTIONS, String(body.action)) && CONTROL_ACTIONS[body.action];
+        if (!needed || !can(user, needed)) return json(res, 403, { error: 'Permission denied' });
+      }
+      await ACTIONS[resource](printer, body);
       return json(res, 200, { ok: true });
     }
     json(res, 404, { error: 'Not found' });
@@ -1826,6 +2128,25 @@ async function resetFromEnv() {
 *** Sign in, change it under Account, and remove HUB_RESET_PASSWORD.
 `);
 }
+
+// Everything in the library has an owner. Files from before that go to the
+// first person who can manage permissions.
+function adoptLibrary() {
+  const admins = auth.users.filter((u) => can(u, 'permissions:manage')).sort((a, b) => a.createdAt - b.createdAt);
+  if (admins.length) library.adopt(admins[0].id, (id) => !!auth.getUser(id));
+}
+// Replaced versions lose their file after 30 days.
+function purgeLibrary() {
+  try {
+    const removed = library.purge(printRequests.libraryInUse());
+    if (removed) console.log(`Library: removed ${removed} file(s) of versions replaced over 30 days ago`);
+  } catch (err) {
+    console.error('Library cleanup failed:', err.message);
+  }
+}
+adoptLibrary();
+purgeLibrary();
+setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
 
 server.listen(port, async () => {
   console.log(`Printer Hub running at http://localhost:${port}`);

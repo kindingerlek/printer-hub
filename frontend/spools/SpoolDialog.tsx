@@ -469,8 +469,14 @@ export function SpoolDialog({
                       <div className="contribution-columns">
                         <span>{t(users.length ? 'Partner' : 'Name')}</span>
                         <span>{t(existing ? 'Already contributed' : 'Reserve')}</span>
-                        <span tabIndex={0} data-help={t('Purchase contribution help')}>{t(byShares ? 'Shares' : 'Amount')} ⓘ</span>
-                        {selectBuyer && <span tabIndex={0} data-help={t('Buyer help')}>{t('Buyer')} ⓘ</span>}
+                        <span tabIndex={0} data-help={t('Purchase contribution help')}>
+                          {t(byShares ? 'Shares' : 'Amount')} ⓘ
+                        </span>
+                        {selectBuyer && (
+                          <span tabIndex={0} data-help={t('Buyer help')}>
+                            {t('Buyer')} ⓘ
+                          </span>
+                        )}
                       </div>
                       {candidates.map((u) => {
                         const reserve = reserves.find((r) => r.id === u.id);

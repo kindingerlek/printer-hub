@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
@@ -467,7 +468,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
             <>
               <div className="print-rolls-heading">
                 <p className="pd-section">{i18n.t('Loaded rolls')}</p>
-                {!editingRolls && (
+                {!editingRolls && may('spools:manage') && (
                   <Button
                     size="small"
                     variant="ghost"

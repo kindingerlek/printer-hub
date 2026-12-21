@@ -24,7 +24,7 @@ export { shortageDetails } from './printing/PrintDialog';
 import { FileDialog } from './printing/PrinterFilesDialog';
 export { filterJobs, summarizeJobs, periodStart } from './jobs/model';
 import { PastPrintDialog } from './jobs/PastPrintDialog';
-export { selectItems, sliceSummary, noFolder } from './library/types';
+export { selectItems, groupItems, sortGroups, duration, sliceSummary, noFolder } from './library/types';
 import { EditDialog, FolderDialog } from './library/LibraryDialogs';
 import { LibraryRow } from './library/LibraryRows';
 import { MotionPanel } from './control/MotionPanel';
@@ -34,6 +34,10 @@ import { PrinterDialog } from './settings/PrinterSettings';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
 import { App, Header } from './App';
+import { PermissionGroup } from './account/PermissionsEditor';
+export { describeChange } from './account/PermissionsEditor';
+import { GROUPS } from '../lib/permissions';
+import type { Claims, Permissions } from '../lib/permissions';
 export { frameBounds } from './control/CameraPanel';
 import { UploadProgress } from './components/UploadProgress';
 export { isOutsideDialog } from './components/Modal';
@@ -89,7 +93,7 @@ export function renderTimelapses() {
   return renderToStaticMarkup(<TimelapsesPage />);
 }
 
-export function renderPrinter() {
+export function renderPrinter(user: User) {
   return renderToStaticMarkup(
     <PrinterCard
       printer={{
@@ -101,7 +105,7 @@ export function renderPrinter() {
         capabilities: { pause: true, cancel: true },
         job: { file: 'part.gcode', progress: 35 },
       }}
-      readOnly={false}
+      user={user}
     />
   );
 }
@@ -156,7 +160,37 @@ export function renderLibraryDialogs() {
   );
 }
 
-export function renderLibraryRow() {
+export { inScope } from './library/types';
+import type { LibraryItem } from './library/types';
+import { VersionEntry } from './library/VersionsDialog';
+export const renderVersion = (props: Pick<Parameters<typeof VersionEntry>[0], 'item' | 'version'>) =>
+  renderToStaticMarkup(<VersionEntry {...props} busy={false} restore={() => {}} pin={() => {}} />);
+import { ShareFields } from './library/ShareDialog';
+export const renderShare = (props: Omit<Parameters<typeof ShareFields>[0], 'change'>) =>
+  renderToStaticMarkup(<ShareFields {...props} change={() => {}} />);
+
+import { SendDialog } from './library/SendDialog';
+import { LibrarySidebar } from './library/LibrarySidebar';
+export { changeTags } from './library/BulkActions';
+export const renderSend = (props: Pick<Parameters<typeof SendDialog>[0], 'item' | 'printers'>) =>
+  renderToStaticMarkup(<SendDialog {...props} close={() => {}} sent={() => {}} />);
+export const renderSidebar = (
+  props: Pick<Parameters<typeof LibrarySidebar>[0], 'items' | 'folders' | 'scope' | 'folder' | 'canFolder'>
+) =>
+  renderToStaticMarkup(
+    <LibrarySidebar
+      {...props}
+      id="places"
+      open
+      seesAll={false}
+      go={() => {}}
+      move={() => {}}
+      create={() => {}}
+      rename={() => {}}
+      remove={() => {}}
+    />
+  );
+export function renderLibraryRow(more: Partial<LibraryItem> = {}, row: Partial<Parameters<typeof LibraryRow>[0]> = {}) {
   return renderToStaticMarkup(
     <table>
       <tbody>
@@ -166,6 +200,7 @@ export function renderLibraryRow() {
             name: 'part.gcode',
             addedAt: 0,
             fits: { sim: { ok: false, reason: 'was sliced for another printer' } },
+            ...more,
           }}
           items={[]}
           printers={[{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }]}
@@ -174,7 +209,12 @@ export function renderLibraryRow() {
           tags={new Set()}
           toggleTag={() => {}}
           edit={() => {}}
+          versions={() => {}}
+          share={() => {}}
+          request={() => {}}
+          send={() => {}}
           report={() => {}}
+          {...row}
         />
       </tbody>
     </table>
@@ -239,13 +279,27 @@ export function renderSliceDialog() {
   );
 }
 
-export function renderHeader(role: User['role'], view: string) {
+export { userSections } from './account/UserEditPage';
+import { UserNav } from './account/UserEditPage';
+export const renderUserNav = (props: Parameters<typeof UserNav>[0]) => renderToStaticMarkup(<UserNav {...props} />);
+
+export function renderPermissionGroups(claims: Claims) {
+  return renderToStaticMarkup(
+    <>
+      {GROUPS.map((group) => (
+        <PermissionGroup key={group.id} group={group} claims={claims} change={() => {}} toggleAll={() => {}} />
+      ))}
+    </>
+  );
+}
+
+export function renderHeader(role: User['role'], view: string, permissions?: Permissions) {
   return renderToStaticMarkup(
     <Header
       view={view}
       summary="2 printers · 1 printing"
       state={{
-        user: { id: 'user', username: 'alex', role, locale: 'en' },
+        user: { id: 'user', username: 'alex', role, locale: 'en', permissions },
         hub: { version: '1.0.0' },
         slicer: null,
         live: true,

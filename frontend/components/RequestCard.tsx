@@ -1,6 +1,8 @@
 import i18n from '../i18n';
+import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
-import { api, encodeFile } from '../api';
+import { api } from '../api';
+import { LibraryPick, requestFile } from '../library/RequestFromLibrary';
 import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
 import { Card } from './Card';
@@ -161,6 +163,7 @@ export function RequestCard({
   notify: (message: string, error?: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
+    [libraryId, setLibraryId] = useState(''),
     [reason, setReason] = useState(''),
     [revisionMessage, setRevisionMessage] = useState(''),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
@@ -174,9 +177,10 @@ export function RequestCard({
   useEffect(() => {
     if (detailsOpen && rejecting) reasonInput.current?.focus();
   }, [detailsOpen, rejecting]);
-  const canReview = item.status === 'pending' && ['admin', 'operator'].includes(user.role);
+  const canReview = item.status === 'pending' && can(user, 'print:review');
   const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
-  const canOwnerQueue = item.status === 'approved' && !item.queued && item.ownerId === user.id && user.role !== 'viewer' && canQueue;
+  const canOwnerQueue =
+    item.status === 'approved' && !item.queued && item.ownerId === user.id && can(user, 'print:submit') && canQueue;
   const url = `/api/print-requests/${encodeURIComponent(item.id)}`;
   const detailsId = `request-details-${item.id}`;
   function toggleDetails() {
@@ -251,38 +255,55 @@ export function RequestCard({
         {(canReview || canOwnerQueue) && (
           <div className="request-review-actions" aria-label={i18n.t('Review actions')}>
             {canQueue && (canReview || canOwnerQueue) && (
-              <button type="button" className="request-review-button approve" aria-label={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')} title={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')} disabled={busy} onClick={() => void (canReview ? action('/decision', { decision: 'approved', reason: '', version: item.version, enqueue: true }) : action('/enqueue', { version: item.version }))}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+              <button
+                type="button"
+                className="request-review-button approve"
+                aria-label={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
+                title={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
+                disabled={busy}
+                onClick={() =>
+                  void (canReview
+                    ? action('/decision', { decision: 'approved', reason: '', version: item.version, enqueue: true })
+                    : action('/enqueue', { version: item.version }))
+                }
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4v16M4 12h16" />
+                </svg>
               </button>
             )}
-            {canReview && <button
-              type="button"
-              className="request-review-button approve"
-              aria-label={i18n.t('Approve request')}
-              title={i18n.t('Approve request')}
-              disabled={busy}
-              onClick={() => void action('/decision', { decision: 'approved', reason, version: item.version })}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m5 12 4.5 4.5L19 7" />
-              </svg>
-            </button>}
-            {canReview && <button
-              type="button"
-              className="request-review-button reject"
-              aria-label={i18n.t('Reject request')}
-              title={i18n.t('Reject request')}
-              disabled={busy}
-              onClick={() => {
-                setDetailsOpen(true);
-                setRejecting(true);
-                if (detailsOpen && rejecting) reasonInput.current?.focus();
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>}
+            {canReview && (
+              <button
+                type="button"
+                className="request-review-button approve"
+                aria-label={i18n.t('Approve request')}
+                title={i18n.t('Approve request')}
+                disabled={busy}
+                onClick={() => void action('/decision', { decision: 'approved', reason, version: item.version })}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m5 12 4.5 4.5L19 7" />
+                </svg>
+              </button>
+            )}
+            {canReview && (
+              <button
+                type="button"
+                className="request-review-button reject"
+                aria-label={i18n.t('Reject request')}
+                title={i18n.t('Reject request')}
+                disabled={busy}
+                onClick={() => {
+                  setDetailsOpen(true);
+                  setRejecting(true);
+                  if (detailsOpen && rejecting) reasonInput.current?.focus();
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -314,6 +335,11 @@ export function RequestCard({
             <a className="request-file" href={`${url}/file`}>
               {item.fileName}
             </a>
+            {item.libraryVersion && (
+              <p className="request-notes">
+                {i18n.t('From the library, version {{number}}', { number: item.libraryVersion })}
+              </p>
+            )}
             {item.decisionReason && (
               <p className="request-notes">
                 {i18n.t('Reason:')} {item.decisionReason}
@@ -334,7 +360,8 @@ export function RequestCard({
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
                 {version.decision ? labels[version.decision] : i18n.t('No decision')}
-                {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`} · SHA-256 {version.fileSha256}
+                {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`}{' '}
+                · SHA-256 {version.fileSha256}
               </p>
             ))}
           </details>
@@ -371,16 +398,19 @@ export function RequestCard({
               </div>
             </form>
           )}
-          {item.ownerId === user.id && user.role !== 'viewer' && item.status !== 'cancelled' && (
+          {item.ownerId === user.id && can(user, 'print:submit') && item.status !== 'cancelled' && (
             <form
               className="form request-replace"
               onSubmit={async (event) => {
                 event.preventDefault();
                 try {
-                  if (!file) throw new Error(i18n.t('Choose a non-empty file'));
                   await action(
                     '/file',
-                    { version: item.version, fileName: file.name, fileBase64: await encodeFile(file), message: revisionMessage },
+                    {
+                      version: item.version,
+                      ...(await requestFile(file, libraryId)),
+                      message: revisionMessage,
+                    },
                     'PUT'
                   );
                 } catch (err) {
@@ -388,8 +418,26 @@ export function RequestCard({
                 }
               }}
             >
-              <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
-              <label>{i18n.t('Revision message')}<textarea required maxLength={1000} value={revisionMessage} onChange={(event) => setRevisionMessage(event.target.value)} placeholder={i18n.t('Example: Adjusted wall thickness and improved supports')} /></label>
+              {!libraryId && (
+                <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
+              )}
+              <LibraryPick
+                value={libraryId}
+                change={(id) => {
+                  setLibraryId(id);
+                  setFile(null);
+                }}
+              />
+              <label>
+                {i18n.t('Revision message')}
+                <textarea
+                  required
+                  maxLength={1000}
+                  value={revisionMessage}
+                  onChange={(event) => setRevisionMessage(event.target.value)}
+                  placeholder={i18n.t('Example: Adjusted wall thickness and improved supports')}
+                />
+              </label>
               <div className="request-replace-actions">
                 {['pending', 'approved'].includes(item.status) && (
                   <button

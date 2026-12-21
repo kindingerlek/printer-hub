@@ -3,91 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
-const net = require('node:net');
-const http = require('node:http');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
 const { Readable } = require('node:stream');
 const { AuthStore, allowed } = require('../lib/auth');
 const { Library } = require('../lib/library');
 const { AnycubicDriver } = require('../drivers/anycubic');
 
-const freePort = () =>
-  new Promise((resolve) => {
-    const s = net.createServer().listen(0, () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-
-async function startHub() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-hard-'));
-  fs.writeFileSync(
-    path.join(dir, 'config.json'),
-    JSON.stringify({ pollIntervalMs: 200, printers: [{ id: 'sim', name: 'Sim', type: 'mock' }] })
-  );
-  const port = await freePort();
-  const child = spawn(
-    process.execPath,
-    [path.join(__dirname, '..', 'server.js'), '--config', path.join(dir, 'config.json')],
-    {
-      env: { ...process.env, PORT: String(port), DATA_DIR: path.join(dir, 'data'), SLICER_URL: '' },
-    }
-  );
-  let log = '';
-  let exited = false;
-  child.on('exit', () => {
-    exited = true;
-  });
-  child.stderr.on('data', (d) => {
-    log += d;
-  });
-  const code = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`hub didn't start:\n${log}`)), 10000);
-    child.stdout.on('data', (d) => {
-      log += d;
-      const m = /setup code (\S+)/.exec(log);
-      if (m) {
-        clearTimeout(timer);
-        resolve(m[1]);
-      }
-    });
-  });
-  const base = `http://127.0.0.1:${port}`;
-  const call = async (p, { method, body, cookie = '' } = {}) => {
-    const res = await fetch(base + p, {
-      method: method || (body ? 'POST' : 'GET'),
-      headers: { Origin: base, ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: cookie },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const set = res.headers.get('set-cookie');
-    return { status: res.status, data: await res.json().catch(() => ({})), cookie: set ? set.split(';')[0] : null };
-  };
-  // fetch tidies paths, so "//" has to go out by hand.
-  const raw = (p, headers = {}) =>
-    new Promise((resolve, reject) => {
-      http
-        .get({ host: '127.0.0.1', port, path: p, headers }, (res) => {
-          res.resume();
-          res.on('end', () => resolve(res.statusCode));
-        })
-        .on('error', reject);
-    });
-  const admin = (await call('/api/auth/setup', { body: { code, username: 'admin', password: 'admin-password-1' } }))
-    .cookie;
-  return {
-    dir,
-    base,
-    call,
-    raw,
-    admin,
-    alive: () => !exited,
-    stop: () => {
-      child.kill();
-      fs.rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
+const { startHub } = require('./start-hub');
 
 test('bad requests get an error reply and the hub keeps running', async () => {
   const hub = await startHub();
@@ -169,10 +91,10 @@ test('printer settings stay admin-only however the path is written', async () =>
 });
 
 test('allowed() treats doubled slashes as one', () => {
-  assert.equal(allowed('viewer', 'GET', '/api//printer-setup'), false);
-  assert.equal(allowed('operator', 'POST', '/api///users'), false);
-  assert.equal(allowed('operator', 'POST', '/api/printers/x/pause'), true);
-  assert.equal(allowed('viewer', 'POST', '/api/printers/x/pause'), false);
+  assert.equal(allowed({ role: 'viewer' }, 'GET', '/api//printer-setup'), false);
+  assert.equal(allowed({ role: 'operator' }, 'POST', '/api///users'), false);
+  assert.equal(allowed({ role: 'operator' }, 'POST', '/api/printers/x/pause'), true);
+  assert.equal(allowed({ role: 'viewer' }, 'POST', '/api/printers/x/pause'), false);
 });
 
 test('common expenses require finance permissions, retry-safe and private to each member', async () => {

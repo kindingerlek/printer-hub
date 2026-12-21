@@ -1,5 +1,9 @@
+import type { Permissions } from '../lib/permissions';
+
 export type Role = 'admin' | 'operator' | 'member' | 'viewer';
 export interface User {
+  permissions?: Permissions;
+  customized?: boolean;
   partner?: boolean;
   id: string;
   role: Role;
@@ -15,6 +19,7 @@ export interface RequestItem {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   fileName: string;
   version: number;
+  libraryVersion?: number | null;
   createdAt: number;
   decisionReason: string | null;
   decidedAt?: number | null;

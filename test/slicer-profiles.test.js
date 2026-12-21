@@ -171,11 +171,11 @@ test('bad files say why', () => {
 });
 
 test('only admins change imported presets; everyone can use them', () => {
-  assert.equal(allowed('operator', 'POST', '/api/slicer/import'), false);
-  assert.equal(allowed('operator', 'DELETE', '/api/slicer/imported'), false);
-  assert.equal(allowed('operator', 'POST', '/api/slicer//import'), false);
-  assert.equal(allowed('operator', 'GET', '/api/slicer/imported'), true);
-  assert.equal(allowed('viewer', 'GET', '/api/slicer/profiles'), true);
-  assert.equal(allowed('admin', 'POST', '/api/slicer/import'), true);
-  assert.equal(allowed('operator', 'POST', '/api/library/abc/slice'), true, 'slicing is unchanged');
+  assert.equal(allowed({ role: 'operator' }, 'POST', '/api/slicer/import'), false);
+  assert.equal(allowed({ role: 'operator' }, 'DELETE', '/api/slicer/imported'), false);
+  assert.equal(allowed({ role: 'operator' }, 'POST', '/api/slicer//import'), false);
+  assert.equal(allowed({ role: 'operator' }, 'GET', '/api/slicer/imported'), true);
+  assert.equal(allowed({ role: 'viewer' }, 'GET', '/api/slicer/profiles'), true);
+  assert.equal(allowed({ role: 'admin' }, 'POST', '/api/slicer/import'), true);
+  assert.equal(allowed({ role: 'operator' }, 'POST', '/api/library/abc/slice'), true, 'slicing is unchanged');
 });

@@ -1,6 +1,8 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { allPrinters } from '../../lib/permissions';
+import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SettingsTabs } from '../components/SettingsTabs';
@@ -403,7 +405,9 @@ export function PrinterSettings() {
       setError((err as Error).message);
     }
   };
+  const canManage = may('printers:manage');
   useEffect(() => {
+    if (!canManage) return;
     void refresh();
     api<Machine[]>('/api/printer-setup/machines')
       .then(setMachines)
@@ -429,56 +433,63 @@ export function PrinterSettings() {
     <>
       <h2 className="page-h">{i18n.t('Settings')}</h2>
       <SettingsTabs current="settings" />
-      <CurrencySettings />
-      <section className="panel">
-        <div className="panel-head">
-          <h3>{i18n.t('Printers')}</h3>
-          <Button variant="primary" disabled={!types.length} onClick={() => setDialog(null)}>
-            {i18n.t('Add printer')}
-          </Button>
-        </div>
-        <p className="dlg-hint">
-          {i18n.t(
-            'Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers connect over your network. Job history stays when you remove a printer.'
+      {may('settings:manage') && <CurrencySettings />}
+      {canManage && (
+        <section className="panel">
+          <div className="panel-head">
+            <h3>{i18n.t('Printers')}</h3>
+            <Button
+              variant="primary"
+              disabled={!types.length || !allPrinters(currentUser())}
+              onClick={() => setDialog(null)}
+            >
+              {i18n.t('Add printer')}
+            </Button>
+          </div>
+          <p className="dlg-hint">
+            {i18n.t(
+              'Klipper (Moonraker), OctoPrint, Prusa (PrusaLink), FlashForge Adventurer 5M and Anycubic Kobra X printers connect over your network. Job history stays when you remove a printer.'
+            )}
+          </p>
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
           )}
-        </p>
-        {error && (
-          <p className="err" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && <p role="status">{notice}</p>}
-        <ul className="ps-list">
-          {printers.map((printer) => {
-            const state = live.find((entry) => entry.id === printer.id),
-              status = state?.online ? state.status : 'offline';
-            return (
-              <li key={printer.id}>
-                <div className="ps-info">
-                  <strong>{printer.name}</strong>
-                  <span className="ps-where">
-                    {[types.find((entry) => entry.type === printer.type)?.label || printer.type, printer.host]
-                      .filter(Boolean)
-                      .join(' · ')}
+          {notice && <p role="status">{notice}</p>}
+          <ul className="ps-list">
+            {printers.map((printer) => {
+              const state = live.find((entry) => entry.id === printer.id),
+                status = state?.online ? state.status : 'offline';
+              return (
+                <li key={printer.id}>
+                  <div className="ps-info">
+                    <strong>{printer.name}</strong>
+                    <span className="ps-where">
+                      {[types.find((entry) => entry.type === printer.type)?.label || printer.type, printer.host]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    {state?.error && !state.online && <span className="ps-error">{state.error}</span>}
+                  </div>
+                  <span className="pill" data-s={status}>
+                    {i18n.t(labels[status] || status)}
                   </span>
-                  {state?.error && !state.online && <span className="ps-error">{state.error}</span>}
-                </div>
-                <span className="pill" data-s={status}>
-                  {i18n.t(labels[status] || status)}
-                </span>
-                <Button size="small" onClick={() => setDialog(printer)}>
-                  {i18n.t('Edit')}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        {!printers.length && !error && (
-          <p className="ps-empty">
-            {i18n.t('No printers yet.')} <strong>{i18n.t('Add printer')}</strong> {i18n.t('to connect your first one.')}
-          </p>
-        )}
-      </section>
+                  <Button size="small" onClick={() => setDialog(printer)}>
+                    {i18n.t('Edit')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          {!printers.length && !error && (
+            <p className="ps-empty">
+              {i18n.t('No printers yet.')} <strong>{i18n.t('Add printer')}</strong>{' '}
+              {i18n.t('to connect your first one.')}
+            </p>
+          )}
+        </section>
+      )}
       {dialog !== false && (
         <PrinterDialog
           printer={dialog}

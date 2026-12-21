@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { canOpen, currentUser } from '../permissions';
 
 const settings = [
   ['settings', 'Printers'],
@@ -48,7 +49,7 @@ export function SettingsTabs({ current }: { current: (typeof settings)[number][0
   return (
     <SectionTabs
       current={current}
-      tabs={settings}
+      tabs={settings.filter(([id]) => canOpen(currentUser(), id))}
       label="Settings sections"
       hrefFor={(id) => `#settings/${id === 'settings' ? 'printers' : id}`}
     />

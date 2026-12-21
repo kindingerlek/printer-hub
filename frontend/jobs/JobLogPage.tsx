@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { PastPrintDialog } from './PastPrintDialog';
 import { FilamentAssessmentDialog } from './FilamentAssessmentDialog';
@@ -89,6 +90,7 @@ function JobRow({
   patch: (job: Job, body: object) => void;
   remove: (job: Job) => void;
 }) {
+  const canEdit = may('history:manage');
   const [review, setReview] = useState(false);
   const printer = printers.find((entry) => entry.id === job.printerId);
   const slots = (job.filament || job.filamentPlan || []).map((entry) =>
@@ -126,6 +128,7 @@ function JobRow({
             className="outcome"
             data-o={job.outcome}
             aria-label={i18n.t('Outcome')}
+            disabled={!canEdit}
             value={job.outcome}
             onChange={(event) => patch(job, { outcome: event.target.value })}
           >
@@ -151,7 +154,7 @@ function JobRow({
       </td>
       <td className="actions">
         <div className="row-actions">
-          {!job.manual && (
+          {!job.manual && may('inventory:reconcile') && (
             <Button
               size="small"
               variant="ghost"
@@ -168,8 +171,10 @@ function JobRow({
             </Button>
           )}
           {review && <FilamentAssessmentDialog job={job} close={() => setReview(false)} />}
-          {!job.manual && job.outcome !== 'printing' && <ReprintButton job={job} printers={printers} />}
-          {job.outcome !== 'printing' && (
+          {!job.manual && job.outcome !== 'printing' && may('print:start') && (
+            <ReprintButton job={job} printers={printers} />
+          )}
+          {canEdit && job.outcome !== 'printing' && (
             <Button
               size="small"
               variant="ghost"
@@ -296,9 +301,11 @@ export function JobLogPage() {
           />
         </label>
         <div className="toolbar-actions">
-          <Button id="add-past" variant="ghost" onClick={() => setDialog(true)}>
-            {i18n.t('Add past prints…')}
-          </Button>
+          {may('history:manage') && (
+            <Button id="add-past" variant="ghost" onClick={() => setDialog(true)}>
+              {i18n.t('Add past prints…')}
+            </Button>
+          )}
           <a className="btn ghost" href="/api/jobs.csv" download>
             {i18n.t('Export CSV')}
           </a>
@@ -420,7 +427,9 @@ export function JobLogPage() {
                   <td className="num">{group.failed || '—'}</td>
                   <td className="nowrap">{group.last ? date(group.last.startedAt) : '—'}</td>
                   <td className="actions">
-                    {group.last && !group.last.manual && <ReprintButton job={group.last} printers={printers} />}
+                    {group.last && !group.last.manual && may('print:start') && (
+                      <ReprintButton job={group.last} printers={printers} />
+                    )}
                   </td>
                 </tr>
               ))}

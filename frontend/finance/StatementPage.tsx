@@ -6,6 +6,7 @@ import { PrinterAssets } from './PrinterAssets';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { can } from '../permissions';
 import { useCurrency } from '../currency';
 import type { User } from '../types';
 import { FinanceDialog } from './FinanceDialog';
@@ -51,8 +52,8 @@ export function StatementPage() {
       .then(({ user: current }) => {
         if (!active) return;
         setUser(current);
-        if (current.role === 'admin')
-          void api<User[]>('/api/users')
+        if (can(current, 'costs:view', 'all'))
+          void api<User[]>('/api/members')
             .then((list) => {
               if (active) {
                 setUsers(list);
@@ -70,7 +71,7 @@ export function StatementPage() {
     };
   }, []);
   useEffect(() => {
-    if (user && tab === 'general' && user.role !== 'admin') {
+    if (user && tab === 'general' && !can(user, 'costs:view', 'all')) {
       setTab('detail');
       if (typeof history !== 'undefined') history.replaceState(null, '', '#statement/detail');
     }
@@ -87,7 +88,7 @@ export function StatementPage() {
       .catch((error: Error) => {
         if (active) setMessage(error.message);
       });
-    if (user?.role === 'admin')
+    if (can(user, 'costs:payments'))
       void api<MissingParty[]>('/api/debt-parties')
         .then((result) => {
           if (active) setMissing(result);
@@ -100,7 +101,10 @@ export function StatementPage() {
     };
   }, [revision, user]);
   const partners = users.filter((u) => u.partner);
-  const canExpense = user?.role === 'admin' || user?.role === 'operator';
+  const canExpense = can(user, 'costs:expenses'),
+    canPay = can(user, 'costs:payments'),
+    canAssets = can(user, 'costs:assets'),
+    seesAll = can(user, 'costs:view', 'all');
   async function submit(kind: 'payment' | 'reversal', values: Record<string, unknown>) {
     const fingerprint = JSON.stringify(values);
     if (!pending[kind] || pending[kind].fingerprint !== fingerprint)
@@ -126,14 +130,14 @@ export function StatementPage() {
           <h2 className="page-h">{i18n.t('Statement')}</h2>
           <p>{i18n.t('Track shared costs, payments and account activity.')}</p>
         </div>
-        {canExpense && (
+        {(canExpense || canPay) && (
           <details className="finance-add">
             <summary className="btn primary" aria-label={i18n.t('Add financial entry')}>
               + <span>{i18n.t('Add entry')}</span>
             </summary>
             <div className="finance-add-menu">
               {(['expense', 'payment', 'reversal'] as const)
-                .filter((k) => k === 'expense' || user?.role === 'admin')
+                .filter((k) => (k === 'expense' ? canExpense : canPay))
                 .map((kind) => (
                   <button
                     type="button"
@@ -161,7 +165,7 @@ export function StatementPage() {
       )}
       <SectionTabs
         current={tab}
-        tabs={sections.filter(([id]) => id !== 'general' || user?.role === 'admin')}
+        tabs={sections.filter(([id]) => id !== 'general' || seesAll)}
         label="Statement sections"
         hrefFor={(id) => `#statement/${id}`}
       />
@@ -175,7 +179,7 @@ export function StatementPage() {
           }}
         />
       )}
-      {user?.role === 'admin' && action && action !== 'expense' && (
+      {canPay && action && action !== 'expense' && (
         <FinanceDialog
           key={action}
           action={action}
@@ -185,19 +189,21 @@ export function StatementPage() {
         />
       )}
       {tab === 'transfers' ? (
-        user && <AssetTransfers admin={user.role === 'admin'} users={partners} revision={revision} reload={reload} />
+        user && (
+          <AssetTransfers admin={canAssets} canPay={canPay} users={partners} revision={revision} reload={reload} />
+        )
       ) : tab === 'assets' ? (
         user && (
           <PrinterAssets
             canExpense={canExpense}
-            admin={user.role === 'admin'}
+            admin={canAssets}
             users={partners}
             revision={revision}
             reload={reload}
           />
         )
       ) : tab === 'general' ? (
-        user?.role === 'admin' && <Ledger general partners={partners} revision={revision} />
+        seesAll && <Ledger general partners={partners} revision={revision} />
       ) : (
         <>
           <div className="finance-section-title">
@@ -257,7 +263,7 @@ export function StatementPage() {
             </Panel>
           </div>
           <Ledger balance={balance} revision={revision} />
-          {user?.role === 'admin' && !!missing.length && (
+          {canPay && !!missing.length && (
             <div className="finance-admin">
               <Panel className="finance-review-card">
                 <div className="finance-card-head">

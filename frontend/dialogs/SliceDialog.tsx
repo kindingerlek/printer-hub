@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import type { LibraryItem } from '../library/types';
@@ -474,23 +475,25 @@ export function SliceDialog({
                 {i18n.t('°C on this plate setting.')}
               </span>
             )}
-            <Button
-              variant="primary"
-              disabled={!canPrint || busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await api(`/api/library/${encodeURIComponent(result.id)}/send`, 'POST', { printerId });
-                  close();
-                  setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, result.name), 0);
-                } catch (err) {
-                  setError((err as Error).message);
-                  setBusy(false);
-                }
-              }}
-            >
-              {i18n.t('Send & print…')}
-            </Button>
+            {may('print:start') && (
+              <Button
+                variant="primary"
+                disabled={!canPrint || busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await api(`/api/library/${encodeURIComponent(result.id)}/send`, 'POST', { printerId });
+                    close();
+                    setTimeout(() => window.PrinterFilesBridge.openPrint(printerId, result.name), 0);
+                  } catch (err) {
+                    setError((err as Error).message);
+                    setBusy(false);
+                  }
+                }}
+              >
+                {i18n.t('Send & print…')}
+              </Button>
+            )}
           </div>
         )}
         <Modal.Actions>

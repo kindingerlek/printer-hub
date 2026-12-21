@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useState } from 'react';
-import { api, encodeFile } from '../api';
+import { api } from '../api';
+import { LibraryPick, requestFile } from '../library/RequestFromLibrary';
 import { Button } from '../components/Button';
 import { FileDrop } from '../components/FileDrop';
 import { Modal } from '../components/Modal';
@@ -19,6 +20,7 @@ export function NewRequestDialog({
   const [title, setTitle] = useState(''),
     [notes, setNotes] = useState(''),
     [file, setFile] = useState<File | null>(null),
+    [libraryId, setLibraryId] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [resetKey, setResetKey] = useState(0);
@@ -33,16 +35,15 @@ export function NewRequestDialog({
             setBusy(true);
             setError('');
             try {
-              if (!file) throw new Error(i18n.t('Choose a non-empty file'));
               const item = await api<RequestItem>('/api/print-requests', 'POST', {
                 title,
                 notes,
-                fileName: file.name,
-                fileBase64: await encodeFile(file),
+                ...(await requestFile(file, libraryId)),
               });
               setTitle('');
               setNotes('');
               setFile(null);
+              setLibraryId('');
               setResetKey((value) => value + 1);
               created(item);
             } catch (err) {
@@ -60,7 +61,14 @@ export function NewRequestDialog({
             {i18n.t('Notes')}{' '}
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
-          <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />
+          {!libraryId && <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />}
+          <LibraryPick
+            value={libraryId}
+            change={(id) => {
+              setLibraryId(id);
+              setFile(null);
+            }}
+          />
           {error && (
             <p className="err" role="alert">
               {error}
@@ -87,12 +95,10 @@ export function NewRequestDialog({
             setBusy(true);
             setError('');
             try {
-              if (!file) throw new Error(i18n.t('Choose a non-empty file'));
               const item = await api<RequestItem>('/api/print-requests', 'POST', {
                 title,
                 notes,
-                fileName: file.name,
-                fileBase64: await encodeFile(file),
+                ...(await requestFile(file, libraryId)),
               });
               close();
               created(item);
@@ -117,7 +123,14 @@ export function NewRequestDialog({
             {i18n.t('Notes')}{' '}
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
-          <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />
+          {!libraryId && <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />}
+          <LibraryPick
+            value={libraryId}
+            change={(id) => {
+              setLibraryId(id);
+              setFile(null);
+            }}
+          />
           {error && (
             <p className="err" role="alert">
               {error}

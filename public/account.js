@@ -12,10 +12,14 @@ const Account = (() => {
     if (!res || !res.ok) { if (me) return me; await new Promise((resolve) => setTimeout(resolve, 3000)); return load(); }
     const data = await res.json().catch(() => ({}));
     if (!data.user) { toLogin(); return null; }
+    // Access changed while the page was open: start again without the old data.
+    if (me && JSON.stringify([me.role, me.permissions]) !== JSON.stringify([data.user.role, data.user.permissions])) {
+      location.reload();
+      return null;
+    }
     me = data.user;
-    document.body.dataset.role = me.role;
     window.HubChrome.update({ user: me, hub: data.hub || null });
-    if (data.hub) api('/api/slicer').then((slicer) => window.HubChrome.update({ slicer })).catch(() => {});
+    if (data.hub && me.permissions.claims['library:view']) api('/api/slicer').then((slicer) => window.HubChrome.update({ slicer })).catch(() => {});
     return me;
   }
   return { load, toLogin, get user() { return me; } };

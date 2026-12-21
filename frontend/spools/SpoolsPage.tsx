@@ -7,6 +7,7 @@ import { SpoolDialog, type InventorySpool } from './SpoolDialog';
 import { useEffect, useRef, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { may } from '../permissions';
 import type { User } from '../types';
 import { Panel } from '../components/Panel';
 import { formatMoney as money, useCurrency } from '../currency';
@@ -38,7 +39,10 @@ export type Report = {
   requests: { id: string; title: string; version: number; ownerName: string }[];
 };
 
-export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: boolean }) {
+export function SpoolsPage() {
+  const admin = may('costs:assets'),
+    stock = admin && may('inventory:manage'),
+    canExpense = may('costs:expenses');
   const newSpool = useRef<number | undefined>(undefined);
   const [expanded, setExpanded] = useState<string>();
   function disclosure(row: string) {
@@ -58,7 +62,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
   useEffect(() => {
     if (!admin) return;
     let active = true;
-    api<User[]>('/api/users')
+    api<User[]>('/api/members')
       .then((list) => {
         if (active) setBuyers(list);
       })
@@ -73,7 +77,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
   const [inventory, setInventory] = useState<InventorySpool[]>([]);
   const [inventoryError, setInventoryError] = useState('');
   useEffect(() => {
-    if (!admin) return;
+    if (!stock) return;
     let active = true;
     let version = 0;
     function refresh() {
@@ -94,7 +98,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
       window.removeEventListener('hub:spoolman-change', refresh);
       active = false;
     };
-  }, [admin, revision]);
+  }, [stock, revision]);
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -146,7 +150,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
           <h2 className="page-h">{i18n.t('Spools')}</h2>
           <p>{i18n.t('Track filament reserves, consumption and charges by owner.')}</p>
         </div>
-        {admin && (
+        {stock && (
           <Button variant="primary" disabled={busy || !!inventoryError || !buyers.length} onClick={() => setDialog({})}>
             {i18n.t('Register spool')}
           </Button>
@@ -168,7 +172,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
       {usersError && <p role="alert">{usersError}</p>}
       {!report && !error && <p role="status">{i18n.t('Loading…')}</p>}
       {error && <p role="alert">{error}</p>}
-      {admin && dialog && (
+      {stock && dialog && (
         <SpoolDialog
           {...dialog}
           users={users}
@@ -185,7 +189,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
         />
       )}
       {inventoryError && <p role="alert">{inventoryError}</p>}
-      {admin && report && inventory.length > 0 && (
+      {stock && report && inventory.length > 0 && (
         <Panel>
           <Panel.Header>
             <Panel.Title>{i18n.t('Filaments')} · Spoolman</Panel.Title>
