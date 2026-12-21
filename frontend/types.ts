@@ -1,5 +1,6 @@
 export type Role = 'admin' | 'operator' | 'member' | 'viewer';
 export interface User {
+  partner?: boolean;
   id: string;
   role: Role;
   username: string;
@@ -8,6 +9,7 @@ export interface User {
 export interface RequestItem {
   id: string;
   ownerId: string;
+  queued: boolean;
   title: string;
   notes: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -25,6 +27,7 @@ export interface RequestItem {
   bedType?: string | null;
 }
 export interface RequestVersion {
+  message: string;
   version: number;
   fileName: string;
   fileSha256: string;

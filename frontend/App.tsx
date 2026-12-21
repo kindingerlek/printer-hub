@@ -3,6 +3,7 @@ import i18n from './i18n';
 import { useEffect, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
 import { RequestDetailPage } from './requests/RequestDetailPage';
+import { SpoolsPage } from './spools/SpoolsPage';
 import { StatementPage } from './finance/StatementPage';
 import { TimelapsesPage } from './timelapses/TimelapsesPage';
 import { StoragePage } from './storage/StoragePage';
@@ -46,6 +47,7 @@ const views = [
   'users',
   'storage',
   'profiles',
+  'spools',
   'statement',
   'requests',
   'request-new',
@@ -121,6 +123,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
                 : [{ id: 'request-new', label: t('New request'), current: view === 'request-new' }]),
               { id: 'queue', label: t('Print queue'), current: view === 'queue' },
               { id: 'requests', label: t('Request review'), current: view === 'requests' || view === 'request' },
+              { id: 'spools', label: t('Spools'), current: view === 'spools' },
               { id: 'statement', label: t('Statement'), current: view === 'statement' },
             ],
           },
@@ -213,6 +216,15 @@ export function App() {
       </section>
       <section className="view page narrow" data-view="queue" hidden={view !== 'queue'}>
         {view === 'queue' && <RequestsPage mode="queue" />}
+      </section>
+      <section className="view page finance-page" data-view="spools" hidden={view !== 'spools'}>
+        {view === 'spools' && chrome.user && (
+          <SpoolsPage
+            canExpense={['admin', 'operator'].includes(chrome.user.role)}
+            key={chrome.user.id + chrome.user.role}
+            admin={chrome.user.role === 'admin'}
+          />
+        )}
       </section>
       <section className="view page finance-page" data-view="statement" hidden={view !== 'statement'}>
         <div id="fork-statement">{view === 'statement' && <StatementPage />}</div>

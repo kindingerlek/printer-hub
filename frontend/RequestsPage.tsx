@@ -40,7 +40,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
     void refresh().catch((err: Error) => notify(err.message, true));
   }, [refresh, notify]);
   async function move(id: string, target: number) {
-    if (!queue || pendingQueue.current || user?.role !== 'admin') return;
+    if (!queue || pendingQueue.current || !['admin', 'operator'].includes(user?.role || '')) return;
     const items = moveQueueItem(queue.items, id, target);
     if (items === queue.items) return;
     const order = items.map((item) => item.id);
@@ -86,7 +86,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
             <ApprovedQueue
               items={queue.items.map((entry) => ({ ...entry, request: items.find((item) => item.id === entry.id) }))}
               notify={notify}
-              canReorder={user?.role === 'admin'}
+              canReorder={['admin', 'operator'].includes(user?.role || '')}
               pendingId={pendingId}
               disabled={!!pendingId}
               onDrop={(id, target) => void move(id, target)}

@@ -162,6 +162,7 @@ export function RequestCard({
 }) {
   const [file, setFile] = useState<File | null>(null),
     [reason, setReason] = useState(''),
+    [revisionMessage, setRevisionMessage] = useState(''),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
     [rejecting, setRejecting] = useState(false);
   const reasonInput = useRef<HTMLTextAreaElement>(null);
@@ -174,6 +175,8 @@ export function RequestCard({
     if (detailsOpen && rejecting) reasonInput.current?.focus();
   }, [detailsOpen, rejecting]);
   const canReview = item.status === 'pending' && ['admin', 'operator'].includes(user.role);
+  const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
+  const canOwnerQueue = item.status === 'approved' && !item.queued && item.ownerId === user.id && user.role !== 'viewer' && canQueue;
   const url = `/api/print-requests/${encodeURIComponent(item.id)}`;
   const detailsId = `request-details-${item.id}`;
   function toggleDetails() {
@@ -245,9 +248,14 @@ export function RequestCard({
           )}
           {item.notes && <span className="request-notes">{item.notes}</span>}
         </button>
-        {canReview && (
+        {(canReview || canOwnerQueue) && (
           <div className="request-review-actions" aria-label={i18n.t('Review actions')}>
-            <button
+            {canQueue && (canReview || canOwnerQueue) && (
+              <button type="button" className="request-review-button approve" aria-label={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')} title={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')} disabled={busy} onClick={() => void (canReview ? action('/decision', { decision: 'approved', reason: '', version: item.version, enqueue: true }) : action('/enqueue', { version: item.version }))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+              </button>
+            )}
+            {canReview && <button
               type="button"
               className="request-review-button approve"
               aria-label={i18n.t('Approve request')}
@@ -258,8 +266,8 @@ export function RequestCard({
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m5 12 4.5 4.5L19 7" />
               </svg>
-            </button>
-            <button
+            </button>}
+            {canReview && <button
               type="button"
               className="request-review-button reject"
               aria-label={i18n.t('Reject request')}
@@ -274,7 +282,7 @@ export function RequestCard({
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 6l12 12M18 6 6 18" />
               </svg>
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -326,7 +334,7 @@ export function RequestCard({
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
                 {version.decision ? labels[version.decision] : i18n.t('No decision')}
-                {version.decisionReason && ` · ${version.decisionReason}`} · SHA-256 {version.fileSha256}
+                {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`} · SHA-256 {version.fileSha256}
               </p>
             ))}
           </details>
@@ -372,7 +380,7 @@ export function RequestCard({
                   if (!file) throw new Error(i18n.t('Choose a non-empty file'));
                   await action(
                     '/file',
-                    { version: item.version, fileName: file.name, fileBase64: await encodeFile(file) },
+                    { version: item.version, fileName: file.name, fileBase64: await encodeFile(file), message: revisionMessage },
                     'PUT'
                   );
                 } catch (err) {
@@ -381,6 +389,7 @@ export function RequestCard({
               }}
             >
               <FileDrop onChange={setFile} hint={i18n.t('Replacing the file requires a new approval')} />
+              <label>{i18n.t('Revision message')}<textarea required maxLength={1000} value={revisionMessage} onChange={(event) => setRevisionMessage(event.target.value)} placeholder={i18n.t('Example: Adjusted wall thickness and improved supports')} /></label>
               <div className="request-replace-actions">
                 {['pending', 'approved'].includes(item.status) && (
                   <button

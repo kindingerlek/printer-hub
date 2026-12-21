@@ -1,19 +1,48 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
 const esbuild = require('esbuild');
 
 const entry = path.join(__dirname, '..', 'frontend', 'test-entry.tsx');
-const output = esbuild.buildSync({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs', external: ['react', 'react-dom', 'react-dom/server'], write: false });
+const output = esbuild.buildSync({
+  entryPoints: [entry],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  external: ['react', 'react-dom', 'react-dom/server'],
+  write: false,
+});
 const componentModule = new Module(path.join(__dirname, 'frontend-components.cjs'), module);
 componentModule.filename = path.join(__dirname, 'frontend-components.cjs');
 componentModule.paths = module.paths;
 componentModule._compile(output.outputFiles[0].text, componentModule.filename);
-const { renderRequest, renderActivity, renderExpenseDialog, renderAtoms, renderTimelapses, renderPrinter, renderSlot, renderPrinterFiles } = componentModule.exports;
+const {
+  renderRequest,
+  renderActivity,
+  renderExpenseDialog,
+  renderAtoms,
+  renderTimelapses,
+  renderPrinter,
+  renderSlot,
+  renderPrinterFiles,
+} = componentModule.exports;
 
 test('request cards show available G-code estimates', () => {
-  const item = { id: 'request', ownerId: 'owner', title: 'Part', notes: '', status: 'pending', fileName: 'part.gcode', version: 1, createdAt: 0, estimate: '2h 5m', material: 'PLA', grams: 15.7 };
+  const item = {
+    id: 'request',
+    ownerId: 'owner',
+    title: 'Part',
+    notes: '',
+    status: 'pending',
+    fileName: 'part.gcode',
+    version: 1,
+    createdAt: 0,
+    estimate: '2h 5m',
+    material: 'PLA',
+    grams: 15.7,
+  };
   const html = renderRequest(item, { id: 'owner', role: 'member', username: 'owner' });
   assert.match(html, /2h 5m/);
   assert.match(html, /PLA/);
@@ -21,7 +50,17 @@ test('request cards show available G-code estimates', () => {
 });
 
 test('request components expose actions according to role and ownership', () => {
-  const item = { id: 'request', ownerId: 'owner', title: '<unsafe>', notes: 'A short description', status: 'pending', fileName: 'part.stl', version: 1, createdAt: 0, decisionReason: null };
+  const item = {
+    id: 'request',
+    ownerId: 'owner',
+    title: '<unsafe>',
+    notes: 'A short description',
+    status: 'pending',
+    fileName: 'part.stl',
+    version: 1,
+    createdAt: 0,
+    decisionReason: null,
+  };
   const owner = renderRequest(item, { id: 'owner', role: 'member', username: 'owner' });
   assert.match(owner, /Cancel request/);
   assert.match(owner, /Submit new version/);
@@ -41,14 +80,108 @@ test('request components expose actions according to role and ownership', () => 
   assert.doesNotMatch(operator, /Cancel request/);
 });
 
+test('statement rows expand to read-only payment and purchase details', () => {
+  const { renderEntryDetails } = componentModule.exports;
+  const payment = {
+    id: 'pay1',
+    username: 'Ana',
+    kind: 'payment',
+    cents: -100,
+    description: 'Paid',
+    createdAt: 1,
+    detail: { type: 'payment', actor: 'Admin', recipient: 'Bob', number: 2, due: '2026-12-01', label: 'Printer X' },
+  };
+  const purchase = {
+    id: 'transfer:1',
+    kind: 'transfer',
+    description: 'Printer X',
+    createdAt: 1,
+    cents: 100,
+    detail: {
+      type: 'transfer',
+      movement: {
+        kind: 'printer',
+        quantity: 10000,
+        label: 'Printer X',
+        mode: 'pending',
+        buyerName: 'Ana',
+        sellerName: 'Bob',
+        created: 1,
+        snapshot: [],
+        installments: [{ number: 1, due: '2026-12-01', cents: 100 }],
+      },
+    },
+  };
+  for (const row of [payment, purchase]) {
+    assert.match(renderActivity([row], 0, false), /aria-expanded="false"/);
+    const panel = renderEntryDetails(row);
+    for (const text of ['Ana', 'Bob', 'Printer X', '2026-12-01']) assert.ok(panel.includes(text));
+    assert.doesNotMatch(panel, /<button/);
+  }
+});
+
 test('statement components render escaped entries and pagination controls', () => {
-  const html = renderActivity([{ id: 'entry-1', kind: 'payment', description: '<unsafe>', cents: -100, createdAt: 0 }], 0, false);
+  const html = renderActivity(
+    [{ id: 'entry-1', kind: 'payment', description: '<unsafe>', cents: -100, createdAt: 0 }],
+    0,
+    false
+  );
   assert.match(html, /&lt;unsafe&gt;/);
   assert.match(html, /entry-1/);
   assert.match(html, /Payment/);
   assert.match(html, /Page 1/);
   assert.match(html, /disabled/);
+  const sourceHeader = html.match(
+    /<th><span class="finance-th-tools"><button type="button">Source<\/button>[\s\S]*?<\/span><\/th>/
+  )[0];
+  assert.match(sourceHeader, /finance-filter-icon/);
+  const descriptionHeader = html.match(
+    /<th><span class="finance-th-tools"><button type="button">Description<\/button><\/span><\/th>/
+  )[0];
+  assert.doesNotMatch(descriptionHeader, /finance-filter-icon/);
+  const dateFirst = html.match(/<thead>[\s\S]*?<\/thead>/)[0];
+  assert.match(dateFirst, /<th><span class="finance-th-tools"><button type="button">Date<\/button>/);
+  assert.match(html, /<colgroup><col style="width:190px"\/><col style="width:140px"\/>/);
+  assert.match(html, /<tr class="finance-entry-row"/);
+  const ascending = renderActivity(
+    [{ id: 'entry-1', kind: 'payment', description: 'Paid', cents: -100, createdAt: 0 }],
+    0,
+    false,
+    'createdAt',
+    'asc'
+  );
+  const descending = renderActivity(
+    [{ id: 'entry-1', kind: 'payment', description: 'Paid', cents: -100, createdAt: 0 }],
+    0,
+    false,
+    'createdAt',
+    'desc'
+  );
+  assert.match(ascending, /<button type="button" data-sort="asc">/);
+  assert.match(descending, /<button type="button" data-sort="desc">/);
+  assert.match(ascending, /ascending/);
+  assert.match(descending, /descending/);
+  const expense = renderActivity(
+    [{ id: 'expense:test', kind: 'expense', description: 'Repair', createdAt: 0, cents: 200, detail: {} }],
+    0,
+    false
+  );
+  assert.match(expense, /aria-expanded="false"/);
+  assert.match(expense, /Repair/);
+  assert.match(expense, /class="finance-debit">-.*2,00/);
+  assert.match(html, /class="finance-credit">\+.*1,00/);
+  const reversed = (cents) =>
+    renderActivity([{ id: 'r', kind: 'reversal', description: 'Refund', createdAt: 0, cents }], 0, false);
+  assert.match(reversed(-100), /class="finance-credit">\+.*1,00/);
+  assert.match(reversed(100), /class="finance-debit">-.*1,00/);
+  assert.doesNotMatch(reversed(0), /finance-credit|finance-debit|-R\$/);
   assert.match(renderActivity([], 10, true), /Page 2/);
+});
+
+test('finance rows reserve two text lines before expanding', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ min-height: calc\(2\.9em \+ 24px\); \}/);
+  assert.match(css, /\.finance-table tbody \.finance-entry-row \{ height: calc\(2\.9em \+ 24px\); \}/);
 });
 
 test('expense form renders its member table and payer selector', () => {
@@ -83,7 +216,9 @@ test('printer card renders simulated job status and actions', () => {
     assert.match(html, /35%/);
     assert.match(html, />Pause</);
     assert.match(html, />Cancel</);
-  } finally { delete global.window; }
+  } finally {
+    delete global.window;
+  }
 });
 
 test('print options explain each slot problem independently', () => {
@@ -111,7 +246,16 @@ test('printer file picker renders upload, filtering and confirmation options', (
 
 test('job log filters and totals preserve completed and failed job accounting', () => {
   const { filterJobs, summarizeJobs } = componentModule.exports;
-  const base = { printerId: 'sim', printerName: 'Simulator', file: 'part.gcode', item: 'Part', startedAt: Date.now(), quantity: 2, printSeconds: 3600, grams: 20 };
+  const base = {
+    printerId: 'sim',
+    printerName: 'Simulator',
+    file: 'part.gcode',
+    item: 'Part',
+    startedAt: Date.now(),
+    quantity: 2,
+    printSeconds: 3600,
+    grams: 20,
+  };
   const jobs = [
     { ...base, id: '1', outcome: 'completed' },
     { ...base, id: '2', item: 'part', outcome: 'failed', quantity: 3 },
@@ -145,9 +289,18 @@ test('library filters nested folders, tags and search without mixing unfiled ite
     { id: 'b', name: 'case.stl', folder: 'Parts', tags: ['PETG'] },
     { id: 'c', name: 'bracket.gcode', tags: ['PLA'] },
   ];
-  assert.deepEqual(selectItems(files, 'Parts', new Set(['pla']), 'bracket').map((item) => item.id), ['a']);
-  assert.deepEqual(selectItems(files, noFolder, new Set(), '').map((item) => item.id), ['c']);
-  assert.match(sliceSummary({ sliceSettings: { process: 'Fine @ Printer', options: { infill: 15, brim: true } } }), /Fine, 15% infill, brim/);
+  assert.deepEqual(
+    selectItems(files, 'Parts', new Set(['pla']), 'bracket').map((item) => item.id),
+    ['a']
+  );
+  assert.deepEqual(
+    selectItems(files, noFolder, new Set(), '').map((item) => item.id),
+    ['c']
+  );
+  assert.match(
+    sliceSummary({ sliceSettings: { process: 'Fine @ Printer', options: { infill: 15, brim: true } } }),
+    /Fine, 15% infill, brim/
+  );
 });
 
 test('library edit and folder dialogs expose file metadata and folder context', () => {
@@ -197,7 +350,12 @@ test('roll dialog waits for Spoolman before offering a roll choice', () => {
 });
 
 test('slicing dialog presents basic and advanced settings for simulated printer', () => {
-  global.window = { PrinterDashboard: { list: () => [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }] }, LibraryBridge: { snapshot: () => ({ slicer: { printers: ['sim'] } }) } };
+  global.window = {
+    PrinterDashboard: {
+      list: () => [{ id: 'sim', name: 'Simulator', online: true, status: 'idle', capabilities: { files: true } }],
+    },
+    LibraryBridge: { snapshot: () => ({ slicer: { printers: ['sim'] } }) },
+  };
   global.localStorage = { getItem: () => null };
   try {
     const html = componentModule.exports.renderSliceDialog();
@@ -205,7 +363,10 @@ test('slicing dialog presents basic and advanced settings for simulated printer'
     assert.match(html, /Simulator/);
     assert.match(html, /Infill pattern/);
     assert.match(html, /Vase mode/);
-  } finally { delete global.window; delete global.localStorage; }
+  } finally {
+    delete global.window;
+    delete global.localStorage;
+  }
 });
 
 test('React header reflects role, connection, and selected section', () => {
@@ -232,7 +393,9 @@ test('camera crop frame respects letterboxing and invalid media sizes', () => {
 
 test('React application owns navigation and renders the active view', () => {
   global.window = {
-    HubChrome: { snapshot: () => ({ user: { id: 'a', username: 'alex', role: 'admin' }, hub: null, slicer: null, live: false }) },
+    HubChrome: {
+      snapshot: () => ({ user: { id: 'a', username: 'alex', role: 'admin' }, hub: null, slicer: null, live: false }),
+    },
     PrinterDashboard: { list: () => [], recording: () => false },
     ControlBridge: { spools: () => [] },
     LibraryBridge: { snapshot: () => ({ library: [], folders: [], slicer: { available: false, printers: [] } }) },
@@ -246,7 +409,26 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(html, /data-view="jobs"><div id="fork-jobs"/);
     assert.match(html, /data-view="library" hidden=""/);
     assert.match(html, /Add past prints/);
-  } finally { delete global.window; delete global.location; delete global.localStorage; delete global.document; }
+    global.location.hash = '#spools';
+    const spools = componentModule.exports.renderApp();
+    assert.match(spools, /data-menu-trigger="management" aria-expanded="false" aria-current="true"/);
+    assert.match(spools, /data-view="spools"><header/);
+    assert.match(spools, /Register spool/);
+    assert.match(spools, /data-view="statement" hidden=""/);
+    global.window.HubChrome.snapshot = () => ({ user: { id: 'b', username: 'bee', role: 'member' }, live: false });
+    const member = componentModule.exports.renderApp();
+    assert.match(member, /data-view="spools"><header/);
+    assert.doesNotMatch(member, /Register spool/);
+    global.location.hash = '#statement';
+    const statement = componentModule.exports.renderApp();
+    assert.match(statement, /My statement/);
+    assert.doesNotMatch(statement, /spools-heading|Register spool/);
+  } finally {
+    delete global.window;
+    delete global.location;
+    delete global.localStorage;
+    delete global.document;
+  }
 });
 
 test('modal backdrop detection distinguishes outside clicks from clicks inside and on the edge', () => {
@@ -260,10 +442,24 @@ test('modal backdrop detection distinguishes outside clicks from clicks inside a
 
 test('queue drop preserves source order until drop and renumbers a reordered copy', () => {
   const { moveQueueItem, dropIndex } = componentModule.exports;
-  const items = [{ id: 'a', position: 1 }, { id: 'b', position: 2 }, { id: 'c', position: 3 }];
+  const items = [
+    { id: 'a', position: 1 },
+    { id: 'b', position: 2 },
+    { id: 'c', position: 3 },
+  ];
   const moved = moveQueueItem(items, 'a', 2);
-  assert.deepEqual(moved.map(({ id, position }) => [id, position]), [['b', 1], ['c', 2], ['a', 3]]);
-  assert.deepEqual(items.map(({ id }) => id), ['a', 'b', 'c']);
+  assert.deepEqual(
+    moved.map(({ id, position }) => [id, position]),
+    [
+      ['b', 1],
+      ['c', 2],
+      ['a', 3],
+    ]
+  );
+  assert.deepEqual(
+    items.map(({ id }) => id),
+    ['a', 'b', 'c']
+  );
   assert.equal(moveQueueItem(items, 'missing', 1), items);
   assert.equal(moveQueueItem(items, 'b', 1), items);
   assert.equal(dropIndex([100, 200], 80), 0);
@@ -272,7 +468,10 @@ test('queue drop preserves source order until drop and renumbers a reordered cop
 });
 
 test('queue exposes accessible handles only when reordering is allowed and marks a pending item', () => {
-  const items = [{ id: 'a', title: 'First', position: 1 }, { id: 'b', title: 'Second', position: 2 }];
+  const items = [
+    { id: 'a', title: 'First', position: 1 },
+    { id: 'b', title: 'Second', position: 2 },
+  ];
   const operator = componentModule.exports.renderQueue(items, true, 'b');
   assert.match(operator, /aria-label="Reorder First, position 1 of 2"/);
   assert.match(operator, /is-pending/);
@@ -289,17 +488,33 @@ test('local request previews support model files and release the temporary sourc
   assert.equal(supportsFilePreview({ name: 'part.3mf', size: 1024 }), true);
   assert.equal(supportsFilePreview({ name: 'part.gcode', size: 1024 }), false);
   assert.equal(supportsFilePreview({ name: 'part.stl', size: 21 * 1024 * 1024 }), true);
-  const originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
-  const released = [], image = new Blob(['image']);
+  const originalCreate = URL.createObjectURL,
+    originalRevoke = URL.revokeObjectURL;
+  const released = [],
+    image = new Blob(['image']);
   URL.createObjectURL = () => 'blob:local-model';
   URL.revokeObjectURL = (url) => released.push(url);
-  global.window = { Preview: { thumbnail: async (item) => { assert.equal(item.url, 'blob:local-model'); assert.equal(item.name, 'part.stl'); return image; } } };
+  global.window = {
+    Preview: {
+      thumbnail: async (item) => {
+        assert.equal(item.url, 'blob:local-model');
+        assert.equal(item.name, 'part.stl');
+        return image;
+      },
+    },
+  };
   try {
     assert.equal(await createFilePreview({ name: 'part.stl', size: 1024 }), image);
-    global.window.Preview.thumbnail = async () => { throw new Error('Cannot render'); };
+    global.window.Preview.thumbnail = async () => {
+      throw new Error('Cannot render');
+    };
     await assert.rejects(createFilePreview({ name: 'part.stl', size: 1024 }), /Cannot render/);
     assert.deepEqual(released, ['blob:local-model', 'blob:local-model']);
-  } finally { URL.createObjectURL = originalCreate; URL.revokeObjectURL = originalRevoke; delete global.window; }
+  } finally {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    delete global.window;
+  }
 });
 
 test('new request dialog contains the request fields, file selection and actions', () => {
@@ -338,8 +553,65 @@ test('Portuguese translations cover navigation, printer controls and request dia
   }
 });
 
-
 test('shortage preview combines colors on the same roll and respects remaining balance', () => {
-  const options = { colors: [{ index: 0, grams: 6.5 }, { index: 1, grams: 4 }], slots: [{ index: 1, roll: { id: 'roll', remainingGrams: 10 } }] };
-  assert.deepEqual(componentModule.exports.shortageDetails(options, { 0: '1', 1: '1' }), [{ slot: 1, rollId: 'roll', requiredGrams: 10.5, remainingGrams: 10 }]);
+  const options = {
+    colors: [
+      { index: 0, grams: 6.5 },
+      { index: 1, grams: 4 },
+    ],
+    slots: [{ index: 1, roll: { id: 'roll', remainingGrams: 10 } }],
+  };
+  assert.deepEqual(componentModule.exports.shortageDetails(options, { 0: '1', 1: '1' }), [
+    { slot: 1, rollId: 'roll', requiredGrams: 10.5, remainingGrams: 10 },
+  ]);
+});
+
+test('statement shares settings navigation and uses a labelled spool dialog', () => {
+  const { settings, statement, spool } = componentModule.exports.renderStatementControls([
+    { id: 'a', username: 'Ana' },
+  ]);
+  for (const markup of [settings, statement]) assert.match(markup, /<nav class="seg settings-tabs"/);
+  assert.match(settings, /href="#settings" aria-current="page"/);
+  assert.match(statement, /aria-pressed="true">My statement/);
+  assert.equal((statement.match(/aria-pressed="false"/g) || []).length, 2);
+  assert.doesNotMatch(statement, /name="grams"/);
+  assert.match(spool, /<dialog[^>]*aria-labelledby="spool-dialog-title"/);
+  assert.match(spool, /id="spool-dialog-title">Register spool/);
+  for (const field of ['spool', 'grams', 'paid-a']) assert.ok(spool.includes('name="' + field + '"'));
+  assert.match(spool, /type="submit"/);
+});
+
+test('printer ownership table shows editable weights, calculated shares and unassigned members', () => {
+  const people = ['admin', 'operator', 'member', 'viewer'].map((username) => ({ id: username, username }));
+  const render = (weights) => componentModule.exports.renderOwnershipTable(people, weights);
+  const equal = render(['1', '1', '1', '1']);
+  assert.match(equal, /<table[^>]*aria-label="Set ownership"/);
+  assert.equal((equal.match(/scope="row"/g) || []).length, 4);
+  assert.equal((equal.match(/>25%<\/td>/g) || []).length, 4);
+  for (const { id } of people) {
+    assert.ok(equal.includes('name="weight-' + id + '"'));
+    assert.ok(equal.includes('aria-label="Weight for ' + id + '"'));
+  }
+  assert.ok(equal.indexOf('>Share<') < equal.indexOf('>Weight<'));
+  assert.equal((equal.match(/readOnly=""/gi) || []).length, 4);
+  assert.doesNotMatch(equal, /Save ownership/);
+  const unequal = render(['7', '3']);
+  assert.match(unequal, />70%<\/td>/);
+  assert.match(unequal, />30%<\/td>/);
+  assert.equal((unequal.match(/>—<\/td>/g) || []).length, 2);
+});
+
+test('shared expense values are entered in currency units with exact cents', () => {
+  const { parseAmount } = componentModule.exports;
+  for (const [value, cents] of [
+    ['24', 2400],
+    ['0,01', 1],
+    ['1.250,99', 125099],
+    ['R$ 1.250,00', 125000],
+    ['12.34', 1234],
+    ['-10', 0],
+    ['1,234', 0],
+    ['bad', 0],
+  ])
+    assert.equal(parseAmount(value), cents);
 });

@@ -16,6 +16,7 @@ const when = (time: number | null) =>
   time ? new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export function UsersPage() {
+  const [newRole, setNewRole] = useState('operator');
   const [me, setMe] = useState<User | null>(null),
     [users, setUsers] = useState<AccountUser[]>([]),
     [error, setError] = useState(''),
@@ -71,8 +72,9 @@ export function UsersPage() {
               data = new FormData(form);
             setBusy(true);
             try {
-              await api('/api/users', 'POST', Object.fromEntries(data));
+              await api('/api/users', 'POST', { ...Object.fromEntries(data), partner: data.has('partner') });
               form.reset();
+              setNewRole('operator');
               setNotice(i18n.t('Added {{name}}', { name: String(data.get('username')) }));
               setError('');
               reload();
@@ -94,7 +96,7 @@ export function UsersPage() {
             </label>
             <label>
               {i18n.t('Role')}{' '}
-              <select name="role" defaultValue="operator">
+              <select name="role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
                 {(['operator', 'member', 'viewer', 'admin'] as const).map((role) => (
                   <option key={role} value={role}>
                     {i18n.t(labels[role])}
@@ -103,6 +105,10 @@ export function UsersPage() {
               </select>
             </label>
           </div>
+          <label className="check">
+            <input type="checkbox" name="partner" disabled={newRole === 'viewer'} />
+            {i18n.t('Partner')}
+          </label>
           <p className="dlg-hint">
             <strong>{i18n.t('Admin')}</strong>
             {i18n.t(': everything, including users.')} <strong>{i18n.t('Operator')}</strong>
@@ -124,6 +130,7 @@ export function UsersPage() {
             <tr>
               <th>{i18n.t('User')}</th>
               <th>{i18n.t('Role')}</th>
+              <th>{i18n.t('Partner')}</th>
               <th>{i18n.t('Created')}</th>
               <th>{i18n.t('Last sign-in')}</th>
               <th></th>
@@ -163,6 +170,27 @@ export function UsersPage() {
                       </option>
                     ))}
                   </select>
+                </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={i18n.t('Partner') + ' · ' + u.username}
+                    checked={!!u.partner}
+                    disabled={busy || u.role === 'viewer'}
+                    onChange={async (event) => {
+                      setBusy(true);
+                      setError('');
+                      setNotice('');
+                      try {
+                        await api('/api/users/' + encodeURIComponent(u.id), 'PATCH', { partner: event.target.checked });
+                        reload();
+                      } catch (e) {
+                        setError((e as Error).message);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
                 </td>
                 <td className="nowrap">{when(u.createdAt)}</td>
                 <td className="nowrap">{when(u.lastLoginAt)}</td>

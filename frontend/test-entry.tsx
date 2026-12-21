@@ -3,9 +3,14 @@ export { supportsFilePreview, createFilePreview } from './components/FileDrop';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RequestCard } from './components/RequestCard';
 import type { RequestItem, User } from './types';
-import { ActivityTable, Pagination } from './finance/StatementEntries';
+import { ActivityTable, Pagination, EntryDetails } from './finance/StatementEntries';
 import type { Entry } from './finance/types';
-import { FinanceDialog } from './finance/FinanceDialog';
+import { SettingsTabs } from './components/SettingsTabs';
+import { OwnershipTable } from './finance/PrinterAssets';
+import { StatementPage } from './finance/StatementPage';
+import { SpoolDialog } from './spools/SpoolDialog';
+import { ExpenseDialog, parseAmount } from './finance/ExpenseDialog';
+export { parseAmount };
 import { Panel } from './components/Panel';
 import { Card } from './components/Card';
 import { Button } from './components/Button';
@@ -38,19 +43,27 @@ export function renderRequest(item: RequestItem, user: User) {
   return renderToStaticMarkup(<RequestCard item={item} user={user} refresh={async () => {}} notify={() => {}} />);
 }
 
-export function renderActivity(entries: Entry[], offset: number, hasNext: boolean) {
+export function renderEntryDetails(row: Entry) {
+  return renderToStaticMarkup(<EntryDetails row={row} />);
+}
+
+export function renderActivity(
+  entries: Entry[],
+  offset: number,
+  hasNext: boolean,
+  sort?: string,
+  direction?: 'asc' | 'desc'
+) {
   return renderToStaticMarkup(
     <>
-      <ActivityTable entries={entries} />
+      <ActivityTable entries={entries} sort={sort} direction={direction} />
       <Pagination label="Account activity pages" offset={offset} hasNext={hasNext} onChange={() => {}} />
     </>
   );
 }
 
 export function renderExpenseDialog(users: User[]) {
-  return renderToStaticMarkup(
-    <FinanceDialog action="expense" users={users} close={() => {}} submit={async () => true} />
-  );
+  return renderToStaticMarkup(<ExpenseDialog initialPartners={users} close={() => {}} registered={() => {}} />);
 }
 
 export function renderAtoms() {
@@ -277,6 +290,26 @@ export function renderSlotProblem(material: string | null, ready: boolean, repor
       ]}
       selected="1"
       change={() => {}}
+    />
+  );
+}
+
+export function renderStatementControls(users: User[]) {
+  return {
+    settings: renderToStaticMarkup(<SettingsTabs current="settings" />),
+    statement: renderToStaticMarkup(<StatementPage />),
+    spool: renderToStaticMarkup(<SpoolDialog users={users} close={() => {}} registered={() => {}} />),
+  };
+}
+
+export function renderOwnershipTable(users: User[], weights: string[]) {
+  const owners = weights.map((weight, index) => ({ ...users[index], weight }));
+  return renderToStaticMarkup(
+    <OwnershipTable
+      users={users}
+      asset={{ id: '1', name: 'Printer', revision: 1, owners }}
+      onSaved={() => {}}
+      onBlocked={() => {}}
     />
   );
 }

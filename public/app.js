@@ -231,7 +231,7 @@ function showView() {
   // The old Totals page is now a tab of the job log.
   if (location.hash === '#totals') { history.replaceState(null, '', '#jobs/items'); window.dispatchEvent(new Event('hashchange')); return; }
   const [view, arg] = (location.hash.slice(1) || 'printers').split('/');
-  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'statement', 'requests'].includes(view) ? view : 'printers';
+  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'spools', 'statement', 'requests'].includes(view) ? view : 'printers';
   if (known === 'control') {
     // Printers arrive over SSE; open once the card exists.
     const id = decodeURIComponent(arg || '');

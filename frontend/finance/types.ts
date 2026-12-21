@@ -1,4 +1,32 @@
 export interface Entry {
+  userId?: string;
+  username?: string;
+  partnerNames?: string[];
+  detail?:
+    | import('./ExpenseHistory').RecordItem
+    | { type: 'transfer'; movement: import('./AssetTransfers').Movement }
+    | {
+        type: 'payment';
+        actor: string;
+        recipient: string | null;
+        number: number | null;
+        due: string | null;
+        transfer: string | null;
+        label: string | null;
+        reversedAt: number | null;
+        reversal: string | null;
+      }
+    | { type: 'reversal'; actor: string; id: string; description: string; created: number; cents: number }
+    | {
+        type: 'filament';
+        actor: string;
+        job: string;
+        spool: number;
+        owner: string;
+        mg: number;
+        request: string | null;
+        version: number | null;
+      };
   id: string;
   kind: string;
   description: string;
@@ -16,10 +44,6 @@ export interface MissingParty {
   description: string;
   cents: number;
   payerId: string | null;
-}
-export interface MemberStatement {
-  balance: number;
-  entries: Entry[];
 }
 export const pageSize = 10;
 export { formatMoney as money } from '../currency';

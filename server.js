@@ -40,7 +40,10 @@ const DRIVERS = {
 // ---- Config ------------------------------------------------------------------
 
 const argIdx = process.argv.indexOf('--config');
-const configPath = path.resolve(__dirname, argIdx > -1 ? process.argv[argIdx + 1] : process.env.CONFIG_PATH || 'config.json');
+const configPath = path.resolve(
+  __dirname,
+  argIdx > -1 ? process.argv[argIdx + 1] : process.env.CONFIG_PATH || 'config.json'
+);
 if (!fs.existsSync(configPath)) {
   fs.copyFileSync(path.join(__dirname, 'config.example.json'), configPath);
   console.log(`Created ${path.basename(configPath)} from the example.`);
@@ -56,9 +59,15 @@ const config = JSON.parse(fs.readFileSync(configPath, 'utf8'), (_key, value) => 
 const port = Number(process.env.PORT) || config.port || 3000;
 
 // Job log lives next to the config, e.g. data/ for config.json, data-demo/ for the demo.
-const dataDir = process.env.DATA_DIR || config.dataDir
-  ? path.resolve(__dirname, process.env.DATA_DIR || config.dataDir)
-  : path.join(__dirname, path.basename(configPath) === 'config.json' ? 'data' : `data-${path.basename(configPath, '.json').replace(/^config\.?/, '') || 'alt'}`);
+const dataDir =
+  process.env.DATA_DIR || config.dataDir
+    ? path.resolve(__dirname, process.env.DATA_DIR || config.dataDir)
+    : path.join(
+        __dirname,
+        path.basename(configPath) === 'config.json'
+          ? 'data'
+          : `data-${path.basename(configPath, '.json').replace(/^config\.?/, '') || 'alt'}`
+      );
 const jobs = new JobLog(dataDir);
 const library = new Library(dataDir);
 library.startThumbs();
@@ -66,6 +75,17 @@ const spools = new SpoolStore(dataDir, jobs);
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
+if (auth.users.some((u) => u.partner === undefined)) {
+  for (const u of auth.users) u.partner ??= u.role !== 'viewer' && expenses.shared.hasAssets(u.id);
+  auth.save();
+}
+const isPartner = (id) => auth.getUser(id)?.partner === true && auth.getUser(id).role !== 'viewer';
+const partners = () =>
+  auth
+    .listUsers()
+    .filter((u) => u.partner)
+    .map(({ id, username }) => ({ id, username }));
+const expensePrinters = () => [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name }));
 const filamentAssessment = new FilamentAssessment(expenses.db);
 const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
@@ -99,7 +119,11 @@ const broadcast = (event, data) => {
 };
 // Signing out (or being removed) ends that session's live stream right away.
 auth.on('revoked', (ids) => {
-  for (const [res, client] of clients) if (ids.includes(client.sessionId)) { res.end(); clients.delete(res); }
+  for (const [res, client] of clients)
+    if (ids.includes(client.sessionId)) {
+      res.end();
+      clients.delete(res);
+    }
 });
 // Reconnect streams after a role change so cached permissions cannot persist.
 auth.on('change', () => {
@@ -111,7 +135,8 @@ auth.on('change', () => {
 function parseDuration(text) {
   const units = { d: 86400, h: 3600, m: 60, s: 1 };
   let total = 0;
-  for (const [, n, u] of String(text || '').matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/gi)) total += Number(n) * units[u.toLowerCase()];
+  for (const [, n, u] of String(text || '').matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/gi))
+    total += Number(n) * units[u.toLowerCase()];
   return total || null;
 }
 
@@ -127,8 +152,11 @@ function onPrinterUpdate(state) {
   jobs.observe(state);
   const observedJob = jobs.openJob(state.id) || previousJob;
   if (state.online && observedJob && state.job?.file === observedJob.file && state.job.filamentTelemetry) {
-    try { filamentTelemetry.observe(observedJob, state.job.filamentTelemetry, spools.list()); }
-    catch (err) { console.error('Could not record filament telemetry:', err.message); }
+    try {
+      filamentTelemetry.observe(observedJob, state.job.filamentTelemetry, spools.list());
+    } catch (err) {
+      console.error('Could not record filament telemetry:', err.message);
+    }
   }
   const driver = printers.get(state.id);
   if (driver) timelapses.observe(driver, state);
@@ -139,9 +167,17 @@ function onPrinterUpdate(state) {
 let started = false;
 function attach(cfg) {
   const Driver = DRIVERS[cfg.type];
-  if (!Driver) { console.warn(`Skipping ${cfg.id}: unknown type "${cfg.type}"`); return; }
+  if (!Driver) {
+    console.warn(`Skipping ${cfg.id}: unknown type "${cfg.type}"`);
+    return;
+  }
   let driver;
-  try { driver = new Driver(cfg, { pollIntervalMs: config.pollIntervalMs }); } catch (err) { console.warn(`Skipping ${cfg.id}: ${err.message}`); return; }
+  try {
+    driver = new Driver(cfg, { pollIntervalMs: config.pollIntervalMs });
+  } catch (err) {
+    console.warn(`Skipping ${cfg.id}: ${err.message}`);
+    return;
+  }
   driver.state.cameraCrop = cfg.cameraCrop || null; // applied by the browser
   driver.on('update', onPrinterUpdate);
   printers.set(cfg.id, driver);
@@ -162,8 +198,16 @@ async function testPrinter(cfg) {
     driver = new DRIVERS[cfg.type]({ ...cfg, id: cfg.id || 'setup-test' }, { pollIntervalMs: 2000 });
     const state = await new Promise((resolve) => {
       const timer = setTimeout(() => resolve(driver.state), 10000);
-      driver.on('update', (s) => { if (s.online || s.error) { clearTimeout(timer); resolve(s); } });
-      Promise.resolve(driver.start()).catch((err) => { clearTimeout(timer); resolve({ online: false, error: err.message }); });
+      driver.on('update', (s) => {
+        if (s.online || s.error) {
+          clearTimeout(timer);
+          resolve(s);
+        }
+      });
+      Promise.resolve(driver.start()).catch((err) => {
+        clearTimeout(timer);
+        resolve({ online: false, error: err.message });
+      });
     });
     return {
       ok: !!state.online,
@@ -203,8 +247,11 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
 });
 timelapses.on('change', (list) => broadcast('timelapses', list));
 jobs.on('opened', (job) => {
-  try { filamentAssessment.observe(job, spools.list()); }
-  catch (err) { console.error('Could not record filament snapshot:', err.message); }
+  try {
+    filamentAssessment.observe(job, spools.list());
+  } catch (err) {
+    console.error('Could not record filament snapshot:', err.message);
+  }
 });
 jobs.on('job', (job) => {
   broadcast('job', job);
@@ -212,9 +259,16 @@ jobs.on('job', (job) => {
   if (!job.filamentPlan && !job.manual) planFilament(job, job.outcome === 'printing' ? 'start' : 'end');
   if (job.filament) broadcast('spools', spools.list()); // a finished job changes roll estimates
 });
-jobs.on('reset', () => { broadcast('jobs', jobs.list()); broadcast('spools', spools.list()); });
+jobs.on('reset', () => {
+  broadcast('jobs', jobs.list());
+  broadcast('spools', spools.list());
+});
 spools.on('change', () => broadcast('spools', spools.list()));
-const spoolmanSync = new SpoolmanSync({ client: spoolman, refresh: () => spools.refreshExternal(spoolman), notify: () => broadcast('spoolman-change', {}) });
+const spoolmanSync = new SpoolmanSync({
+  client: spoolman,
+  refresh: () => spools.refreshExternal(spoolman),
+  notify: () => broadcast('spoolman-change', {}),
+});
 spoolmanSync.start();
 
 // Printers may report 0 g per color; a file the hub sliced knows the real figures.
@@ -242,13 +296,18 @@ async function planFilament(job, phase) {
   if (!colors && multi) {
     try {
       colors = withLibraryGrams(job.file, (await p.printOptions(job.file)).colors);
-    } catch { /* file details unavailable */ }
+    } catch {
+      /* file details unavailable */
+    }
   }
   const plan = planFilamentUse(colors, library.findByName(job.file)?.grams ?? p.state.job?.grams, multi);
   if (plan) jobs.setFilamentPlan(job.id, plan);
 }
 jobs.on('progress', () => broadcast('spools', spools.list()));
-library.on('change', () => { broadcast('library', libraryView()); broadcast('folders', library.folders()); });
+library.on('change', () => {
+  broadcast('library', libraryView());
+  broadcast('folders', library.folders());
+});
 
 // Refuses print files sliced for a different printer.
 function assertFits(item, printer) {
@@ -257,13 +316,20 @@ function assertFits(item, printer) {
 }
 
 // Library entries as sent to the browser, with per-printer compatibility.
-const libraryView = () => library.list().map((i) => (i.kind === 'model' ? i : {
-  ...i,
-  fits: Object.fromEntries([...printers.values()].map((p) => {
-    const f = checkFile(i, p.cfg, p.state.name);
-    return [p.state.id, { ok: f.ok, unknown: !!f.unknown, reason: f.reason || null }];
-  })),
-}));
+const libraryView = () =>
+  library.list().map((i) =>
+    i.kind === 'model'
+      ? i
+      : {
+          ...i,
+          fits: Object.fromEntries(
+            [...printers.values()].map((p) => {
+              const f = checkFile(i, p.cfg, p.state.name);
+              return [p.state.id, { ok: f.ok, unknown: !!f.unknown, reason: f.reason || null }];
+            })
+          ),
+        }
+  );
 
 // Sends a library file to a printer's own storage.
 async function sendToPrinter(item, printer) {
@@ -310,46 +376,64 @@ async function slicerHealth() {
   return slicerStatus;
 }
 
-const tag = (s) => String(s).replace(/[^A-Za-z0-9.+-]+/g, '_').replace(/^_+|_+$/g, '');
+const tag = (s) =>
+  String(s)
+    .replace(/[^A-Za-z0-9.+-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
 
 async function sliceModel(item, printer, body) {
   const profile = slicerProfileFor(printer);
   if (!profile) throw new Error(`No slicer profile for ${printer.state.name}`);
   const copies = Math.max(1, Math.min(64, Math.round(Number(body.copies) || 1)));
-  const result = await slicerCall('/slice', {
-    input: library.filePath(item),
-    vendor: profile.vendor,
-    machine: profile.machine,
-    process: body.process,
-    filament: body.filament,
-    copies,
-    orient: !!body.orient,
-    bedType: body.bedType,
-    options: body.options || {},
-    projectFilaments: /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : [],
-    paintInfo: printer.cfg.type === 'anycubic',
-  }, 25 * 60 * 1000);
+  const result = await slicerCall(
+    '/slice',
+    {
+      input: library.filePath(item),
+      vendor: profile.vendor,
+      machine: profile.machine,
+      process: body.process,
+      filament: body.filament,
+      copies,
+      orient: !!body.orient,
+      bedType: body.bedType,
+      options: body.options || {},
+      projectFilaments: /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : [],
+      paintInfo: printer.cfg.type === 'anycubic',
+    },
+    25 * 60 * 1000
+  );
   try {
     // Stock presets start with their layer height; imported ones may not.
-    const layer = (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1]
-      || (result.stats.layerHeight ? `${result.stats.layerHeight.toFixed(2)}mm` : 'custom');
+    const layer =
+      (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1] ||
+      (result.stats.layerHeight ? `${result.stats.layerHeight.toFixed(2)}mm` : 'custom');
     const material = tag((result.stats.material || 'PLA').split(';')[0]);
     const base = tag(item.name.replace(/\.[^.]+$/, ''));
     const name = `${base}_${tag(printer.state.id)}_${layer}_${material}${copies > 1 ? `_x${copies}` : ''}.gcode`;
-    return await library.addFromStream(name, fs.createReadStream(result.output), {
-      modelId: item.id,
-      ...(item.folder ? { folder: item.folder } : {}),
-      ...(item.tags ? { tags: item.tags } : {}),
-      copies,
-      slicedFor: printer.state.id,
-      sliceSettings: { process: body.process, filament: body.filament, bedType: result.stats.bedType, options: body.options || {} },
-      grams: result.stats.grams,
-      colors: result.stats.colors,
-      estimate: result.stats.time,
-      bedType: result.stats.bedType,
-      bedTemp: result.stats.bedTemp,
-      nozzleTemp: result.stats.nozzleTemp,
-    }, { newVersion: true });
+    return await library.addFromStream(
+      name,
+      fs.createReadStream(result.output),
+      {
+        modelId: item.id,
+        ...(item.folder ? { folder: item.folder } : {}),
+        ...(item.tags ? { tags: item.tags } : {}),
+        copies,
+        slicedFor: printer.state.id,
+        sliceSettings: {
+          process: body.process,
+          filament: body.filament,
+          bedType: result.stats.bedType,
+          options: body.options || {},
+        },
+        grams: result.stats.grams,
+        colors: result.stats.colors,
+        estimate: result.stats.time,
+        bedType: result.stats.bedType,
+        bedTemp: result.stats.bedTemp,
+        nozzleTemp: result.stats.nozzleTemp,
+      },
+      { newVersion: true }
+    );
   } finally {
     slicerCall('/cleanup', { id: result.id }).catch(() => {});
   }
@@ -364,21 +448,37 @@ const SECURITY_HEADERS = {
 };
 
 function json(res, status, body, headers = {}) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...headers });
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    ...SECURITY_HEADERS,
+    ...headers,
+  });
   res.end(JSON.stringify(body));
 }
 
 // ---- Sign-in -------------------------------------------------------------------
 
 const COOKIE = 'hub_session';
-const cookies = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => {
-  const i = c.indexOf('=');
-  if (i < 0) return [c.trim(), ''];
-  const raw = c.slice(i + 1).trim();
-  try { return [c.slice(0, i).trim(), decodeURIComponent(raw)]; } catch { return [c.slice(0, i).trim(), raw]; }
-}));
+const cookies = (req) =>
+  Object.fromEntries(
+    (req.headers.cookie || '').split(';').map((c) => {
+      const i = c.indexOf('=');
+      if (i < 0) return [c.trim(), ''];
+      const raw = c.slice(i + 1).trim();
+      try {
+        return [c.slice(0, i).trim(), decodeURIComponent(raw)];
+      } catch {
+        return [c.slice(0, i).trim(), raw];
+      }
+    })
+  );
 // Behind an HTTPS reverse proxy the cookie gets the Secure flag.
-const isHttps = (req) => req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+const isHttps = (req) =>
+  req.socket.encrypted ||
+  String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim() === 'https';
 function sessionCookie(req, token, maxAge) {
   const attrs = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
   if (maxAge != null) attrs.push(`Max-Age=${maxAge}`);
@@ -388,91 +488,150 @@ function sessionCookie(req, token, maxAge) {
 const clearCookie = (req) => sessionCookie(req, '', 0);
 // Behind a reverse proxy, count failed sign-ins per real client (X-Forwarded-For).
 const TRUST_PROXY = process.env.TRUST_PROXY ? process.env.TRUST_PROXY === 'true' : !!config.trustProxy;
-const clientIp = (req) => (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '';
+const clientIp = (req) =>
+  (TRUST_PROXY &&
+    String(req.headers['x-forwarded-for'] || '')
+      .split(',')[0]
+      .trim()) ||
+  req.socket.remoteAddress ||
+  '';
 
 // Changes must come from the hub's own pages: browsers send Origin on
 // cross-site POSTs, so a page elsewhere can't drive the printers with your cookie.
 function sameOrigin(req) {
   const src = req.headers.origin || req.headers.referer;
   if (!src) return true; // non-browser clients (curl, scripts)
-  try { return new URL(src).host === req.headers.host; } catch { return false; }
+  try {
+    return new URL(src).host === req.headers.host;
+  } catch {
+    return false;
+  }
 }
 
 // /api/auth/* and /api/users/*. Returns true when it handled the request.
 async function authRoutes(req, res, url, parts, ctx) {
   const ip = clientIp(req);
   if (url.pathname === '/api/auth/me' && req.method === 'GET') {
-    return json(res, 200, {
-      user: ctx?.user || null,
-      setup: auth.needsSetup(),
-      ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED } } : {}),
-    }), true;
+    return (
+      json(res, 200, {
+        user: ctx?.user || null,
+        setup: auth.needsSetup(),
+        ...(ctx ? { hub: { version: HUB_VERSION, released: HUB_RELEASED } } : {}),
+      }),
+      true
+    );
   }
   if (url.pathname === '/api/auth/setup' && req.method === 'POST') {
     const body = await readBody(req);
     const user = await auth.setup(body, ip);
     console.log(`First admin "${user.username}" created from ${ip}`);
-    const { token, maxAge } = auth.createSession(auth.getUser(user.id), { remember: true, ip, userAgent: req.headers['user-agent'] });
-    return json(res, 200, { user }, { 'Set-Cookie': sessionCookie(req, token, maxAge) }), true;
+    const { token, maxAge } = auth.createSession(auth.getUser(user.id), {
+      remember: true,
+      ip,
+      userAgent: req.headers['user-agent'],
+    });
+    return (json(res, 200, { user }, { 'Set-Cookie': sessionCookie(req, token, maxAge) }), true);
   }
   if (url.pathname === '/api/auth/login' && req.method === 'POST') {
     const body = await readBody(req);
     try {
       const { token, maxAge, session } = await auth.login(body, { ip, userAgent: req.headers['user-agent'] });
-      return json(res, 200, { user: auth.publicUser(auth.getUser(session.userId)) }, { 'Set-Cookie': sessionCookie(req, token, maxAge) }), true;
+      return (
+        json(
+          res,
+          200,
+          { user: auth.publicUser(auth.getUser(session.userId)) },
+          { 'Set-Cookie': sessionCookie(req, token, maxAge) }
+        ),
+        true
+      );
     } catch (err) {
       console.warn(`Failed sign-in for "${String(body.username || '').slice(0, 40)}" from ${ip}`);
-      return json(res, err.status || 400, { error: err.message }), true;
+      return (json(res, err.status || 400, { error: err.message }), true);
     }
   }
   if (parts[1] !== 'auth' && parts[1] !== 'users') return false;
-  if (!ctx) return json(res, 401, { error: 'Sign in required' }), true;
+  if (!ctx) return (json(res, 401, { error: 'Sign in required' }), true);
 
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
     auth.logout(ctx);
-    return json(res, 200, { ok: true }, { 'Set-Cookie': clearCookie(req) }), true;
+    return (json(res, 200, { ok: true }, { 'Set-Cookie': clearCookie(req) }), true);
   }
   if (url.pathname === '/api/auth/password' && req.method === 'POST') {
     const body = await readBody(req);
     await auth.changeOwnPassword(ctx, body.current, body.password);
-    return json(res, 200, { ok: true }), true;
+    return (json(res, 200, { ok: true }), true);
   }
   if (url.pathname === '/api/auth/locale' && req.method === 'PATCH') {
     const body = await readBody(req);
-    return json(res, 200, { user: auth.setLocale(ctx.user.id, body.locale) }), true;
+    return (json(res, 200, { user: auth.setLocale(ctx.user.id, body.locale) }), true);
   }
   if (parts[1] === 'auth' && parts[2] === 'sessions') {
-    if (req.method === 'GET' && !parts[3]) return json(res, 200, auth.listSessions(ctx.user.id, ctx.sessionId)), true;
-    if (req.method === 'DELETE' && !parts[3]) { auth.revokeOthers(ctx); return json(res, 200, { ok: true }), true; }
-    if (req.method === 'DELETE') { auth.revoke(ctx.user.id, parts[3]); return json(res, 200, { ok: true }), true; }
+    if (req.method === 'GET' && !parts[3]) return (json(res, 200, auth.listSessions(ctx.user.id, ctx.sessionId)), true);
+    if (req.method === 'DELETE' && !parts[3]) {
+      auth.revokeOthers(ctx);
+      return (json(res, 200, { ok: true }), true);
+    }
+    if (req.method === 'DELETE') {
+      auth.revoke(ctx.user.id, parts[3]);
+      return (json(res, 200, { ok: true }), true);
+    }
   }
   if (parts[1] === 'users') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can manage users' }), true;
-    if (!parts[2] && req.method === 'GET') return json(res, 200, auth.listUsers()), true;
-    if (!parts[2] && req.method === 'POST') return json(res, 200, await auth.createUser(await readBody(req))), true;
-    if (parts[2] && req.method === 'PATCH') return json(res, 200, await auth.updateUser(parts[2], await readBody(req), ctx)), true;
-    if (parts[2] && req.method === 'DELETE') { auth.deleteUser(parts[2], ctx); return json(res, 200, { ok: true }), true; }
+    if (ctx.user.role !== 'admin') return (json(res, 403, { error: 'Only admins can manage users' }), true);
+    if (!parts[2] && req.method === 'GET') return (json(res, 200, auth.listUsers()), true);
+    if (!parts[2] && req.method === 'POST') return (json(res, 200, await auth.createUser(await readBody(req))), true);
+    if (parts[2] && ['PATCH', 'DELETE'].includes(req.method)) {
+      const patch = req.method === 'PATCH' ? await readBody(req) : null;
+      if (
+        (!patch || patch.partner === false || patch.role === 'viewer') &&
+        isPartner(parts[2]) &&
+        expenses.shared.hasAssets(parts[2])
+      )
+        return (json(res, 409, { error: 'Transfer ownership before removing partner status' }), true);
+      if (patch) return (json(res, 200, await auth.updateUser(parts[2], patch, ctx)), true);
+    }
+    if (parts[2] && req.method === 'DELETE') {
+      auth.deleteUser(parts[2], ctx);
+      return (json(res, 200, { ok: true }), true);
+    }
   }
-  return json(res, 404, { error: 'Not found' }), true;
+  return (json(res, 404, { error: 'Not found' }), true);
 }
 
 // A file with Range support (videos must be seekable).
 function sendFile(req, res, file, type, extra = {}) {
   let size;
-  try { size = fs.statSync(file).size; } catch { return json(res, 404, { error: 'Not found' }); }
+  try {
+    size = fs.statSync(file).size;
+  } catch {
+    return json(res, 404, { error: 'Not found' });
+  }
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-  let start = 0, end = size - 1, status = 200;
+  let start = 0,
+    end = size - 1,
+    status = 200;
   if (m && (m[1] || m[2])) {
     start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
     end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    if (start > end || start >= size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      return res.end();
+    }
     status = 206;
   }
   res.writeHead(status, {
-    'Content-Type': type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',
-    ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}), ...SECURITY_HEADERS, ...extra,
+    'Content-Type': type,
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=3600',
+    ...(status === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+    ...SECURITY_HEADERS,
+    ...extra,
   });
-  fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+  fs.createReadStream(file, { start, end })
+    .on('error', () => res.destroy())
+    .pipe(res);
 }
 
 // A preview image from the library (they never change, so browsers may cache them).
@@ -491,9 +650,16 @@ function saveUpload(req, file, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) { req.destroy(); out.destroy(); reject(new Error('That file is too big to be a preset')); }
+      if (size > limit) {
+        req.destroy();
+        out.destroy();
+        reject(new Error('That file is too big to be a preset'));
+      }
     });
-    req.on('error', (err) => { out.destroy(); reject(err); });
+    req.on('error', (err) => {
+      out.destroy();
+      reject(err);
+    });
     out.on('error', reject);
     out.on('finish', resolve);
     req.pipe(out);
@@ -503,20 +669,33 @@ function saveUpload(req, file, limit) {
 function readBody(req) {
   return new Promise((resolve) => {
     let data = '';
-    req.on('data', (c) => { data += c; if (data.length > 1e5) req.destroy(); });
-    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch { resolve({}); } });
+    req.on('data', (c) => {
+      data += c;
+      if (data.length > 1e5) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        resolve({});
+      }
+    });
   });
 }
 
 async function readRequestBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw new Error('Invalid JSON'); }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new Error('Invalid JSON');
+  }
 }
 
 function decodeRequestFile(value) {
-  if (typeof value !== 'string' || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value)) throw new Error('Invalid file encoding');
+  if (typeof value !== 'string' || value.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(value))
+    throw new Error('Invalid file encoding');
   const file = Buffer.from(value, 'base64');
   if (file.toString('base64') !== value) throw new Error('Invalid file encoding');
   return file;
@@ -529,15 +708,24 @@ function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
   const lib = source.url.startsWith('https') ? https : http;
   // Range is passed through so videos can be seeked.
   const range = req.headers.range ? { Range: req.headers.range } : {};
-  const upstream = lib.get(source.url, { headers: { ...(source.headers || {}), ...range }, rejectUnauthorized: false }, (up) => {
-    const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
-    for (const [from, to] of [['content-type', 'Content-Type'], ['content-length', 'Content-Length'], ['content-range', 'Content-Range'], ['accept-ranges', 'Accept-Ranges']]) {
-      if (up.headers[from]) headers[to] = up.headers[from];
+  const upstream = lib.get(
+    source.url,
+    { headers: { ...(source.headers || {}), ...range }, rejectUnauthorized: false },
+    (up) => {
+      const headers = { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' };
+      for (const [from, to] of [
+        ['content-type', 'Content-Type'],
+        ['content-length', 'Content-Length'],
+        ['content-range', 'Content-Range'],
+        ['accept-ranges', 'Accept-Ranges'],
+      ]) {
+        if (up.headers[from]) headers[to] = up.headers[from];
+      }
+      res.writeHead(up.statusCode || 502, headers);
+      up.pipe(res);
+      upstream.setTimeout(0);
     }
-    res.writeHead(up.statusCode || 502, headers);
-    up.pipe(res);
-    upstream.setTimeout(0);
-  });
+  );
   upstream.setTimeout(timeoutMs, () => upstream.destroy(new Error('Upstream timeout')));
   upstream.on('error', (err) => {
     if (!res.headersSent) json(res, 502, { error: err.message });
@@ -569,13 +757,24 @@ async function printOptionsWithRolls(printer, filename) {
   const known = library.findByName(filename);
   let colors = result.colors || [];
   if (!colors.length && known?.colors?.length) {
-    colors = known.colors.map((c) => ({ ...c, color: typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? [1, 3, 5].map((i) => parseInt(c.color.slice(i, i + 2), 16)) : null, slot: c.slot ?? (known.colors.length === 1 ? 0 : null) }));
+    colors = known.colors.map((c) => ({
+      ...c,
+      color:
+        typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color)
+          ? [1, 3, 5].map((i) => parseInt(c.color.slice(i, i + 2), 16))
+          : null,
+      slot: c.slot ?? (known.colors.length === 1 ? 0 : null),
+    }));
   } else if (!colors.length && known?.material && !/[;,]/.test(known.material)) {
     colors = [{ index: 0, material: known.material, color: null, slot: 0 }];
   }
   colors = withLibraryGrams(filename, colors);
   const multi = !!printer.state.slots?.length || !!result.slots?.length;
-  const sourceSlots = result.slots?.length ? result.slots : multi ? printer.state.slots : [{ index: 0, ready: true, type: '', color: null }];
+  const sourceSlots = result.slots?.length
+    ? result.slots
+    : multi
+      ? printer.state.slots
+      : [{ index: 0, ready: true, type: '', color: null }];
   const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rolls.find((roll) => roll.slot === slot.index) || null }));
   return { ...result, colors, slots };
@@ -583,7 +782,12 @@ async function printOptionsWithRolls(printer, filename) {
 
 function assertJobFinishedForDebit(job) {
   const printer = printers.get(job.printerId);
-  if (!job.endedAt || !printer?.state.online || !['idle', 'completed', 'error'].includes(view(printer.state).status) || jobs.openJob(job.printerId)) {
+  if (
+    !job.endedAt ||
+    !printer?.state.online ||
+    !['idle', 'completed', 'error'].includes(view(printer.state).status) ||
+    jobs.openJob(job.printerId)
+  ) {
     throw new Error('Printer must be online and the job must be finished before recording consumption');
   }
 }
@@ -611,31 +815,55 @@ const ACTIONS = {
     if (known && known.kind !== 'model') assertFits(known, p);
     return (async () => {
       // Remember grams per slot for this start so the job can charge the right rolls.
-      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status)) throw new Error('Printer is not ready to start');
+      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status))
+        throw new Error('Printer is not ready to start');
       const opts = await printOptionsWithRolls(p, String(body.file));
       validatePrint(opts, body.mapping);
       for (const color of opts.colors) {
         const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[color.index]));
-        if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id) throw new Error('Rolls changed. Review and confirm them again.');
+        if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id)
+          throw new Error('Rolls changed. Review and confirm them again.');
       }
       // Read balances directly at dispatch; a delayed cache must not permit an
       // overdraw or reuse a confirmation for an outdated Spoolman balance.
       const selected = new Set(opts.colors.map((color) => Number(body.mapping[color.index])));
-      await Promise.all(opts.slots.filter((slot) => selected.has(slot.index) && slot.roll?.spoolmanId).map(async (slot) => {
-        let latest;
-        try { latest = await spoolman.spool(slot.roll.spoolmanId); }
-        catch { throw new Error('Could not verify the current Spoolman roll balance.'); }
-        if (latest.id !== slot.roll.spoolmanId || latest.archived) throw new Error('The selected Spoolman roll is no longer available. Choose another roll.');
-        slot.roll = { ...slot.roll, material: latest.filament?.material || latest.filament?.name || null, remainingGrams: Number.isFinite(latest.remaining_weight) ? latest.remaining_weight : null };
-      }));
-      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status)) throw new Error('Printer is not ready to start');
+      await Promise.all(
+        opts.slots
+          .filter((slot) => selected.has(slot.index) && slot.roll?.spoolmanId)
+          .map(async (slot) => {
+            let latest;
+            try {
+              latest = await spoolman.spool(slot.roll.spoolmanId);
+            } catch {
+              throw new Error('Could not verify the current Spoolman roll balance.');
+            }
+            if (latest.id !== slot.roll.spoolmanId || latest.archived)
+              throw new Error('The selected Spoolman roll is no longer available. Choose another roll.');
+            slot.roll = {
+              ...slot.roll,
+              material: latest.filament?.material || latest.filament?.name || null,
+              remainingGrams: Number.isFinite(latest.remaining_weight) ? latest.remaining_weight : null,
+            };
+          })
+      );
+      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status))
+        throw new Error('Printer is not ready to start');
       for (const slot of opts.slots.filter((entry) => selected.has(entry.index))) {
-        if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id) throw new Error('Rolls changed. Review and confirm them again.');
+        if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id)
+          throw new Error('Rolls changed. Review and confirm them again.');
       }
       validatePrint(opts, body.mapping);
-      try { validateBalance(opts, body.mapping, body.confirmedShortages); }
-      catch (err) { spools.refreshExternal(spoolman).catch(() => {}); throw err; }
-      const perSlot = withLibraryGrams(String(body.file), opts?.colors)?.map((c) => ({ slot: body.mapping?.[c.index] != null ? Number(body.mapping[c.index]) : c.slot, grams: c.grams || 0 })) ?? null;
+      try {
+        validateBalance(opts, body.mapping, body.confirmedShortages);
+      } catch (err) {
+        spools.refreshExternal(spoolman).catch(() => {});
+        throw err;
+      }
+      const perSlot =
+        withLibraryGrams(String(body.file), opts?.colors)?.map((c) => ({
+          slot: body.mapping?.[c.index] != null ? Number(body.mapping[c.index]) : c.slot,
+          grams: c.grams || 0,
+        })) ?? null;
       p.hubStart = { file: String(body.file), at: Date.now(), perSlot };
       return p.startPrint(String(body.file), { mapping: body.mapping, autoLevel: body.autoLevel });
     })();
@@ -644,13 +872,19 @@ const ACTIONS = {
 
 async function handle(req, res) {
   let url;
-  try { url = new URL(req.url, 'http://localhost'); } catch { return json(res, 400, { error: 'Bad request' }); }
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    return json(res, 400, { error: 'Bad request' });
+  }
   const parts = url.pathname.split('/').filter(Boolean);
 
   // three.js for the model preview: /vendor/three/three.module.js and /vendor/three/addons/...
   if (req.method === 'GET' && url.pathname.startsWith('/vendor/three/')) {
     const rel = url.pathname.slice('/vendor/three/'.length);
-    const root = rel.startsWith('addons/') ? path.join(__dirname, 'node_modules/three/examples/jsm') : path.join(__dirname, 'node_modules/three/build');
+    const root = rel.startsWith('addons/')
+      ? path.join(__dirname, 'node_modules/three/examples/jsm')
+      : path.join(__dirname, 'node_modules/three/build');
     const file = path.resolve(root, rel.replace(/^addons\//, ''));
     if (!file.startsWith(root + path.sep) || !file.endsWith('.js')) return json(res, 404, { error: 'Not found' });
     return fs.readFile(file, (err, buf) => {
@@ -674,7 +908,8 @@ async function handle(req, res) {
 
   // Everything else under /api needs a signed-in user with a role that allows it.
   const ctx = auth.resolve(cookies(req)[COOKIE]);
-  if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req)) return json(res, 403, { error: 'Cross-site request refused' });
+  if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req))
+    return json(res, 403, { error: 'Cross-site request refused' });
   try {
     if (await authRoutes(req, res, url, parts, ctx)) return;
   } catch (err) {
@@ -685,8 +920,10 @@ async function handle(req, res) {
     try {
       const actor = ctx.user;
       if (parts.length === 2 && req.method === 'GET') return json(res, 200, printRequests.list(actor));
-      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'GET') return json(res, 200, printRequests.queue(actor));
-      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT') return json(res, 200, printRequests.reorder(actor, await readBody(req)));
+      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'GET')
+        return json(res, 200, printRequests.queue(actor));
+      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT')
+        return json(res, 200, printRequests.reorder(actor, await readBody(req)));
       if (parts.length === 2 && req.method === 'POST') {
         const body = await readRequestBody(req);
         return json(res, 201, printRequests.create(actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
@@ -695,39 +932,65 @@ async function handle(req, res) {
       const canRead = item && (item.ownerId === actor.id || ['operator', 'admin'].includes(actor.role));
       if (!canRead) return json(res, 404, { error: 'Not found' });
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
-      if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST') return json(res, 200, printRequests.decide(item.id, actor, await readBody(req)));
+      if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST')
+        return json(res, 200, printRequests.decide(item.id, actor, await readBody(req)));
+      if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
+        return json(res, 200, printRequests.enqueue(item.id, actor, await readBody(req)));
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
         return json(res, 200, printRequests.cancel(item.id, actor, (await readBody(req)).version));
       }
-      if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET') return json(res, 200, printRequests.history(item.id));
+      if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET')
+        return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can replace the file' });
-        if (!['admin', 'operator', 'member'].includes(actor.role)) return json(res, 403, { error: 'Your role cannot update requests' });
+        if (!['admin', 'operator', 'member'].includes(actor.role))
+          return json(res, 403, { error: 'Your role cannot update requests' });
         const body = await readRequestBody(req);
-        return json(res, 200, printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) }));
+        return json(
+          res,
+          200,
+          printRequests.replace(item.id, actor, { ...body, file: decodeRequestFile(body.fileBase64) })
+        );
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
-        if (url.searchParams.get('version') !== String(item.version)) return json(res, 409, { error: 'Request version changed' });
+        if (url.searchParams.get('version') !== String(item.version))
+          return json(res, 409, { error: 'Request version changed' });
         const png = printRequests.thumbnail(item.id);
         if (!png) return json(res, 404, { error: 'No preview' });
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Content-Length': png.length,
+          'Cache-Control': 'no-store',
+          ...SECURITY_HEADERS,
+        });
         return res.end(png);
       }
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'GET') {
         const requestedVersion = url.searchParams.get('version');
-        if (requestedVersion !== null && requestedVersion !== String(item.version)) return json(res, 409, { error: 'Request version changed' });
+        if (requestedVersion !== null && requestedVersion !== String(item.version))
+          return json(res, 409, { error: 'Request version changed' });
         const file = Buffer.from(printRequests.file(item.id));
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(item.fileName)}`, 'Content-Length': file.length, 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+        res.writeHead(200, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(item.fileName)}`,
+          'Content-Length': file.length,
+          'Cache-Control': 'no-store',
+          ...SECURITY_HEADERS,
+        });
         return res.end(file);
       }
       return json(res, 404, { error: 'Not found' });
-    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
   }
-  if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`)) return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
+  if (!allowed(ctx.user.role, req.method, `/${parts.join('/')}`))
+    return json(res, 403, { error: `Your account (${ctx.user.role}) can only watch, not change things` });
 
   if (parts[1] === 'display-settings' && parts.length === 2) {
-    if (req.method === 'GET') return json(res, 200, expenses.db.prepare('SELECT currency FROM display_settings WHERE id = 1').get());
+    if (req.method === 'GET')
+      return json(res, 200, expenses.db.prepare('SELECT currency FROM display_settings WHERE id = 1').get());
     if (req.method === 'PATCH') {
       if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can change display settings' });
       const body = await readBody(req);
@@ -739,17 +1002,179 @@ async function handle(req, res) {
     return json(res, 404, { error: 'Not found' });
   }
 
-  if (parts[1] === 'expenses' && parts.length === 2 && req.method === 'POST') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register expenses' });
-    try {
-      const result = expenses.create(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id));
-      return json(res, result.created ? 201 : 200, result.expense);
-    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+  if (parts[1] === 'asset-transfers' && parts.length === 2) {
+    const admin = ctx.user.role === 'admin';
+    if (req.method === 'GET') {
+      return json(
+        res,
+        200,
+        expenses.transfers.report(admin ? null : ctx.user.id, (id) => auth.getUser(id)?.username || 'Former member')
+      );
+    }
+    if (req.method === 'POST') {
+      if (!admin) return json(res, 403, { error: 'Admin access required' });
+      try {
+        expenses.transfers.save(await readBody(req), ctx.user.id, isPartner, (id) => printers.get(id)?.state.name);
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, err.status || 400, { error: err.message });
+      }
+    }
+  }
+  if (parts[1] === 'printer-assets' && parts.length === 2) {
+    const admin = ctx.user.role === 'admin';
+    if (req.method === 'GET') {
+      const list = [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name }));
+      const result = expenses.assets.report(
+        list,
+        admin ? null : ctx.user.id,
+        (id) => auth.getUser(id)?.username || 'Former member'
+      );
+      if (ctx.user.role === 'operator') {
+        result.assets = list.map((p) => {
+          const current = expenses.assets.current(p.id);
+          return {
+            ...p,
+            revision: current.revision,
+            owners: current.owners.map((o) => ({ ...o, username: auth.getUser(o.id)?.username || 'Former member' })),
+          };
+        });
+      }
+      return json(res, 200, result);
+    }
+    if (req.method === 'POST') {
+      if (!admin) return json(res, 403, { error: 'Admin access required' });
+      try {
+        const body = await readBody(req);
+        const printer = printers.get(body.printer);
+        if (!printer) return json(res, 404, { error: 'Unknown printer' });
+        const exists = isPartner;
+        if (body.action === 'ownership') {
+          expenses.assets.setOwners(body, ctx.user.id, exists);
+          return json(res, 200, { ok: true });
+        }
+        if (body.action === 'cost') {
+          const members = expenses.assets.current(body.printer).owners;
+          const result = expenses.shared.create(
+            { ...body, kind: 'printer', asset: body.printer, categoryId: body.category, members },
+            ctx.user.id,
+            partners(),
+            expensePrinters()
+          );
+          return json(res, result.created ? 201 : 200, result.expense);
+        }
+        return json(res, 400, { error: 'Invalid printer action' });
+      } catch (err) {
+        return json(res, err.status || 400, { error: err.message });
+      }
+    }
+  }
+  if (parts[1] === 'spool-accounts' && parts.length === 2) {
+    const admin = ctx.user.role === 'admin';
+    if (req.method === 'GET') {
+      const result = expenses.spools.report(
+        admin ? null : ctx.user.id,
+        (id) => auth.getUser(id)?.username || 'Former member'
+      );
+      if (ctx.user.role === 'operator')
+        result.spoolIds = expenses.db
+          .prepare('SELECT DISTINCT spool FROM spool_reserves ORDER BY spool')
+          .all()
+          .map((r) => r.spool);
+      if (admin) result.requests = result.requests.filter((r) => isPartner(r.owner_id));
+      return json(res, 200, result);
+    }
+    if (req.method === 'POST') {
+      if (!admin) return json(res, 403, { error: 'Admin access required' });
+      try {
+        expenses.spools.save(await readBody(req), ctx.user.id, isPartner);
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, 400, { error: err.message });
+      }
+    }
+  }
+  if (parts[1] === 'expense-history' && parts.length === 2 && req.method === 'GET') {
+    return json(
+      res,
+      200,
+      expenses.shared.history(
+        ctx.user.role === 'admin' ? null : ctx.user.id,
+        (id) => auth.getUser(id)?.username || 'Former member'
+      )
+    );
+  }
+  if (parts.length === 2 && ['expenses', 'expense-options', 'expense-categories'].includes(parts[1])) {
+    if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Permission denied' });
+    if (parts[1] === 'expense-options' && req.method === 'GET')
+      return json(res, 200, expenses.shared.options(partners(), expensePrinters()));
+    if (req.method === 'POST') {
+      try {
+        const body = await readBody(req);
+        if (parts[1] === 'expense-categories') {
+          const created = expenses.shared.category(body);
+          return json(res, 200, { created, categories: expenses.shared.categories() });
+        }
+        if (parts[1] === 'expenses') {
+          const result = expenses.shared.create(body, ctx.user.id, partners(), expensePrinters());
+          return json(res, result.created ? 201 : 200, result.expense);
+        }
+      } catch (err) {
+        return json(res, err.status || 400, { error: err.message });
+      }
+    }
+  }
+  if (parts[1] === 'statement-page' && parts.length === 2 && req.method === 'GET') {
+    const general = url.searchParams.get('scope') === 'general';
+    const admin = ctx.user.role === 'admin';
+    if ((general || url.searchParams.has('partner')) && !admin) return json(res, 403, { error: 'Permission denied' });
+    const offset = url.searchParams.get('offset') ?? '0';
+    if (!/^\d{1,9}$/.test(offset)) return json(res, 400, { error: 'Invalid pagination' });
+    const sort = url.searchParams.get('sort') || 'createdAt';
+    const direction = url.searchParams.get('direction') || 'desc';
+    if (!['createdAt', 'userId', 'kind', 'description', 'cents'].includes(sort) || !['asc', 'desc'].includes(direction))
+      return json(res, 400, { error: 'Invalid sort' });
+    const filters = {
+      kind: url.searchParams.getAll('kind'),
+      description: url.searchParams.getAll('description'),
+    };
+    if (filters.kind.some((v) => v.length > 80) || filters.description.some((v) => v.length > 180))
+      return json(res, 400, { error: 'Invalid filter' });
+    const ids = general ? [...new Set(url.searchParams.getAll('partner'))] : [ctx.user.id];
+    const name = (id) => auth.getUser(id)?.username || 'Former member';
+    const rows = expenses.ledger(ids, {
+      offset: Number(offset),
+      includeAdvances: !general,
+      aggregateExpenses: general,
+      sort,
+      direction,
+      filters,
+    });
+    const entries = expenses.statementDetails(rows, admin ? null : ctx.user.id, name).map((row) => ({
+      ...row,
+      partnerNames: row.partnerIds ? row.partnerIds.split(',').map(name) : [name(row.userId)],
+    }));
+    const balances = general
+      ? expenses.ledger(ids, { totals: true }).map((row) => ({ ...row, username: name(row.userId) }))
+      : undefined;
+    const optionRows =
+      url.searchParams.get('options') === '1'
+        ? expenses.ledger(ids, { sourcesOnly: true, includeAdvances: !general })
+        : [];
+    return json(res, 200, {
+      entries,
+      options: {
+        kind: optionRows.map((r) => r.kind),
+      },
+      balances,
+      stats: general ? undefined : expenses.printStats(ctx.user.id, jobs.jobs),
+    });
   }
   if (parts[1] === 'statement' && parts.length === 2 && req.method === 'GET') {
     const rawOffset = url.searchParams.get('offset') ?? '0';
     const rawLimit = url.searchParams.get('limit') ?? '100';
-    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) return json(res, 400, { error: 'Invalid pagination' });
+    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100)
+      return json(res, 400, { error: 'Invalid pagination' });
     return json(res, 200, expenses.statement(ctx.user.id, Number(rawOffset), Number(rawLimit)));
   }
   if (parts[1] === 'balance' && parts.length === 2 && req.method === 'GET') {
@@ -757,32 +1182,57 @@ async function handle(req, res) {
   }
   if (parts[1] === 'debts' && parts.length === 2 && req.method === 'GET') {
     const result = expenses.debts();
-    const transfers = result.transfers.filter((entry) => ctx.user.role === 'admin' || entry.from === ctx.user.id || entry.to === ctx.user.id)
-      .map((entry) => ({ ...entry, fromName: auth.getUser(entry.from)?.username || 'Former member', toName: auth.getUser(entry.to)?.username || 'Former member' }));
-    return json(res, 200, { transfers, missingExpenses: result.missingExpenses, missingPayments: result.missingPayments });
+    const transfers = result.transfers
+      .filter((entry) => ctx.user.role === 'admin' || entry.from === ctx.user.id || entry.to === ctx.user.id)
+      .map((entry) => ({
+        ...entry,
+        fromName: auth.getUser(entry.from)?.username || 'Former member',
+        toName: auth.getUser(entry.to)?.username || 'Former member',
+      }));
+    return json(res, 200, {
+      transfers,
+      missingExpenses: result.missingExpenses,
+      missingPayments: result.missingPayments,
+    });
   }
   if (parts[1] === 'debt-parties' && parts.length === 2) {
     if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can identify financial parties' });
     if (req.method === 'GET') return json(res, 200, expenses.missingParties());
     if (req.method === 'POST') {
-      try { expenses.assignParty(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id)); return json(res, 200, { ok: true }); }
-      catch (err) { return json(res, err.status || 400, { error: err.message }); }
+      try {
+        expenses.assignParty(await readBody(req), ctx.user.id, isPartner);
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, err.status || 400, { error: err.message });
+      }
     }
   }
   if (parts[1] === 'member-statement' && parts.length === 3 && req.method === 'GET') {
-    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can review another member’s statement' });
+    if (ctx.user.role !== 'admin')
+      return json(res, 403, { error: 'Only admins can review another member’s statement' });
     if (!auth.getUser(parts[2])) return json(res, 404, { error: 'Unknown member' });
     const rawOffset = url.searchParams.get('offset') ?? '0';
     const rawLimit = url.searchParams.get('limit') ?? '100';
-    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) return json(res, 400, { error: 'Invalid pagination' });
-    return json(res, 200, { balance: expenses.balance(parts[2]), entries: expenses.statement(parts[2], Number(rawOffset), Number(rawLimit)) });
+    if (!/^\d{1,9}$/.test(rawOffset) || !/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100)
+      return json(res, 400, { error: 'Invalid pagination' });
+    return json(res, 200, {
+      balance: expenses.balance(parts[2]),
+      entries: expenses.statement(parts[2], Number(rawOffset), Number(rawLimit)),
+    });
   }
   if (parts[1] === 'financial-entries' && parts.length === 2 && req.method === 'POST') {
     if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Only admins can register financial entries' });
     try {
-      const result = expenses.record(await readBody(req), ctx.user.id, (id) => !!auth.getUser(id));
+      const entry = await readBody(req);
+      const result = expenses.record(
+        entry,
+        ctx.user.id,
+        entry.kind === 'reversal' ? (id) => !!auth.getUser(id) : isPartner
+      );
       return json(res, result.created ? 201 : 200, { id: result.id });
-    } catch (err) { return json(res, err.status || 400, { error: err.message }); }
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
   }
 
   if (url.pathname === '/api/printers' && req.method === 'GET') return json(res, 200, snapshot());
@@ -798,13 +1248,19 @@ async function handle(req, res) {
     }
     clients.set(res, { sessionId: ctx.sessionId, role: ctx.user.role });
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-    req.on('close', () => { clients.delete(res); clearInterval(ping); });
+    req.on('close', () => {
+      clients.delete(res);
+      clearInterval(ping);
+    });
     return;
   }
 
   // /api/jobs, /api/jobs/:id, /api/jobs.csv
   if (url.pathname === '/api/jobs.csv' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="print-jobs.csv"' });
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="print-jobs.csv"',
+    });
     return res.end(jobs.csv());
   }
   if (parts[1] === 'jobs') {
@@ -814,8 +1270,10 @@ async function handle(req, res) {
         if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
-        if (parts.length === 4 && parts[3] === 'filament-telemetry' && req.method === 'GET') return json(res, 200, filamentTelemetry.get(job.id));
-        if (parts.length === 4 && parts[3] === 'spool-debits' && req.method === 'GET') return json(res, 200, spoolDebits.list(job.id));
+        if (parts.length === 4 && parts[3] === 'filament-telemetry' && req.method === 'GET')
+          return json(res, 200, filamentTelemetry.get(job.id));
+        if (parts.length === 4 && parts[3] === 'spool-debits' && req.method === 'GET')
+          return json(res, 200, spoolDebits.list(job.id));
         if (parts.length === 4 && parts[3] === 'spool-debits' && req.method === 'POST') {
           assertJobFinishedForDebit(job);
           return json(res, 201, spoolDebits.prepare(job, await readBody(req), ctx.user.id));
@@ -827,7 +1285,8 @@ async function handle(req, res) {
             spools.refreshExternal(spoolman).catch(() => {});
             return json(res, 200, result);
           }
-          if (parts[5] === 'resolve') return json(res, 200, spoolDebits.resolve(job.id, parts[4], await readBody(req), ctx.user.id));
+          if (parts[5] === 'resolve')
+            return json(res, 200, spoolDebits.resolve(job.id, parts[4], await readBody(req), ctx.user.id));
         }
         return json(res, 404, { error: 'Not found' });
       }
@@ -845,12 +1304,14 @@ async function handle(req, res) {
       }
       if (parts[2] && req.method === 'PATCH') {
         const body = await readBody(req);
-        if (body.outcome != null && spoolDebits.list(parts[2]).length) throw new Error('Cannot change the outcome after preparing a spool debit');
+        if (body.outcome != null && spoolDebits.list(parts[2]).length)
+          throw new Error('Cannot change the outcome after preparing a spool debit');
         return json(res, 200, jobs.edit(parts[2], body));
       }
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
-        jobs.remove(parts[2]); return json(res, 200, { ok: true });
+        jobs.remove(parts[2]);
+        return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
@@ -858,7 +1319,8 @@ async function handle(req, res) {
     }
   }
 
-  if (url.pathname === '/api/storage' && req.method === 'GET') return json(res, 200, await storageReport(dataDir, library, timelapses));
+  if (url.pathname === '/api/storage' && req.method === 'GET')
+    return json(res, 200, await storageReport(dataDir, library, timelapses));
 
   // /api/timelapses[/:id[/video|/poster]], /api/timelapses/printers — recorded here, and the printers' own
   if (parts[1] === 'timelapses') {
@@ -866,21 +1328,43 @@ async function handle(req, res) {
       if (!parts[2] && req.method === 'GET') return json(res, 200, timelapses.list());
       if (parts[2] === 'printers' && req.method === 'GET') {
         // Timelapses stored on Klipper (moonraker-timelapse) and OctoPrint printers.
-        const out = await Promise.all([...printers.values()].filter((p) => p.listTimelapses && p.state.online).map(async (p) => ({
-          printerId: p.state.id, printerName: p.state.name,
-          items: await Promise.race([p.listTimelapses(), new Promise((r) => setTimeout(() => r([]), 6000))]).catch(() => []),
-        })));
-        return json(res, 200, out.filter((p) => p.items.length));
+        const out = await Promise.all(
+          [...printers.values()]
+            .filter((p) => p.listTimelapses && p.state.online)
+            .map(async (p) => ({
+              printerId: p.state.id,
+              printerName: p.state.name,
+              items: await Promise.race([p.listTimelapses(), new Promise((r) => setTimeout(() => r([]), 6000))]).catch(
+                () => []
+              ),
+            }))
+        );
+        return json(
+          res,
+          200,
+          out.filter((p) => p.items.length)
+        );
       }
       const item = timelapses.get(parts[2]);
       if (parts[3] === 'video' && req.method === 'GET') {
         if (item.status !== 'ready') return json(res, 404, { error: 'Not ready' });
         const name = `${(item.file || 'timelapse').replace(/\.[^.]+$/, '')}_timelapse.mp4`;
-        return sendFile(req, res, timelapses.videoPath(item), 'video/mp4',
-          url.searchParams.has('download') ? { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } : {});
+        return sendFile(
+          req,
+          res,
+          timelapses.videoPath(item),
+          'video/mp4',
+          url.searchParams.has('download')
+            ? { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` }
+            : {}
+        );
       }
-      if (parts[3] === 'poster' && req.method === 'GET') return sendFile(req, res, timelapses.posterPath(item), 'image/jpeg');
-      if (!parts[3] && req.method === 'DELETE') { timelapses.remove(item.id); return json(res, 200, { ok: true }); }
+      if (parts[3] === 'poster' && req.method === 'GET')
+        return sendFile(req, res, timelapses.posterPath(item), 'image/jpeg');
+      if (!parts[3] && req.method === 'DELETE') {
+        timelapses.remove(item.id);
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, 400, { error: err.message });
@@ -891,7 +1375,11 @@ async function handle(req, res) {
   if (parts[1] === 'printer-setup') {
     try {
       if (parts[2] === 'types' && req.method === 'GET') {
-        return json(res, 200, Object.entries(DRIVERS).map(([type, D]) => ({ type, ...D.meta })));
+        return json(
+          res,
+          200,
+          Object.entries(DRIVERS).map(([type, D]) => ({ type, ...D.meta }))
+        );
       }
       if (parts[2] === 'machines' && req.method === 'GET') {
         // OrcaSlicer's printer presets by vendor, for the "Slice with" picker.
@@ -901,12 +1389,21 @@ async function handle(req, res) {
       if (parts[2] === 'test' && req.method === 'POST') {
         const body = await readBody(req);
         const prev = body.id ? printerStore.get(body.id) : null;
-        return json(res, 200, await testPrinter(printerStore.clean(body, prev && prev.type === body.type ? prev : null)));
+        return json(
+          res,
+          200,
+          await testPrinter(printerStore.clean(body, prev && prev.type === body.type ? prev : null))
+        );
       }
       if (!parts[2] && req.method === 'GET') return json(res, 200, printerStore.list());
-      if (!parts[2] && req.method === 'POST') return json(res, 200, printerStore.view(printerStore.add(await readBody(req))));
-      if (parts[2] && req.method === 'PATCH') return json(res, 200, printerStore.view(printerStore.update(parts[2], await readBody(req))));
-      if (parts[2] && req.method === 'DELETE') { printerStore.remove(parts[2]); return json(res, 200, { ok: true }); }
+      if (!parts[2] && req.method === 'POST')
+        return json(res, 200, printerStore.view(printerStore.add(await readBody(req))));
+      if (parts[2] && req.method === 'PATCH')
+        return json(res, 200, printerStore.view(printerStore.update(parts[2], await readBody(req))));
+      if (parts[2] && req.method === 'DELETE') {
+        printerStore.remove(parts[2]);
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, 400, { error: err.message });
@@ -915,39 +1412,57 @@ async function handle(req, res) {
 
   if (parts[1] === 'spoolman' && parts.length === 2 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
-    try { return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? await spoolman.list() : [] }); }
-    catch { return json(res, 503, { error: 'Spoolman is unavailable' }); }
+    try {
+      return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? await spoolman.list() : [] });
+    } catch {
+      return json(res, 503, { error: 'Spoolman is unavailable' });
+    }
   }
 
   if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 3 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
-    try { return json(res, 200, await spoolman.filaments()); }
-    catch { return json(res, 503, { error: 'Spoolman is unavailable' }); }
+    try {
+      return json(res, 200, await spoolman.filaments());
+    } catch {
+      return json(res, 503, { error: 'Spoolman is unavailable' });
+    }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'buyers' && parts.length === 3 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
-    return json(res, 200, auth.listUsers().map(({ id, username }) => ({ id, username })));
+    return json(
+      res,
+      200,
+      auth.listUsers().map(({ id, username }) => ({ id, username }))
+    );
   }
   if (parts[1] === 'spoolman' && parts[2] === 'catalog' && parts.length === 3 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     const query = (url.searchParams.get('query') || '').trim();
     const offset = Number(url.searchParams.get('offset') || 0);
-    if (query.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return json(res, 400, { error: 'Invalid search' });
-    try { return json(res, 200, await spoolman.searchCatalog(query, offset)); }
-    catch { return json(res, 503, { error: 'SpoolmanDB is unavailable' }); }
+    if (query.length > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
+      return json(res, 400, { error: 'Invalid search' });
+    try {
+      return json(res, 200, await spoolman.searchCatalog(query, offset));
+    } catch {
+      return json(res, 503, { error: 'SpoolmanDB is unavailable' });
+    }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'custom-filament' && parts.length === 3 && req.method === 'POST') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
-    try { return json(res, 201, await spoolman.createCustomFilament(await readBody(req))); }
-    catch (err) {
+    try {
+      return json(res, 201, await spoolman.createCustomFilament(await readBody(req)));
+    } catch (err) {
       if (err.message === 'Invalid custom filament') return json(res, 400, { error: err.message });
       return json(res, 502, { error: 'Could not confirm filament creation. Check Spoolman before trying again.' });
     }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'import-filament' && parts.length === 3 && req.method === 'POST') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
-    try { return json(res, 200, await spoolman.importFilament((await readBody(req)).id)); }
-    catch { return json(res, 502, { error: 'Could not import filament. Check the Spoolman catalog before trying again.' }); }
+    try {
+      return json(res, 200, await spoolman.importFilament((await readBody(req)).id));
+    } catch {
+      return json(res, 502, { error: 'Could not import filament. Check the Spoolman catalog before trying again.' });
+    }
   }
   if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 3 && req.method === 'POST') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
@@ -956,9 +1471,15 @@ async function handle(req, res) {
     if (!buyer) return json(res, 400, { error: 'Select a buyer' });
     const note = typeof body.comment === 'string' ? body.comment.trim() : '';
     body.comment = `[Printer Hub] Comprador: ${buyer.username} (${buyer.id})${note ? `\n${note}` : ''}`;
-    try { return json(res, 201, await spoolman.createSpool(body)); }
-    catch (err) {
-      if (/^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(err.message)) return json(res, 400, { error: err.message });
+    try {
+      return json(res, 201, await spoolman.createSpool(body));
+    } catch (err) {
+      if (
+        /^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(
+          err.message
+        )
+      )
+        return json(res, 400, { error: err.message });
       return json(res, 502, { error: 'Could not confirm spool creation. Check Spoolman before trying again.' });
     }
   }
@@ -968,17 +1489,26 @@ async function handle(req, res) {
       const body = await readBody(req);
       const targetPrinter = printers.get(body.printerId);
       if (!targetPrinter) throw new Error('Unknown printer');
-      if (!Array.isArray(body.assignments) || !body.assignments.length || body.assignments.length > 16) throw new Error('Invalid roll assignments');
+      if (!Array.isArray(body.assignments) || !body.assignments.length || body.assignments.length > 16)
+        throw new Error('Invalid roll assignments');
       const slots = targetPrinter.state.slots?.length ? targetPrinter.state.slots.map((slot) => slot.index) : [0];
       if (body.assignments.some((entry) => !slots.includes(entry.slot))) throw new Error('Unknown printer slot');
-      const assignments = await Promise.all(body.assignments.map(async (entry) => {
-        if (!Number.isInteger(entry.slot) || (entry.expectedRollId !== null && typeof entry.expectedRollId !== 'string')) throw new Error('Invalid roll assignments');
-        const spool = await spoolman.spool(entry.spoolmanId);
-        if (spool.id !== Number(entry.spoolmanId)) throw new Error('Invalid Spoolman response');
-        return { slot: entry.slot, expectedRollId: entry.expectedRollId, spool };
-      }));
+      const assignments = await Promise.all(
+        body.assignments.map(async (entry) => {
+          if (
+            !Number.isInteger(entry.slot) ||
+            (entry.expectedRollId !== null && typeof entry.expectedRollId !== 'string')
+          )
+            throw new Error('Invalid roll assignments');
+          const spool = await spoolman.spool(entry.spoolmanId);
+          if (spool.id !== Number(entry.spoolmanId)) throw new Error('Invalid Spoolman response');
+          return { slot: entry.slot, expectedRollId: entry.expectedRollId, spool };
+        })
+      );
       return json(res, 200, spools.replaceBindings(body.printerId, assignments));
-    } catch (err) { return json(res, 400, { error: err.message }); }
+    } catch (err) {
+      return json(res, 400, { error: err.message });
+    }
   }
 
   // /api/spools, /api/spools/:id — filament rolls per printer slot
@@ -996,8 +1526,12 @@ async function handle(req, res) {
         }
         return json(res, 200, spools.install(body));
       }
-      if (parts[2] && req.method === 'PATCH') return json(res, 200, spools.adjust(parts[2], (await readBody(req)).remainingGrams));
-      if (parts[2] && req.method === 'DELETE') { spools.remove(parts[2]); return json(res, 200, { ok: true }); }
+      if (parts[2] && req.method === 'PATCH')
+        return json(res, 200, spools.adjust(parts[2], (await readBody(req)).remainingGrams));
+      if (parts[2] && req.method === 'DELETE') {
+        spools.remove(parts[2]);
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, 400, { error: err.message });
@@ -1010,14 +1544,26 @@ async function handle(req, res) {
       if (!parts[2]) {
         const h = await slicerHealth();
         const supported = [...printers.values()].filter((p) => slicerProfileFor(p)).map((p) => p.state.id);
-        return json(res, 200, { available: h.available, version: h.version || null, step: !!h.step, error: h.error || null, printers: supported });
+        return json(res, 200, {
+          available: h.available,
+          version: h.version || null,
+          step: !!h.step,
+          error: h.error || null,
+          printers: supported,
+        });
       }
       if (parts[2] === 'profiles') {
         const p = printers.get(url.searchParams.get('printerId'));
         if (!p) throw new Error('Unknown printer');
         const profile = slicerProfileFor(p);
         if (!profile) throw new Error(`No slicer profile for ${p.state.name}`);
-        return json(res, 200, await slicerCall(`/profiles?vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`));
+        return json(
+          res,
+          200,
+          await slicerCall(
+            `/profiles?vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`
+          )
+        );
       }
       // Settings → Slicer profiles: presets imported for a printer (changes are admins only).
       if (parts[2] === 'imported' || parts[2] === 'import') {
@@ -1026,20 +1572,36 @@ async function handle(req, res) {
         const profile = slicerProfileFor(p);
         if (!profile) throw new Error(`No slicer profile for ${p.state.name}`);
         const q = `vendor=${encodeURIComponent(profile.vendor)}&machine=${encodeURIComponent(profile.machine)}`;
-        if (parts[2] === 'imported' && req.method === 'GET') return json(res, 200, await slicerCall(`/profiles/imported?${q}`));
+        if (parts[2] === 'imported' && req.method === 'GET')
+          return json(res, 200, await slicerCall(`/profiles/imported?${q}`));
         if (parts[2] === 'imported' && req.method === 'DELETE') {
           const body = await readBody(req);
-          return json(res, 200, await slicerCall('/profiles/remove', { vendor: profile.vendor, kind: body.kind, name: body.name }));
+          return json(
+            res,
+            200,
+            await slicerCall('/profiles/remove', { vendor: profile.vendor, kind: body.kind, name: body.name })
+          );
         }
         if (parts[2] === 'import' && req.method === 'POST') {
           const name = path.basename(String(url.searchParams.get('name') || 'preset.json'));
-          if (!/\.(json|3mf|zip|orca_printer|orca_filament)$/i.test(name)) throw new Error('Choose a preset .json, an Orca preset bundle (.orca_printer, .orca_filament, .zip) or a .3mf project');
+          if (!/\.(json|3mf|zip|orca_printer|orca_filament)$/i.test(name))
+            throw new Error(
+              'Choose a preset .json, an Orca preset bundle (.orca_printer, .orca_filament, .zip) or a .3mf project'
+            );
           const tmpDir = path.join(dataDir, 'imports');
           fs.mkdirSync(tmpDir, { recursive: true });
           const file = path.join(tmpDir, `${crypto.randomUUID()}${path.extname(name)}`);
           try {
             await saveUpload(req, file, 64 * 1024 * 1024);
-            return json(res, 200, await slicerCall('/profiles/import', { input: file, name, vendor: profile.vendor, machine: profile.machine }, 60000));
+            return json(
+              res,
+              200,
+              await slicerCall(
+                '/profiles/import',
+                { input: file, name, vendor: profile.vendor, machine: profile.machine },
+                60000
+              )
+            );
           } finally {
             fs.rmSync(file, { force: true });
           }
@@ -1064,7 +1626,10 @@ async function handle(req, res) {
         const body = await readBody(req);
         if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder) });
         if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to) });
-        if (req.method === 'DELETE') { library.removeFolder(body.folder); return json(res, 200, { ok: true }); }
+        if (req.method === 'DELETE') {
+          library.removeFolder(body.folder);
+          return json(res, 200, { ok: true });
+        }
         return json(res, 404, { error: 'Not found' });
       }
       const item = library.get(parts[2]);
@@ -1088,7 +1653,11 @@ async function handle(req, res) {
       }
       if (parts[3] === 'download' && req.method === 'GET') {
         const file = fs.createReadStream(library.filePath(item));
-        file.on('error', () => (res.headersSent ? res.destroy() : json(res, 404, { error: `${item.name} is missing from the library's storage` })));
+        file.on('error', () =>
+          res.headersSent
+            ? res.destroy()
+            : json(res, 404, { error: `${item.name} is missing from the library's storage` })
+        );
         file.on('open', () => {
           res.writeHead(200, {
             'Content-Type': 'application/octet-stream',
@@ -1119,7 +1688,10 @@ async function handle(req, res) {
         if (updated.name !== oldName) jobs.renamedFile(oldName, updated.name);
         return json(res, 200, updated);
       }
-      if (!parts[3] && req.method === 'DELETE') { library.remove(item.id); return json(res, 200, { ok: true }); }
+      if (!parts[3] && req.method === 'DELETE') {
+        library.remove(item.id);
+        return json(res, 200, { ok: true });
+      }
       return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, 400, { error: err.message });
@@ -1151,7 +1723,8 @@ async function handle(req, res) {
         return json(res, 404, { error: 'No preview' });
       }
       if (resource === 'files') return json(res, 200, await printer.listFiles());
-      if (resource === 'print-options') return json(res, 200, await printOptionsWithRolls(printer, String(url.searchParams.get('file') || '')));
+      if (resource === 'print-options')
+        return json(res, 200, await printOptionsWithRolls(printer, String(url.searchParams.get('file') || '')));
     }
     // Upload from the browser: kept in the library, then sent to the printer.
     if (req.method === 'POST' && resource === 'upload') {
@@ -1202,7 +1775,8 @@ async function resetFromEnv() {
 server.listen(port, async () => {
   console.log(`Printer Hub running at http://localhost:${port}`);
   await resetFromEnv().catch((err) => console.error('Password reset failed:', err.message));
-  if (auth.needsSetup()) console.log(`
+  if (auth.needsSetup())
+    console.log(`
 *** First run: open the hub and create the admin account with setup code ${auth.issueSetupCode()}
 `);
   started = true;
