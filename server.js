@@ -16,7 +16,7 @@ const { JobLog, planFilamentUse } = require('./lib/jobs');
 const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
-const { Spoolman } = require('./lib/spoolman');
+const { Spoolman, describePurchase, purchaseNote } = require('./lib/spoolman');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
@@ -72,6 +72,12 @@ const jobs = new JobLog(dataDir);
 const library = new Library(dataDir);
 library.startThumbs();
 const spools = new SpoolStore(dataDir, jobs);
+function resolveBuyer(body) {
+  if (body.buyerIds !== undefined && (body.buyerId !== undefined || !Array.isArray(body.buyerIds) || body.buyerIds.length !== 1)) return null;
+  const id = body.buyerId ?? body.buyerIds?.[0];
+  return auth.listUsers().find(user=>user.id===id && user.role!=='viewer');
+}
+
 const spoolman = new Spoolman(process.env.SPOOLMAN_URL || config.spoolmanUrl);
 const auth = new AuthStore(dataDir);
 const expenses = new ExpenseStore(dataDir);
@@ -1081,14 +1087,27 @@ async function handle(req, res) {
           .prepare('SELECT DISTINCT spool FROM spool_reserves ORDER BY spool')
           .all()
           .map((r) => r.spool);
-      if (admin) result.requests = result.requests.filter((r) => isPartner(r.owner_id));
+      if (admin) {
+        result.requests = result.requests.filter((r) => isPartner(r.owner_id));
+        result.expenses = expenses.db
+          .prepare(
+            `SELECT CAST(c.asset AS INTEGER) spool, s.user_id member, SUM(s.cents) cents
+             FROM expense_context c JOIN expense_shares s ON s.expense_id=c.expense
+             WHERE c.kind='spool' AND NOT EXISTS (
+               SELECT 1 FROM financial_entries f WHERE f.kind='reversal'
+               AND f.original_id='expense:'||s.expense_id||':'||s.user_id
+             ) GROUP BY c.asset,s.user_id`
+          )
+          .all()
+          .map((row) => ({ ...row, memberName: auth.getUser(row.member)?.username || 'Former member' }));
+      }
       return json(res, 200, result);
     }
     if (req.method === 'POST') {
       if (!admin) return json(res, 403, { error: 'Admin access required' });
       try {
-        expenses.spools.save(await readBody(req), ctx.user.id, isPartner);
-        return json(res, 200, { ok: true });
+        const result = expenses.spools.save(await readBody(req), ctx.user.id, isPartner);
+        return json(res, 200, result ?? { ok: true });
       } catch (err) {
         return json(res, 400, { error: err.message });
       }
@@ -1413,12 +1432,32 @@ async function handle(req, res) {
   if (parts[1] === 'spoolman' && parts.length === 2 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
-      return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? await spoolman.list() : [] });
+      return json(res, 200, { configured: !!spoolman.url, spools: spoolman.url ? (await spoolman.list()).map(describePurchase) : [] });
     } catch {
       return json(res, 503, { error: 'Spoolman is unavailable' });
     }
   }
 
+  if (parts[1] === 'spoolman' && parts[2] === 'vendors' && parts.length === 3 && req.method === 'GET') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    try {
+      return json(res, 200, await spoolman.listResource('vendor'));
+    } catch {
+      return json(res, 503, { error: 'Spoolman is unavailable' });
+    }
+  }
+  if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 4 && req.method === 'PATCH') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    const body = await readBody(req);
+    try {
+      const id = Number(parts[3]);
+      const filament = await spoolman.updateFilament(id, body);
+      return json(res, 200, filament);
+    } catch (err) {
+      if (['Invalid filament color', 'Invalid filament measurement', 'Invalid filament details'].includes(err.message)) return json(res, 400, { error: err.message });
+      return json(res, 502, { error: 'Could not update filament' });
+    }
+  }
   if (parts[1] === 'spoolman' && parts[2] === 'filaments' && parts.length === 3 && req.method === 'GET') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     try {
@@ -1432,7 +1471,7 @@ async function handle(req, res) {
     return json(
       res,
       200,
-      auth.listUsers().map(({ id, username }) => ({ id, username }))
+      auth.listUsers().filter(user=>user.role!=='viewer').map(({ id, username }) => ({ id, username }))
     );
   }
   if (parts[1] === 'spoolman' && parts[2] === 'catalog' && parts.length === 3 && req.method === 'GET') {
@@ -1464,14 +1503,30 @@ async function handle(req, res) {
       return json(res, 502, { error: 'Could not import filament. Check the Spoolman catalog before trying again.' });
     }
   }
+  if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 4 && req.method === 'PATCH') {
+    if (ctx.user.role !== 'admin') return json(res, 403, { error: 'Admin access required' });
+    const body = await readBody(req);
+    try {
+      const id = Number(parts[3]);
+      if (body.buyerId !== undefined || body.buyerIds !== undefined) {
+        const buyer = resolveBuyer(body);
+        if (!buyer) return json(res, 400, { error: 'Select a buyer' });
+        return json(res, 200, describePurchase(await spoolman.updateSpoolBuyers(id, [buyer])));
+      }
+      return json(res, 200, describePurchase(await spoolman.updateSpool(id, body)));
+    } catch (err) {
+      if (/^(Invalid |Select a filament)/.test(err.message)) return json(res, 400, { error: err.message });
+      return json(res, 502, { error: 'Could not update spool' });
+    }
+  }
   if (parts[1] === 'spoolman' && parts[2] === 'spools' && parts.length === 3 && req.method === 'POST') {
     if (!['admin', 'operator'].includes(ctx.user.role)) return json(res, 403, { error: 'Forbidden' });
     const body = await readBody(req);
-    const buyer = auth.getUser(body.buyerId);
+    const buyer = resolveBuyer(body);
     if (!buyer) return json(res, 400, { error: 'Select a buyer' });
     const note = typeof body.comment === 'string' ? body.comment.trim() : '';
-    body.comment = `[Printer Hub] Comprador: ${buyer.username} (${buyer.id})${note ? `\n${note}` : ''}`;
     try {
+      body.comment = purchaseNote([buyer], note);
       return json(res, 201, await spoolman.createSpool(body));
     } catch (err) {
       if (

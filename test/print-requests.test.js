@@ -10,7 +10,7 @@ test('migration preserves existing request and its approval as version history',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-migration-'));
   let store = new ExpenseStore(dir);
   try {
-    store.db.exec('DROP VIEW asset_costs; DROP TABLE expense_context; DROP TABLE expense_categories; DROP VIEW installment_status; DROP TABLE installment_payments; DROP TABLE asset_installments; DROP TABLE asset_transfers; DROP TABLE reserve_basis; DROP TABLE printer_costs; DROP TABLE printer_ownership; DROP VIEW spool_charges; DROP TABLE spool_usage; DROP TABLE spool_assignments; DROP TABLE spool_reserves; DROP TABLE spool_debit_events; DROP TABLE spool_debits; DROP TABLE filament_telemetry; DROP TABLE display_settings; DROP TABLE job_filament_snapshots; DROP TABLE financial_party_assignments; DROP TABLE request_queue_events; DROP TABLE request_queue_state; DROP TABLE request_queue; DROP TABLE request_versions; ALTER TABLE expenses DROP COLUMN paid_by; ALTER TABLE financial_entries DROP COLUMN recipient_id; PRAGMA user_version = 3');
+    store.db.exec('DROP TABLE spool_contributions; DROP VIEW asset_costs; DROP TABLE expense_context; DROP TABLE expense_categories; DROP VIEW installment_status; DROP TABLE installment_payments; DROP TABLE asset_installments; DROP TABLE asset_transfers; DROP TABLE reserve_basis; DROP TABLE printer_costs; DROP TABLE printer_ownership; DROP VIEW spool_charges; DROP TABLE spool_usage; DROP TABLE spool_assignments; DROP TABLE spool_reserves; DROP TABLE spool_debit_events; DROP TABLE spool_debits; DROP TABLE filament_telemetry; DROP TABLE display_settings; DROP TABLE job_filament_snapshots; DROP TABLE financial_party_assignments; DROP TABLE request_queue_events; DROP TABLE request_queue_state; DROP TABLE request_queue; DROP TABLE request_versions; ALTER TABLE expenses DROP COLUMN paid_by; ALTER TABLE financial_entries DROP COLUMN recipient_id; PRAGMA user_version = 3');
     store.db.prepare(`INSERT INTO print_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run('req', 'owner', 'Part', '', 'approved', 'part.gcode', 'hash', Buffer.from('file'), 1, 100, 200, 'operator', 200, 'ok');
     store.db.close();
@@ -20,7 +20,7 @@ test('migration preserves existing request and its approval as version history',
     assert.equal(history[0].decision, 'approved');
     assert.equal(history[0].decidedBy, 'operator');
     assert.equal(history[0].fileSha256, 'hash');
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 15);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 16);
     assert.equal(new PrintRequests(store.db).queue({ id: 'owner', role: 'viewer' }).items.length, 0);
   } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

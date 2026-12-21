@@ -8,7 +8,10 @@ import type { Entry } from './finance/types';
 import { SettingsTabs } from './components/SettingsTabs';
 import { OwnershipTable } from './finance/PrinterAssets';
 import { StatementPage } from './finance/StatementPage';
-import { SpoolDialog } from './spools/SpoolDialog';
+import { SpoolDialog, type InventorySpool } from './spools/SpoolDialog';
+import { FilamentDetails } from './spools/FilamentDetails';
+import { FilamentInventory } from './spools/FilamentInventory';
+import { SpoolDetails } from './spools/SpoolDetails';
 import { ExpenseDialog, parseAmount } from './finance/ExpenseDialog';
 export { parseAmount };
 import { Panel } from './components/Panel';
@@ -310,6 +313,39 @@ export function renderOwnershipTable(users: User[], weights: string[]) {
       asset={{ id: '1', name: 'Printer', revision: 1, owners }}
       onSaved={() => {}}
       onBlocked={() => {}}
+    />
+  );
+}
+
+export function renderSpoolDetails(
+  spool: InventorySpool,
+  report: Parameters<typeof SpoolDetails>[0]['report'] = { reserves: [], totals: [] }
+) {
+  return renderToStaticMarkup(
+    <SpoolDetails spool={spool} users={[]} reload={() => {}} report={report} saved={() => {}} />
+  );
+}
+
+export function renderInventory(inventory: InventorySpool[]) {
+  return renderToStaticMarkup(
+    <FilamentInventory inventory={inventory} saved={() => {}}>
+      {(s) => <div key={s.id}>#{s.id}</div>}
+    </FilamentInventory>
+  );
+}
+
+export function renderFilamentDetails(filament: InventorySpool['filament']) {
+  return renderToStaticMarkup(<FilamentDetails filament={filament} saved={() => {}} />);
+}
+
+export function renderInlineContributions(spool: InventorySpool, users: User[]) {
+  return renderToStaticMarkup(
+    <SpoolDialog
+      users={users}
+      link={spool}
+      existing={{ spool: spool.id, revision: 1, cents: 1000, shares: null }}
+      registered={() => {}}
+      close={() => {}}
     />
   );
 }

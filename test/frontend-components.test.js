@@ -118,6 +118,10 @@ test('statement rows expand to read-only payment and purchase details', () => {
     for (const text of ['Ana', 'Bob', 'Printer X', '2026-12-01']) assert.ok(panel.includes(text));
     assert.doesNotMatch(panel, /<button/);
   }
+  const transferPanel = renderEntryDetails(purchase);
+  assert.match(transferPanel, /<table class="table asset-installments"/);
+  assert.match(transferPanel, />Due</);
+  assert.match(transferPanel, />Pending</);
 });
 
 test('statement components render escaped entries and pagination controls', () => {
@@ -376,7 +380,7 @@ test('React header reflects role, connection, and selected section', () => {
   assert.match(admin, /alex/);
   const member = componentModule.exports.renderHeader('member', 'printers');
   assert.doesNotMatch(member, /href="#settings"/);
-  assert.match(member, /data-menu-trigger="production" aria-expanded="false" aria-current="true"/);
+  assert.match(member, /class="menu-trigger" href="#printers" aria-current="true"/);
 });
 
 test('upload progress is rendered from React state', () => {
@@ -405,7 +409,9 @@ test('React application owns navigation and renders the active view', () => {
   global.document = { body: { dataset: { role: 'admin' } } };
   try {
     const html = componentModule.exports.renderApp();
-    assert.match(html, /data-menu-trigger="production" aria-expanded="false" aria-current="true"/);
+    assert.match(html, /class="menu-trigger" href="#printers">Production/);
+    assert.match(html, /class="menu-trigger" href="#library">Library/);
+    assert.match(html, /data-menu-trigger="management" aria-expanded="false" aria-current="true"/);
     assert.match(html, /data-view="jobs"><div id="fork-jobs"/);
     assert.match(html, /data-view="library" hidden=""/);
     assert.match(html, /Add past prints/);
@@ -589,7 +595,10 @@ test('statement shares settings navigation and uses a labelled spool dialog', ()
   assert.doesNotMatch(statement, /name="grams"/);
   assert.match(spool, /<dialog[^>]*aria-labelledby="spool-dialog-title"/);
   assert.match(spool, /id="spool-dialog-title">Register spool/);
-  for (const field of ['spool', 'grams', 'paid-a']) assert.ok(spool.includes('name="' + field + '"'));
+  assert.match(spool, /name="filamentId"/);
+  assert.match(spool, /New filament/);
+  assert.match(spool, /aria-current="step"/);
+  assert.doesNotMatch(spool, /name="spool"|Spoolman spool ID/);
   assert.match(spool, /type="submit"/);
 });
 
@@ -637,4 +646,96 @@ test('shared expense values are entered in currency units with exact cents', () 
     ['bad', 0],
   ])
     assert.equal(parseAmount(value), cents);
+});
+
+test('spool details show filament data, distinguish empty stock and omit missing fields', () => {
+  const { renderSpoolDetails } = componentModule.exports;
+  const spool = { id: 42, filament: { id: 7, name: 'Ocean', material: 'PLA', diameter: 1.75, weight: 750 } };
+  const empty = renderSpoolDetails({ ...spool, remaining_weight: 0 });
+  assert.match(empty, /<section id="spool-details"/);
+  assert.doesNotMatch(empty, /<dialog/);
+  assert.doesNotMatch(empty, /Ocean|Diameter|Density|Manufacturer|type="color"/);
+  assert.match(empty, /0 \/ 750 g/);
+  assert.match(empty, /Edit · Location/);
+  assert.equal((empty.match(/<form hidden="" class="filament-editor"/g) || []).length, 9);
+  assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
+  assert.match(empty, /filament-costs-heading.*Add contributions/);
+  assert.match(empty, /No contributions or spending yet/);
+  assert.doesNotMatch(empty, /undefined/);
+  assert.doesNotMatch(renderSpoolDetails(spool), /<progress/);
+});
+
+test('spool details separate contributions from material and shared costs for this spool only', () => {
+  const html = componentModule.exports.renderSpoolDetails(
+    { id: 2, filament: { id: 7, name: 'Ocean' } },
+    {
+      reserves: [{ spool: 2, owner: 'a', ownerName: 'Alice', paid: 5000 }],
+      totals: [{ spool: 2, consumer: 'a', consumerName: 'Alice', mg: 25000, cents: 125 }],
+      expenses: [
+        { spool: 2, member: 'a', memberName: 'Alice', cents: 250 },
+        { spool: 2, member: 'b', memberName: 'Bob', cents: 200 },
+        { spool: 3, member: 'c', memberName: 'Carol', cents: 999 },
+      ],
+    }
+  );
+  assert.match(html, /Alice.*50,00.*1,25.*2,50.*3,75.*Bob.*2,00/);
+  assert.doesNotMatch(html, /Carol|53,75/);
+  assert.match(html, /Add contributions/);
+});
+
+test('filament color is a picker and the title omits hexadecimal codes', () => {
+  const html = componentModule.exports.renderFilamentDetails({
+    id: 7, name: 'Ocean', color_hex: '1155aa', diameter: 1.75, density: 1.24,
+    vendor: { id: 1, name: 'Example', empty_spool_weight: 150 }, article_number: 'PL-7',
+  });
+  assert.match(html, /Edit · Diameter \(mm\)/);
+  assert.match(html, /Edit · Density \(g\/cm³\)/);
+  assert.match(html, /Manufacturer.*Example.*PL-7.*150 g/);
+  assert.doesNotMatch(html, /Remaining weight|Total spent/);
+  assert.match(html, /type="color"[^>]+value="#1155aa"/);
+  assert.equal(html.match(/1155aa/g).length, 1);
+  assert.match(html, />Ocean<\/button>/);
+});
+
+test('inventory groups physical spools by filament id and sums only active balances', async () => {
+  const { testI18n, renderInventory } = componentModule.exports;
+  await testI18n.changeLanguage('pt-BR');
+  try {
+    const filament = { id: 2, name: 'PLA Azul', material: 'PLA' };
+    const html = renderInventory([
+      { id: 2, filament, remaining_weight: 610 },
+      { id: 3, filament: { ...filament, id: 3 }, remaining_weight: 100 },
+      { id: 8, filament, remaining_weight: 1000 },
+      { id: 9, filament, remaining_weight: 800, archived: true },
+    ]);
+    assert.equal((html.match(/class="inventory-group"/g) || []).length, 2);
+    assert.match(html, /2 bobinas · 1\.610 g disponíveis.*#2.*#8/);
+    assert.match(html, /1 bobina · 100 g disponíveis/);
+    assert.equal((html.match(/class="spool-thread"/g) || []).length, 2);
+    assert.equal((html.match(/aria-expanded="false"/g) || []).length, 2);
+    assert.doesNotMatch(html, /#9/);
+  } finally {
+    await testI18n.changeLanguage('en');
+  }
+});
+
+test('additional spool contributions are entered inline without repeating the purchase wizard', () => {
+  const html = componentModule.exports.renderInlineContributions(
+    { id: 2, filament: { id: 7, name: 'Ocean' } },
+    [{ id: 'a', username: 'Alice' }]
+  );
+  assert.match(html, /inline-contributions/);
+  assert.match(html, /name="paid-a"/);
+  assert.match(html, /Preview allocation/);
+  assert.doesNotMatch(html, /<dialog|spool-steps|name="remainingWeight"/);
+});
+
+test('purchase summary keeps recorded buyers, purchase price and contributions distinct', () => {
+  const { renderSpoolDetails } = componentModule.exports;
+  const spool = { id: 8, filament: { id: 2 }, price: 45, buyers: [{ id: 'a', username: 'Alice' }, { id: 'b', username: 'Bruno' }] };
+  const report = { reserves: [{ spool: 8, owner: 'c', ownerName: 'Carol', paid: 1500 }], totals: [] };
+  const summary = renderSpoolDetails(spool, report).split('filament-stock')[0];
+  assert.match(summary, /Who bought it.*Alice, Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
+  assert.doesNotMatch(summary, /Carol/);
+  assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
 });

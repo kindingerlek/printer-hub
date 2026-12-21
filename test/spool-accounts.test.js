@@ -135,11 +135,23 @@ test('approved request determines consumer across spools, pending debits cannot 
   assert.equal(report().pending[0].consumer, 'c');
   assert.throws(() => save({ action: 'close', job: 'j', spool: 2, consumer: 'b' }), /assigned/);
   save({ action: 'close', job: 'j', spool: 2 });
-  const rows = store.statementDetails(store.ledger(['c']), 'c', id => id);
-  assert.equal(rows.reduce((total,row) => total + row.detail.mg,0), 150000);
-  assert.ok(rows.every(row => row.detail.job === 'j' && row.detail.request === 'r' && ['a','b'].includes(row.detail.owner)));
-  const jobs = [{ id:'j', outcome:'completed', printSeconds:3700 }];
-  assert.deepEqual(store.printStats('c', jobs), {prints:1,completed:1,seconds:3700,missingTime:0,mg:150000,cents:1500});
+  const rows = store.statementDetails(store.ledger(['c']), 'c', (id) => id);
+  assert.equal(
+    rows.reduce((total, row) => total + row.detail.mg, 0),
+    150000
+  );
+  assert.ok(
+    rows.every((row) => row.detail.job === 'j' && row.detail.request === 'r' && ['a', 'b'].includes(row.detail.owner))
+  );
+  const jobs = [{ id: 'j', outcome: 'completed', printSeconds: 3700 }];
+  assert.deepEqual(store.printStats('c', jobs), {
+    prints: 1,
+    completed: 1,
+    seconds: 3700,
+    missingTime: 0,
+    mg: 150000,
+    cents: 1500,
+  });
   assert.equal(store.printStats('operator', jobs).prints, 0);
   assert.equal(store.printStats('c', []).missingTime, 1);
   assert.equal(store.balance('c'), 1500);
@@ -163,4 +175,98 @@ test('small fractions conserve cost and duplicate ownership is rejected', (t) =>
   );
   for (let i = 0; i < 3; i++) use(String(i), 1, 'b');
   assert.equal(store.balance('b'), 1);
+});
+
+test('share contributions divide stock independently of rounded or absent prices', (t) => {
+  const { save, report, debit, reopen } = setup(t);
+  const owners = [
+    { id: 'a', weight: '1.5' },
+    { id: 'b', weight: '3' },
+  ];
+  const entry = { action: 'register', mode: 'shares', grams: 900, owners };
+  save({ ...entry, spool: 2, totalCents: 1000 });
+  save({ ...entry, spool: 3 });
+  assert.throws(() => save({ ...entry, spool: 4, totalCents: -1 }), /Invalid/);
+  assert.throws(() => save({ ...entry, spool: 4, owners: [{ id: 'a', weight: '0' }] }), /positive/);
+  reopen();
+  const snapshot = (id) =>
+    report()
+      .reserves.filter((r) => r.spool === id)
+      .map((r) => [r.paid, r.remaining]);
+  assert.deepEqual(snapshot(2), [
+    [333, 300000],
+    [667, 600000],
+  ]);
+  assert.deepEqual(snapshot(3), [
+    [0, 300000],
+    [0, 600000],
+  ]);
+  debit('free', 300, 'applied', 3);
+  save({ action: 'close', spool: 3, job: 'free', consumer: 'd' });
+  assert.deepEqual(snapshot(3), [
+    [0, 200000],
+    [0, 400000],
+  ]);
+});
+
+test('additional contributions preserve consumed costs, do not add grams, and reject duplicate submissions', (t) => {
+  const { save, use, report, reopen } = setup(t, [10000]);
+  use('before', 250, 'a');
+  const input = { action: 'contribute', revision: 1, mode: 'nominal', owners: [{ id: 'b', paid: 7500 }] };
+  const { preview } = save({ ...input, preview: true });
+  assert.equal(report().reserves.length, 1);
+  assert.deepEqual(
+    preview.map((r) => [r.id, r.remaining, r.paid]),
+    [
+      ['a', 375000, 10000],
+      ['b', 375000, 7500],
+    ]
+  );
+  save({ ...input, expected: preview });
+  assert.throws(() => save({ ...input, expected: preview }), /Refresh/);
+  reopen();
+  const extra = { ...input, revision: 2, owners: [{ id: 'a', paid: 7500 }] };
+  save({ ...extra, expected: save({ ...extra, preview: true }).preview });
+  assert.deepEqual(
+    report().reserves.map((r) => [r.owner, r.remaining, r.paid]),
+    [
+      ['a', 500000, 17500],
+      ['b', 250000, 7500],
+    ]
+  );
+  assert.equal(report().usage[0].cents, 2500);
+  use('after', 750, 'c');
+  assert.equal(
+    report().usage.reduce((sum, r) => sum + r.cents, 0),
+    25000
+  );
+  assert.equal(report('a').contributions, undefined);
+});
+test('legacy share allocations can add a partner without reusing the purchase price', (t) => {
+  const { save, store, report, use } = setup(t);
+  store.db.exec('DELETE FROM spool_contributions');
+  const input = {
+    action: 'contribute',
+    revision: 0,
+    mode: 'shares',
+    existingShares: 2,
+    owners: [{ id: 'c', weight: '2' }],
+  };
+  const { preview } = save({ ...input, preview: true });
+  assert.deepEqual(
+    preview.map((r) => r.remaining),
+    [250000, 250000, 500000]
+  );
+  use('changed', 100, 'a');
+  assert.throws(() => save({ ...input, expected: preview }), /Refresh/);
+  save({ ...input, expected: save({ ...input, preview: true }).preview });
+  assert.equal(report().contributions[0].shares, 4);
+  assert.equal(
+    report().reserves.reduce((n, r) => n + r.remaining, 0),
+    900000
+  );
+  assert.equal(
+    report().reserves.reduce((n, r) => n + r.paid, 0),
+    10000
+  );
 });

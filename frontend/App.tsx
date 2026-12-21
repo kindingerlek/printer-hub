@@ -107,17 +107,12 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
           {
             id: 'production',
             label: t('Production'),
-            items: [
-              { id: 'printers', label: t('Printers'), current: view === 'printers' || view === 'control' },
-              ...(state.user?.role === 'member'
-                ? []
-                : [
-                    { id: 'library', label: t('Library'), current: view === 'library' },
-                    { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
-                    { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
-                  ]),
-            ],
+            href: '#printers',
+            current: ['printers', 'control'].includes(view),
           },
+          ...(state.user?.role === 'member'
+            ? []
+            : [{ id: 'library', label: t('Library'), href: '#library', current: view === 'library' }]),
           {
             id: 'management',
             label: t('Management'),
@@ -127,6 +122,12 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
                 : [{ id: 'request-new', label: t('New request'), current: view === 'request-new' }]),
               { id: 'queue', label: t('Print queue'), current: view === 'queue' },
               { id: 'requests', label: t('Request review'), current: view === 'requests' || view === 'request' },
+              ...(state.user?.role === 'member'
+                ? []
+                : [
+                    { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
+                    { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
+                  ]),
               { id: 'spools', label: t('Spools'), current: view === 'spools' },
               { id: 'statement', label: t('Statement'), current: view === 'statement' },
             ],

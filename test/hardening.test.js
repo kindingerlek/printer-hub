@@ -519,11 +519,33 @@ test('spool accounts restrict registration and expose only the member’s own re
       await hub.call('/api/auth/login', { body: { username: users[0].username, password: 'member-password' } })
     ).cookie;
     const body = { action: 'register', spool: 1, grams: 1000, owners: users.map((u) => ({ id: u.id, paid: 5000 })) };
+    for (const buyerIds of [[], users.map(u=>u.id)]) {
+      const response = await hub.call('/api/spoolman/spools', { cookie: hub.admin, body: {buyerIds} });
+      assert.equal(response.status, 400);
+      assert.equal(response.data.error, 'Select a buyer');
+    }
     const url = '/api/spool-accounts';
     assert.equal((await hub.call(url)).status, 401);
     assert.equal((await hub.call(url, { cookie, body })).status, 403);
     assert.equal((await hub.call(url, { cookie: hub.admin, body })).status, 200);
-    assert.equal((await hub.call(url, { cookie: hub.admin })).data.reserves.length, 2);
+    const expense = await hub.call('/api/expenses', {
+      cookie: hub.admin,
+      body: {
+        requestId: 'spool-shipping-00001',
+        description: 'Shipping',
+        kind: 'spool',
+        asset: '1',
+        categoryId: 'shipping',
+        paidBy: users[0].id,
+        totalCents: 1500,
+        members: users.map(({ id }) => ({ id, weight: '1' })),
+      },
+    });
+    assert.equal(expense.status, 201);
+    const overview = (await hub.call(url, { cookie: hub.admin })).data;
+    assert.equal(overview.reserves.length, 2);
+    assert.equal(overview.expenses.length, 2);
+    assert.ok(overview.expenses.every((e) => e.spool === 1 && e.cents === 750));
     const report = (await hub.call(url, { cookie })).data;
     assert.equal(report.reserves.length, 1);
     assert.equal(report.reserves[0].ownerName, 'owner-a');

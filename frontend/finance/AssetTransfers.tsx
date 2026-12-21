@@ -78,7 +78,7 @@ function TransferForm({
   const n = mode === 'installments' ? Number(count) : 1;
   const request = useRef<{ key: string; id: string } | null>(null);
   return (
-    <details>
+    <details className="asset-transfer-form">
       <summary className="btn primary">{i18n.t('New ownership transfer')}</summary>
       <form
         className="form"
@@ -110,7 +110,7 @@ function TransferForm({
           onSave({ ...data, id: request.current.id });
         }}
       >
-        <label>
+        <label className="asset-field-wide">
           {i18n.t('Asset')}
           <select
             required
@@ -132,42 +132,44 @@ function TransferForm({
         </label>
         {chosen && (
           <>
-            <p className="finance-caption">{shares(chosen.owners)}</p>
-            <label>
-              {i18n.t('Current owner')}
-              <select
-                required
-                value={seller}
-                onChange={(e) => {
-                  setSeller(e.target.value);
-                  setBuyer('');
-                  setQuantity(spool ? '' : '100');
-                }}
-              >
-                <option value="">—</option>
-                {chosen.owners.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.username}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {i18n.t('New owner')}
-              <select required value={buyer} onChange={(e) => setBuyer(e.target.value)}>
-                <option value="">—</option>
-                {users
-                  .filter((u) => u.id !== seller)
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.username}
+            <p className="finance-caption asset-owners asset-field-wide">{shares(chosen.owners)}</p>
+            <div className="form-row">
+              <label>
+                {i18n.t('Current owner')}
+                <select
+                  required
+                  value={seller}
+                  onChange={(e) => {
+                    setSeller(e.target.value);
+                    setBuyer('');
+                    setQuantity(spool ? '' : '100');
+                  }}
+                >
+                  <option value="">—</option>
+                  {chosen.owners.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.username}
                     </option>
                   ))}
-              </select>
-            </label>
+                </select>
+              </label>
+              <label>
+                {i18n.t('New owner')}
+                <select required value={buyer} onChange={(e) => setBuyer(e.target.value)}>
+                  <option value="">—</option>
+                  {users
+                    .filter((u) => u.id !== seller)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.username}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
             {source && (
               <>
-                <label>
+                <label className="asset-field-wide">
                   {spool
                     ? i18n.t('Reserve to transfer (g)')
                     : i18n.t('Percentage of the current owner’s stake (100 = entire stake)')}
@@ -182,12 +184,12 @@ function TransferForm({
                   />
                 </label>
                 {buyer && Number(quantity) > 0 && (
-                  <p>
-                    {i18n.t('After transfer')} · {source.username}{' '}
+                  <p className="asset-preview asset-field-wide">
+                    {i18n.t('After transfer')} · <strong>{source.username}</strong>{' '}
                     {spool
                       ? (Number(source.mg) - Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(source.weight)) / total - moved)}{' '}
-                    → {users.find((u) => u.id === buyer)?.username}{' '}
+                    → <strong>{users.find((u) => u.id === buyer)?.username}</strong>{' '}
                     {spool
                       ? ((dest?.mg || 0) + Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(dest?.weight || 0)) / total + moved)}
@@ -195,23 +197,24 @@ function TransferForm({
                 )}
               </>
             )}
-            <label>
-              {i18n.t('Effective date')}
-              <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-            </label>
-            <p className="finance-caption">{i18n.t('Ownership changes when saved. Prior entries stay unchanged.')}</p>
-            <label>
-              {i18n.t('Transfer terms')}
-              <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                {(Object.keys(modeNames) as Mode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {i18n.t(modeNames[m])}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!free && (
+            <div className="form-row">
               <label>
+                {i18n.t('Effective date')}
+                <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+              </label>
+              <label>
+                {i18n.t('Transfer terms')}
+                <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                  {(Object.keys(modeNames) as Mode[]).map((m) => (
+                    <option key={m} value={m}>
+                      {i18n.t(modeNames[m])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {!free && (
+              <label className="asset-field-wide">
                 {i18n.t('Agreed price')} ({money(0)})
                 <input
                   type="number"
@@ -225,32 +228,37 @@ function TransferForm({
             )}
             {mode === 'installments' && (
               <>
-                <label>
-                  {i18n.t('Installments')}
-                  <input
-                    type="number"
-                    min="2"
-                    max={Math.min(120, amount || 120)}
-                    required
-                    value={count}
-                    onChange={(e) => setCount(e.target.value)}
-                  />
-                </label>
-                <label>
-                  {i18n.t('First due date')}
-                  <input type="date" min={date} required value={due} onChange={(e) => setDue(e.target.value)} />
-                </label>
+                <div className="form-row">
+                  <label>
+                    {i18n.t('Installments')}
+                    <input
+                      type="number"
+                      min="2"
+                      max={Math.min(120, amount || 120)}
+                      required
+                      value={count}
+                      onChange={(e) => setCount(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {i18n.t('First due date')}
+                    <input type="date" min={date} required value={due} onChange={(e) => setDue(e.target.value)} />
+                  </label>
+                </div>
                 {n >= 2 && amount >= n && (
-                  <p>
+                  <p className="finance-caption asset-preview asset-field-wide">
                     {n - (amount % n)} × {money(Math.floor(amount / n))}
                     {amount % n > 0 ? ' + ' + (amount % n) + ' × ' + money(Math.floor(amount / n) + 1) : ''}
                   </p>
                 )}
               </>
             )}
-            <button className="btn primary" disabled={busy || !source || !buyer}>
-              {i18n.t('Confirm ownership transfer')}
-            </button>
+            <div className="asset-transfer-actions asset-field-wide">
+              <p className="finance-caption">{i18n.t('Ownership changes when saved. Prior entries stay unchanged.')}</p>
+              <button className="btn primary" disabled={busy || !source || !buyer}>
+                {i18n.t('Confirm ownership transfer')}
+              </button>
+            </div>
           </>
         )}
       </form>
@@ -357,10 +365,10 @@ export function AssetTransfers({ admin, users, revision, reload }: Props) {
         <TransferDetails key={e.id} movement={e} busy={busy} save={admin ? save : undefined} />
       ))}
       {!!report?.history.length && (
-        <details>
+        <details className="asset-history">
           <summary>{i18n.t('Printer ownership history')}</summary>
           {report.history.map((h) => (
-            <div className="finance-review-row" key={h.printer + ':' + h.revision}>
+            <div className="finance-review-row asset-history-row" key={h.printer + ':' + h.revision}>
               <div>
                 {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} · {h.actorName}
                 <p>{shares(h.owners)}</p>
@@ -386,18 +394,24 @@ export function TransferDetails({
 }) {
   return (
     <article className={embedded ? 'asset-movement embedded' : 'asset-movement'}>
-      <h4>
-        {e.effective} · {e.kind === 'printer' ? i18n.t('Printer') : i18n.t('Spool')} {e.label} ·{' '}
-        {i18n.t(modeNames[e.mode])}
-      </h4>
-      <p>
-        {e.sellerName} → {e.buyerName} ·{' '}
-        {e.kind === 'printer'
-          ? percent(e.quantity / 100) + ' ' + i18n.t('of the previous owner’s stake')
-          : e.quantity / 1000 + ' g'}{' '}
-        · {money(e.cents)}
+      <header className="asset-movement-head">
+        <div>
+          <h4>{i18n.t(modeNames[e.mode])}</h4>
+          <p className="asset-movement-asset">
+            {e.kind === 'printer' ? i18n.t('Printer') : i18n.t('Spool')} {e.label} · {e.effective}
+          </p>
+        </div>
+        <strong className="asset-movement-amount">{money(e.cents)}</strong>
+      </header>
+      <p className="asset-movement-parties">
+        <strong>{e.sellerName}</strong> → <strong>{e.buyerName}</strong>
+        <span>
+          {e.kind === 'printer'
+            ? percent(e.quantity / 100) + ' ' + i18n.t('of the previous owner’s stake')
+            : e.quantity / 1000 + ' g'}
+        </span>
       </p>
-      <p>
+      <p className="asset-movement-after">
         {i18n.t('After transfer')} · {shares(e.snapshot)}
       </p>
       <small>
@@ -408,27 +422,53 @@ export function TransferDetails({
           <summary>
             {i18n.t('Outstanding')} · {money(e.installments.reduce((sum, i) => sum + (i.paidAt ? 0 : i.cents), 0))}
           </summary>
-          {e.installments.map((i) => (
-            <div key={i.number} className="finance-review-row">
-              <div>
-                #{i.number} · {i.due} · {money(i.cents)}{' '}
-                {i.paidAt && (
-                  <small className="finance-entry-id">
-                    {i18n.t('Paid')} · {new Date(i.paidAt).toLocaleDateString(i18n.language)} · {i.entry}
-                  </small>
-                )}
-              </div>
-              {!i.paidAt && save && (
-                <button
-                  className="btn"
-                  disabled={busy}
-                  onClick={() => save({ action: 'pay', id: e.id, number: i.number })}
-                >
-                  {i18n.t('Record payment')}
-                </button>
-              )}
-            </div>
-          ))}
+          <div className="table-wrap asset-installments-wrap">
+            <table className="table asset-installments">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{i18n.t('Due')}</th>
+                  <th className="num">{i18n.t('Amount')}</th>
+                  <th>{i18n.t('Status')}</th>
+                  <th className="num">
+                    <span className="visually-hidden">{i18n.t('Actions')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.installments.map((i) => (
+                  <tr key={i.number} className={i.paidAt ? 'paid' : undefined}>
+                    <td>#{i.number}</td>
+                    <td>{i.due}</td>
+                    <td className="num">{money(i.cents)}</td>
+                    <td>
+                      {i.paidAt ? (
+                        <>
+                          <span className="asset-status paid">{i18n.t('Paid')}</span>
+                          <small className="finance-entry-id">
+                            {new Date(i.paidAt).toLocaleDateString(i18n.language)} · {i.entry}
+                          </small>
+                        </>
+                      ) : (
+                        <span className="asset-status">{i18n.t('Pending')}</span>
+                      )}
+                    </td>
+                    <td className="num">
+                      {!i.paidAt && save && (
+                        <button
+                          className="btn small"
+                          disabled={busy}
+                          onClick={() => save({ action: 'pay', id: e.id, number: i.number })}
+                        >
+                          {i18n.t('Record payment')}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
       )}
     </article>

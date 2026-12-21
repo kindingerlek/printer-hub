@@ -1,8 +1,10 @@
+import { FilamentInventory } from './FilamentInventory';
+import { SpoolDetails } from './SpoolDetails';
 import { ExpenseDialog } from '../finance/ExpenseDialog';
 import { ExpenseHistory } from '../finance/ExpenseHistory';
 import { Button } from '../components/Button';
-import { SpoolDialog } from './SpoolDialog';
-import { useEffect, useState } from 'react';
+import { SpoolDialog, type InventorySpool } from './SpoolDialog';
+import { useEffect, useRef, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import type { User } from '../types';
@@ -10,7 +12,9 @@ import { Panel } from '../components/Panel';
 import { formatMoney as money, useCurrency } from '../currency';
 
 type Total = { spool: number; consumer: string; consumerName: string; mg: number; cents: number };
-type Report = {
+export type Report = {
+  contributions?: { spool: number; revision: number; shares: number | null; cents: number }[];
+  expenses?: { spool: number; member: string; memberName: string; cents: number }[];
   spoolIds?: number[];
   reserves: {
     spool: number;
@@ -35,9 +39,19 @@ type Report = {
 };
 
 export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: boolean }) {
+  const newSpool = useRef<number | undefined>(undefined);
+  const [expanded, setExpanded] = useState<string>();
+  function disclosure(row: string) {
+    return {
+      'aria-expanded': expanded === row,
+      'aria-controls': expanded === row ? 'spool-details' : undefined,
+      onClick: () => setExpanded((current) => (current === row ? undefined : row)),
+    };
+  }
   const [expense, setExpense] = useState<string>();
   useCurrency();
-  const [users, setUsers] = useState<User[]>([]);
+  const [buyers, setBuyers] = useState<User[]>([]);
+  const users = buyers.filter((u) => u.partner);
   const [revision, setRevision] = useState(0);
   const reload = () => setRevision((value) => value + 1);
   const [usersError, setUsersError] = useState('');
@@ -46,7 +60,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
     let active = true;
     api<User[]>('/api/users')
       .then((list) => {
-        if (active) setUsers(list.filter((u) => u.partner));
+        if (active) setBuyers(list);
       })
       .catch((e: Error) => {
         if (active) setUsersError(e.message);
@@ -55,7 +69,32 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
       active = false;
     };
   }, [admin]);
-  const [registering, setRegistering] = useState(false);
+  const [dialog, setDialog] = useState<{ preset?: InventorySpool['filament'] }>();
+  const [inventory, setInventory] = useState<InventorySpool[]>([]);
+  const [inventoryError, setInventoryError] = useState('');
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    let version = 0;
+    function refresh() {
+      const current = ++version;
+      api<{ configured: boolean; spools: InventorySpool[] }>('/api/spoolman')
+        .then((result) => {
+          if (!active || current !== version) return;
+          setInventory(result.spools.filter((s) => !s.archived));
+          setInventoryError(result.configured ? '' : i18n.t('Spoolman is not configured'));
+        })
+        .catch((e) => {
+          if (active && current === version) setInventoryError(e.message);
+        });
+    }
+    refresh();
+    window.addEventListener('hub:spoolman-change', refresh);
+    return () => {
+      window.removeEventListener('hub:spoolman-change', refresh);
+      active = false;
+    };
+  }, [admin, revision]);
   const [report, setReport] = useState<Report>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,6 +114,18 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
       active = false;
     };
   }, [revision]);
+  function details(spool: InventorySpool, data: Report) {
+    return (
+      <SpoolDetails
+        spool={spool}
+        report={data}
+        buyers={users.length ? users : buyers.filter((u) => u.role !== 'viewer')}
+        users={users}
+        reload={reload}
+        saved={(updated) => setInventory((list) => list.map((item) => (item.id === updated.id ? updated : item)))}
+      />
+    );
+  }
   async function save(body: object, form: HTMLFormElement) {
     setBusy(true);
     setError('');
@@ -96,7 +147,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
           <p>{i18n.t('Track filament reserves, consumption and charges by owner.')}</p>
         </div>
         {admin && (
-          <Button variant="primary" disabled={busy || !users.length} onClick={() => setRegistering(true)}>
+          <Button variant="primary" disabled={busy || !!inventoryError || !buyers.length} onClick={() => setDialog({})}>
             {i18n.t('Register spool')}
           </Button>
         )}
@@ -112,20 +163,73 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
         />
       )}
       {admin && !users.length && !usersError && report && (
-        <p className="finance-caption">{i18n.t('Mark partners in Settings → Users first.')}</p>
+        <p className="finance-caption">{i18n.t('To share costs, mark partners in Settings → Users.')}</p>
       )}
       {usersError && <p role="alert">{usersError}</p>}
       {!report && !error && <p role="status">{i18n.t('Loading…')}</p>}
       {error && <p role="alert">{error}</p>}
-      {admin && registering && (
+      {admin && dialog && (
         <SpoolDialog
+          {...dialog}
           users={users}
-          close={() => setRegistering(false)}
-          registered={() => {
-            setRegistering(false);
+          buyers={buyers}
+          close={() => setDialog(undefined)}
+          registered={(id) => {
+            if (id) {
+              newSpool.current = id;
+              setExpanded('inventory-' + id);
+            }
+            setDialog(undefined);
             reload();
           }}
         />
+      )}
+      {inventoryError && <p role="alert">{inventoryError}</p>}
+      {admin && report && inventory.length > 0 && (
+        <Panel>
+          <Panel.Header>
+            <Panel.Title>{i18n.t('Filaments')} · Spoolman</Panel.Title>
+          </Panel.Header>
+          <FilamentInventory
+            inventory={inventory}
+            saved={(filament) =>
+              setInventory((list) =>
+                list.map((item) => (item.filament.id === filament.id ? { ...item, filament } : item))
+              )
+            }
+            add={buyers.length ? (preset) => setDialog({ preset }) : undefined}
+          >
+            {(s) => {
+              const row = 'inventory-' + s.id;
+
+              return (
+                <div key={row}>
+                  <div className="finance-debt-row inventory-row">
+                    <button
+                      type="button"
+                      className="inventory-details"
+                      ref={(node) => {
+                        if (node && newSpool.current === s.id) {
+                          newSpool.current = undefined;
+                          node.focus({ preventScroll: true });
+                          node.scrollIntoView({ block: 'nearest' });
+                        }
+                      }}
+                      {...disclosure(row)}
+                    >
+                      <strong>{i18n.t('Spool number', { id: s.id })}</strong>
+                      <span>
+                        {s.remaining_weight != null ? s.remaining_weight.toLocaleString(i18n.language) + ' g' : '—'}
+                      </span>
+                      {s.location && <small className="finance-caption">{s.location}</small>}
+                    </button>
+                  </div>
+                  {expanded === row && details(s, report)}
+                </div>
+              );
+            }}
+          </FilamentInventory>
+        </Panel>
       )}
       {report && (
         <Panel>
@@ -149,31 +253,44 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
                 </Button>
               </div>
             ))}
-          {report.reserves.map((r, index) => (
-            <div key={r.spool + ':' + r.owner}>
-              {canExpense && report.reserves[index - 1]?.spool !== r.spool && (
-                <div className="panel-head spool-cost-head">
+          {report.reserves.map((r, index) => {
+            const row = 'reserve-' + r.spool + '-' + r.owner;
+            const spool = admin && inventory.find((s) => s.id === r.spool);
+            return (
+              <div key={r.spool + ':' + r.owner}>
+                {canExpense && report.reserves[index - 1]?.spool !== r.spool && (
+                  <div className="panel-head spool-cost-head">
+                    <strong>
+                      {i18n.t('Spool')} #{r.spool}
+                    </strong>
+                    <Button size="small" onClick={() => setExpense(String(r.spool))}>
+                      {i18n.t('Add expense')}
+                    </Button>
+                  </div>
+                )}
+                <div className="finance-debt-row spool-reserve">
+                  <span>
+                    {spool ? (
+                      <button className="inventory-details" type="button" {...disclosure(row)}>
+                        #{r.spool} · {r.ownerName}
+                      </button>
+                    ) : (
+                      <>
+                        #{r.spool} · {r.ownerName}
+                      </>
+                    )}
+                    <small className="finance-caption">
+                      {i18n.t('Total contributions')} {money(r.paid)}
+                    </small>
+                  </span>
                   <strong>
-                    {i18n.t('Spool')} #{r.spool}
+                    {r.remaining / 1000} / {r.capacity / 1000} g
                   </strong>
-                  <Button size="small" onClick={() => setExpense(String(r.spool))}>
-                    {i18n.t('Add expense')}
-                  </Button>
                 </div>
-              )}
-              <div className="finance-debt-row spool-reserve">
-                <span>
-                  #{r.spool} · {r.ownerName}
-                  <small className="finance-caption">
-                    {i18n.t('Original contribution')} {money(r.paid)}
-                  </small>
-                </span>
-                <strong>
-                  {r.remaining / 1000} / {r.capacity / 1000} g
-                </strong>
+                {spool && expanded === row && details(spool, report)}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </Panel>
       )}
       {admin && !!report?.pending.length && (
