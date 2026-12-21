@@ -55,8 +55,12 @@ const views = [
   'queue',
 ];
 const currentView = () => {
-  const view = (location.hash.slice(1) || 'printers').split('/')[0];
-  return views.includes(view) ? view : 'printers';
+  const [root, section] = (location.hash.slice(1) || 'printers').split('/');
+  if (root === 'settings' && section) {
+    const view = section === 'printers' ? 'settings' : section;
+    return views.includes(view) ? view : 'settings';
+  }
+  return views.includes(root) ? root : 'printers';
 };
 export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
   const { t } = useTranslation();

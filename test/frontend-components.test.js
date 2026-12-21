@@ -415,6 +415,15 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(spools, /data-view="spools"><header/);
     assert.match(spools, /Register spool/);
     assert.match(spools, /data-view="statement" hidden=""/);
+    global.location.hash = '#settings/users';
+    const users = componentModule.exports.renderApp();
+    assert.match(users, /<section class="view page narrow" data-view="users">/);
+    assert.match(users, /href="#settings" aria-current="true"/);
+    global.location.hash = '#statement/assets';
+    const assets = componentModule.exports.renderApp();
+    assert.match(assets, /<section class="view page finance-page" data-view="statement"><div id="fork-statement">/);
+    assert.match(assets, /href="#statement\/assets" aria-current="page"/);
+    global.location.hash = '#spools';
     global.window.HubChrome.snapshot = () => ({ user: { id: 'b', username: 'bee', role: 'member' }, live: false });
     const member = componentModule.exports.renderApp();
     assert.match(member, /data-view="spools"><header/);
@@ -571,14 +580,28 @@ test('statement shares settings navigation and uses a labelled spool dialog', ()
     { id: 'a', username: 'Ana' },
   ]);
   for (const markup of [settings, statement]) assert.match(markup, /<nav class="seg settings-tabs"/);
-  assert.match(settings, /href="#settings" aria-current="page"/);
-  assert.match(statement, /aria-pressed="true">My statement/);
-  assert.equal((statement.match(/aria-pressed="false"/g) || []).length, 2);
+  assert.match(settings, /href="#settings\/printers" aria-current="page"/);
+  assert.match(settings, /href="#settings\/users"/);
+  assert.match(statement, /href="#statement\/detail" aria-current="page"/);
+  assert.match(statement, /href="#statement\/assets"/);
+  assert.equal((statement.match(/aria-current="page"/g) || []).length, 1);
+  assert.doesNotMatch(statement, /aria-pressed/);
   assert.doesNotMatch(statement, /name="grams"/);
   assert.match(spool, /<dialog[^>]*aria-labelledby="spool-dialog-title"/);
   assert.match(spool, /id="spool-dialog-title">Register spool/);
   for (const field of ['spool', 'grams', 'paid-a']) assert.ok(spool.includes('name="' + field + '"'));
   assert.match(spool, /type="submit"/);
+});
+
+test('statement sections are addressable by hash routes', () => {
+  global.location = { hash: '#statement/assets' };
+  try {
+    const { statement } = componentModule.exports.renderStatementControls([]);
+    assert.match(statement, /href="#statement\/assets" aria-current="page"/);
+    assert.doesNotMatch(statement, /Global settlement/);
+  } finally {
+    delete global.location;
+  }
 });
 
 test('printer ownership table shows editable weights, calculated shares and unassigned members', () => {

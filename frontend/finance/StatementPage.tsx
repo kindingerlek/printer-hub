@@ -20,11 +20,17 @@ const sections = [
   ['assets', 'Printer assets'],
   ['transfers', 'Ownership transfers'],
 ] as const;
+type Section = (typeof sections)[number][0];
+const isSection = (value: string): value is Section => sections.some(([id]) => id === value);
+const sectionFromHash = (): Section => {
+  const section = (typeof location === 'undefined' ? '' : location.hash.slice(1).split('/')[1]) || '';
+  return isSection(section) ? section : 'detail';
+};
 type Action = 'expense' | 'payment' | 'reversal';
 const pending: Record<string, { fingerprint: string; id: string }> = {};
 export function StatementPage() {
   useCurrency();
-  const [tab, setTab] = useState<(typeof sections)[number][0]>('detail');
+  const [tab, setTab] = useState<Section>(sectionFromHash);
   const [user, setUser] = useState<User | null>(null),
     [users, setUsers] = useState<User[]>([]),
     [balance, setBalance] = useState<number | null>(null);
@@ -34,6 +40,11 @@ export function StatementPage() {
     [revision, setRevision] = useState(0),
     [message, setMessage] = useState('');
   const reload = () => setRevision((value) => value + 1);
+  useEffect(() => {
+    const route = () => setTab(sectionFromHash());
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
   useEffect(() => {
     let active = true;
     api<{ user: User }>('/api/auth/me')
@@ -58,6 +69,12 @@ export function StatementPage() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    if (user && tab === 'general' && user.role !== 'admin') {
+      setTab('detail');
+      if (typeof history !== 'undefined') history.replaceState(null, '', '#statement/detail');
+    }
+  }, [tab, user]);
   useEffect(() => {
     let active = true;
     Promise.all([api<{ cents: number }>('/api/balance'), api<Debts>('/api/debts')])
@@ -146,7 +163,7 @@ export function StatementPage() {
         current={tab}
         tabs={sections.filter(([id]) => id !== 'general' || user?.role === 'admin')}
         label="Statement sections"
-        onSelect={setTab}
+        hrefFor={(id) => `#statement/${id}`}
       />
       {canExpense && action === 'expense' && (
         <ExpenseDialog

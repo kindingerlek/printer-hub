@@ -12,29 +12,45 @@ export function SectionTabs<T extends string>({
   tabs,
   label,
   onSelect,
+  hrefFor,
 }: {
   current: T;
   tabs: readonly (readonly [T, string])[];
   label: string;
   onSelect?: (id: T) => void;
+  hrefFor?: (id: T) => string;
 }) {
   return (
     <nav className="seg settings-tabs" aria-label={i18n.t(label)}>
-      {tabs.map(([id, title]) =>
-        onSelect ? (
+      {tabs.map(([id, title]) => {
+        const text = i18n.t(title);
+        if (hrefFor)
+          return (
+            <a key={id} href={hrefFor(id)} aria-current={id === current ? 'page' : undefined}>
+              {text}
+            </a>
+          );
+        return onSelect ? (
           <button key={id} type="button" aria-pressed={id === current} onClick={() => onSelect(id)}>
-            {i18n.t(title)}
+            {text}
           </button>
         ) : (
           <a key={id} href={`#${id}`} aria-current={id === current ? 'page' : undefined}>
-            {i18n.t(title)}
+            {text}
           </a>
-        )
-      )}
+        );
+      })}
     </nav>
   );
 }
 
 export function SettingsTabs({ current }: { current: (typeof settings)[number][0] }) {
-  return <SectionTabs current={current} tabs={settings} label="Settings sections" />;
+  return (
+    <SectionTabs
+      current={current}
+      tabs={settings}
+      label="Settings sections"
+      hrefFor={(id) => `#settings/${id === 'settings' ? 'printers' : id}`}
+    />
+  );
 }
