@@ -5,6 +5,7 @@ import { SpoolDialog } from './SpoolDialog';
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
+import { may } from '../permissions';
 import type { User } from '../types';
 import { Panel } from '../components/Panel';
 import { formatMoney as money, useCurrency } from '../currency';
@@ -34,7 +35,9 @@ type Report = {
   requests: { id: string; title: string; version: number; ownerName: string }[];
 };
 
-export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: boolean }) {
+export function SpoolsPage() {
+  const admin = may('costs:assets'),
+    canExpense = may('costs:expenses');
   const [expense, setExpense] = useState<string>();
   useCurrency();
   const [users, setUsers] = useState<User[]>([]);
@@ -44,7 +47,7 @@ export function SpoolsPage({ admin, canExpense }: { admin: boolean; canExpense: 
   useEffect(() => {
     if (!admin) return;
     let active = true;
-    api<User[]>('/api/users')
+    api<User[]>('/api/members')
       .then((list) => {
         if (active) setUsers(list.filter((u) => u.partner));
       })

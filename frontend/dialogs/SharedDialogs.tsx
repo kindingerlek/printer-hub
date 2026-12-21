@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
@@ -70,7 +71,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
           setExternal(result.spools);
           setConfigured(result.configured);
           setSpoolmanStatus(result.configured ? 'ready' : 'unconfigured');
-          if (result.configured) {
+          if (result.configured && may('inventory:manage')) {
             api<typeof buyers>('/api/spoolman/buyers')
               .then((items) => {
                 if (active && current === sequence) setBuyers(items);
@@ -310,7 +311,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                               remaining: item.remaining_weight,
                             }))
                           : []),
-                        ...(configured
+                        ...(configured && may('inventory:manage')
                           ? [
                               {
                                 value: 'create',
@@ -342,21 +343,22 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                       <Trans
                         i18nKey="Local rolls are tracked only in Printer Hub and are not synced with Spoolman. We recommend using <spoolman>Spoolman</spoolman> to manage inventory."
                         components={{
-                          spoolman: configured ? (
-                            <a
-                              href="#roll-filament-heading"
-                              onClick={(event) => {
-                                event.preventDefault();
-                                setExternalId('create');
-                              }}
-                            >
-                              Spoolman
-                            </a>
-                          ) : (
-                            <a href="https://github.com/Donkie/Spoolman" target="_blank" rel="noreferrer">
-                              Spoolman
-                            </a>
-                          ),
+                          spoolman:
+                            configured && may('inventory:manage') ? (
+                              <a
+                                href="#roll-filament-heading"
+                                onClick={(event) => {
+                                  event.preventDefault();
+                                  setExternalId('create');
+                                }}
+                              >
+                                Spoolman
+                              </a>
+                            ) : (
+                              <a href="https://github.com/Donkie/Spoolman" target="_blank" rel="noreferrer">
+                                Spoolman
+                              </a>
+                            ),
                         }}
                       />
                     </p>

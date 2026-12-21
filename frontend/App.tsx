@@ -20,6 +20,7 @@ import { PrinterSettings } from './settings/PrinterSettings';
 import { SharedDialogHost } from './dialogs/SharedDialogs';
 import { SliceDialogHost } from './dialogs/SliceDialog';
 import { PreviewDialogHost } from './dialogs/PreviewDialog';
+import { can, canOpen, firstView } from './permissions';
 import type { User } from './types';
 import { MenuBar } from './components/MenuBar';
 
@@ -54,6 +55,7 @@ const views = [
   'request',
   'queue',
 ];
+const settingsViews = ['settings', 'users', 'storage', 'profiles'];
 const currentView = () => {
   const [root, section] = (location.hash.slice(1) || 'printers').split('/');
   if (root === 'settings' && section) {
@@ -90,6 +92,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
     member: 'Member',
     viewer: 'Viewer',
   };
+  const settings = settingsViews.find((id) => canOpen(state.user, id));
   return (
     <header className="topbar">
       <div className="brand">
@@ -109,39 +112,33 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
             label: t('Production'),
             items: [
               { id: 'printers', label: t('Printers'), current: view === 'printers' || view === 'control' },
-              ...(state.user?.role === 'member'
-                ? []
-                : [
-                    { id: 'library', label: t('Library'), current: view === 'library' },
-                    { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
-                    { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
-                  ]),
-            ],
+              { id: 'library', label: t('Library'), current: view === 'library' },
+              { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
+              { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
+            ].filter(({ id }) => canOpen(state.user, id)),
           },
           {
             id: 'management',
             label: t('Management'),
             items: [
-              ...(state.user?.role === 'viewer'
-                ? []
-                : [{ id: 'request-new', label: t('New request'), current: view === 'request-new' }]),
+              { id: 'request-new', label: t('New request'), current: view === 'request-new' },
               { id: 'queue', label: t('Print queue'), current: view === 'queue' },
               { id: 'requests', label: t('Request review'), current: view === 'requests' || view === 'request' },
               { id: 'spools', label: t('Spools'), current: view === 'spools' },
               { id: 'statement', label: t('Statement'), current: view === 'statement' },
-            ],
+            ].filter(({ id }) => canOpen(state.user, id)),
           },
-          ...(state.user?.role === 'admin'
+          ...(settings
             ? [
                 {
                   id: 'settings',
                   label: t('Settings'),
-                  href: '#settings',
-                  current: ['settings', 'users', 'storage', 'profiles'].includes(view),
+                  href: `#${settings}`,
+                  current: settingsViews.includes(view),
                 },
               ]
             : []),
-        ]}
+        ].filter((group) => !('items' in group) || !!group.items?.length)}
       />
       <p className="summary">{summary}</p>
       <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
@@ -187,84 +184,98 @@ export function App() {
       window.removeEventListener('hub:toast', notify);
     };
   }, []);
+  // The header stays on top and wraps on small screens; pinned titles go below it.
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>('.topbar');
+    if (!header) return;
+    const measure = () => {
+      const height = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0;
+      document.documentElement.style.setProperty('--topbar-h', `${height}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+  // Without a page in the address, start on one the user can open.
+  useEffect(() => {
+    if (chrome.user && !location.hash && !canOpen(chrome.user, 'printers'))
+      location.hash = `#${firstView(chrome.user)}`;
+  }, [chrome.user]);
   const printing = printers.filter((p) => ['preparing', 'printing', 'heating', 'pausing'].includes(p.status)).length,
     paused = printers.filter((p) => p.status === 'paused').length,
     offline = printers.filter((p) => !p.online).length;
   const summary =
-    printers.length || chrome.live
-      ? [
-          i18n.t('{{count}} printers', { count: printers.length }),
-          i18n.t('{{count}} printing', { count: printing }),
-          paused && i18n.t('{{count}} paused', { count: paused }),
-          offline && i18n.t('{{count}} offline', { count: offline }),
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : i18n.t('Connecting…');
+    chrome.user && !can(chrome.user, 'printers:view')
+      ? ''
+      : printers.length || chrome.live
+        ? [
+            i18n.t('{{count}} printers', { count: printers.length }),
+            i18n.t('{{count}} printing', { count: printing }),
+            paused && i18n.t('{{count}} paused', { count: paused }),
+            offline && i18n.t('{{count}} offline', { count: offline }),
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : i18n.t('Connecting…');
+  // Until the user is known, only the page's place is shown.
+  const show = (name: string, place = false) =>
+    view === name && (chrome.user ? canOpen(chrome.user, name) : place || name === 'account');
   return (
     <>
       <Header view={view} state={chrome} summary={summary} />
-      <main id="grid" className="grid view" data-view="printers" hidden={view !== 'printers'} aria-live="polite">
-        <div id="fork-printers">
-          <PrintersPage />
-        </div>
+      {!!chrome.user && !canOpen(chrome.user, view) && (
+        <section className="view page narrow">
+          <h2 className="page-h">{i18n.t('No access to this page')}</h2>
+          <p className="dlg-hint">{i18n.t('Ask someone who manages permissions if you need it.')}</p>
+        </section>
+      )}
+      <main id="grid" className="grid view" data-view="printers" hidden={!show('printers', true)} aria-live="polite">
+        <div id="fork-printers">{canOpen(chrome.user, 'printers') && <PrintersPage />}</div>
       </main>
-      <section className="view page narrow" data-view="requests" hidden={view !== 'requests'}>
-        <div id="fork-requests">{view === 'requests' && <RequestsPage />}</div>
+      <section className="view page narrow" data-view="requests" hidden={!show('requests', true)}>
+        <div id="fork-requests">{show('requests') && <RequestsPage />}</div>
       </section>
-      <section className="view page narrow" data-view="request" hidden={view !== 'request'}>
-        {view === 'request' && <RequestDetailPage />}
+      <section className="view page narrow" data-view="request" hidden={!show('request', true)}>
+        {show('request') && <RequestDetailPage />}
       </section>
-      <section className="view page narrow" data-view="request-new" hidden={view !== 'request-new'}>
-        {view === 'request-new' && <RequestsPage mode="new" />}
+      <section className="view page narrow" data-view="request-new" hidden={!show('request-new', true)}>
+        {show('request-new') && <RequestsPage mode="new" />}
       </section>
-      <section className="view page narrow" data-view="queue" hidden={view !== 'queue'}>
-        {view === 'queue' && <RequestsPage mode="queue" />}
+      <section className="view page narrow" data-view="queue" hidden={!show('queue', true)}>
+        {show('queue') && <RequestsPage mode="queue" />}
       </section>
-      <section className="view page finance-page" data-view="spools" hidden={view !== 'spools'}>
-        {view === 'spools' && chrome.user && (
-          <SpoolsPage
-            canExpense={['admin', 'operator'].includes(chrome.user.role)}
-            key={chrome.user.id + chrome.user.role}
-            admin={chrome.user.role === 'admin'}
-          />
-        )}
+      <section className="view page finance-page" data-view="spools" hidden={!show('spools', true)}>
+        {show('spools') && <SpoolsPage />}
       </section>
-      <section className="view page finance-page" data-view="statement" hidden={view !== 'statement'}>
-        <div id="fork-statement">{view === 'statement' && <StatementPage />}</div>
+      <section className="view page finance-page" data-view="statement" hidden={!show('statement', true)}>
+        <div id="fork-statement">{show('statement') && <StatementPage />}</div>
       </section>
-      <section className="view ctl" data-view="control" hidden={view !== 'control'}>
-        <div id="fork-control">
-          <ControlPage />
-        </div>
+      <section className="view ctl" data-view="control" hidden={!show('control', true)}>
+        <div id="fork-control">{canOpen(chrome.user, 'control') && <ControlPage />}</div>
       </section>
-      <section className="view page" data-view="library" hidden={view !== 'library'}>
-        <div id="fork-library">
-          <LibraryPage />
-        </div>
+      <section className="view page" data-view="library" hidden={!show('library', true)}>
+        <div id="fork-library">{canOpen(chrome.user, 'library') && <LibraryPage />}</div>
       </section>
-      <section className="view page" data-view="jobs" hidden={view !== 'jobs'}>
-        <div id="fork-jobs">
-          <JobLogPage />
-        </div>
+      <section className="view page" data-view="jobs" hidden={!show('jobs', true)}>
+        <div id="fork-jobs">{canOpen(chrome.user, 'jobs') && <JobLogPage />}</div>
       </section>
-      <section className="view page narrow" data-view="account" hidden={view !== 'account'}>
-        <div id="fork-account">{view === 'account' && <AccountPage />}</div>
+      <section className="view page narrow" data-view="account" hidden={!show('account', true)}>
+        <div id="fork-account">{show('account') && <AccountPage />}</div>
       </section>
-      <section className="view page" data-view="timelapses" hidden={view !== 'timelapses'}>
-        <div id="fork-timelapses">{view === 'timelapses' && <TimelapsesPage />}</div>
+      <section className="view page" data-view="timelapses" hidden={!show('timelapses', true)}>
+        <div id="fork-timelapses">{show('timelapses') && <TimelapsesPage />}</div>
       </section>
-      <section className="view page narrow" data-view="settings" hidden={view !== 'settings'}>
-        <div id="fork-settings">{view === 'settings' && <PrinterSettings />}</div>
+      <section className="view page narrow" data-view="settings" hidden={!show('settings', true)}>
+        <div id="fork-settings">{show('settings') && <PrinterSettings />}</div>
       </section>
-      <section className="view page narrow" data-view="storage" hidden={view !== 'storage'}>
-        <div id="fork-storage">{view === 'storage' && <StoragePage />}</div>
+      <section className="view page narrow" data-view="storage" hidden={!show('storage', true)}>
+        <div id="fork-storage">{show('storage') && <StoragePage />}</div>
       </section>
-      <section className="view page narrow" data-view="profiles" hidden={view !== 'profiles'}>
-        <div id="fork-profiles">{view === 'profiles' && <ProfilesPage />}</div>
+      <section className="view page narrow" data-view="profiles" hidden={!show('profiles', true)}>
+        <div id="fork-profiles">{show('profiles') && <ProfilesPage />}</div>
       </section>
-      <section className="view page narrow" data-view="users" hidden={view !== 'users'}>
-        <div id="fork-users">{view === 'users' && <UsersPage />}</div>
+      <section className="view page narrow" data-view="users" hidden={!show('users', true)}>
+        <div id="fork-users">{show('users') && <UsersPage />}</div>
       </section>
       <PrinterFilesDialogHost />
       <SharedDialogHost />

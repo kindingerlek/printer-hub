@@ -1,5 +1,9 @@
+import type { Permissions } from '../lib/permissions';
+
 export type Role = 'admin' | 'operator' | 'member' | 'viewer';
 export interface User {
+  permissions?: Permissions;
+  customized?: boolean;
   partner?: boolean;
   id: string;
   role: Role;

@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { may, mayManageFile } from '../permissions';
 import { Button } from '../components/Button';
 import { bytes, sliceSummary } from './types';
 import type { LibraryItem, Printer, Slicer } from './types';
@@ -96,6 +97,9 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     if (!printers.some((p) => p.id === selected && fit(item, p.id).ok))
       setSelected(suggested(item, printers)?.id || '');
   }, [item, printers, selected]);
+  const canEdit = mayManageFile(item),
+    canStart = may('print:start'),
+    canSlice = may('library:slice');
   const printer = printers.find((entry) => entry.id === selected),
     compatible = fit(item, selected).ok;
   const canSend = compatible && !!printer?.online && !!printer.capabilities?.files;
@@ -175,7 +179,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
     .join(' · ');
   return (
     <tr
-      draggable
+      draggable={canEdit}
       onDragStart={(event) => {
         event.dataTransfer.setData('application/x-lib-item', item.id);
         event.dataTransfer.effectAllowed = 'move';
@@ -199,6 +203,7 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
             <button
               type="button"
               className="lib-name lib-name-btn"
+              disabled={model ? !canSlice : !canStart}
               title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
               onClick={() => {
                 if (model) {
@@ -246,55 +251,61 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
                   {i18n.t('Preview')}
                 </Button>
               )}
-              <Button
-                size="small"
-                variant="primary"
-                disabled={!slicer.available}
-                title={slicer.available ? '' : i18n.t('The slicer service is not running')}
-                onClick={() => window.LibraryBridge.slice(item)}
-              >
-                {i18n.t('Slice…')}
-              </Button>
+              {canSlice && (
+                <Button
+                  size="small"
+                  variant="primary"
+                  disabled={!slicer.available}
+                  title={slicer.available ? '' : i18n.t('The slicer service is not running')}
+                  onClick={() => window.LibraryBridge.slice(item)}
+                >
+                  {i18n.t('Slice…')}
+                </Button>
+              )}
             </>
           ) : (
-            <>
-              <select
-                className="small"
-                aria-label={i18n.t('Printer')}
-                value={selected}
-                disabled={!selected}
-                onChange={(event) => setSelected(event.target.value)}
-              >
-                {printers.map((p) => (
-                  <option key={p.id} value={p.id} disabled={!fit(item, p.id).ok}>
-                    {fit(item, p.id).ok ? p.name : i18n.t('{{name}} (sliced for another printer)', { name: p.name })}
-                  </option>
-                ))}
-              </select>
-              <Button size="small" disabled={!canSend || busy} title={reason} onClick={() => void send(false)}>
-                {i18n.t('Send')}
-              </Button>
-              <Button
-                size="small"
-                variant="primary"
-                disabled={!canPrint || busy}
-                title={reason}
-                onClick={() => void send(true)}
-              >
-                {i18n.t('Print…')}
-              </Button>
-            </>
+            canStart && (
+              <>
+                <select
+                  className="small"
+                  aria-label={i18n.t('Printer')}
+                  value={selected}
+                  disabled={!selected}
+                  onChange={(event) => setSelected(event.target.value)}
+                >
+                  {printers.map((p) => (
+                    <option key={p.id} value={p.id} disabled={!fit(item, p.id).ok}>
+                      {fit(item, p.id).ok ? p.name : i18n.t('{{name}} (sliced for another printer)', { name: p.name })}
+                    </option>
+                  ))}
+                </select>
+                <Button size="small" disabled={!canSend || busy} title={reason} onClick={() => void send(false)}>
+                  {i18n.t('Send')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="primary"
+                  disabled={!canPrint || busy}
+                  title={reason}
+                  onClick={() => void send(true)}
+                >
+                  {i18n.t('Print…')}
+                </Button>
+              </>
+            )
           )}
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={i18n.t('Rename, move or tag')}
-            aria-label={i18n.t('Edit {{name}}', { name: item.name })}
-            onClick={() => edit(item)}
-          >
-            ✎
-          </Button>
+          {canEdit && (
+            <Button
+              size="small"
+              variant="ghost"
+              className="icon"
+              title={i18n.t('Rename, move or tag')}
+              aria-label={i18n.t('Edit {{name}}', { name: item.name })}
+              onClick={() => edit(item)}
+            >
+              ✎
+            </Button>
+          )}
           <a
             className="btn small ghost icon"
             title={i18n.t('Download')}
@@ -303,16 +314,18 @@ export function LibraryRow({ item, items, printers, slicer, folder, tags, toggle
           >
             ⤓
           </a>
-          <Button
-            size="small"
-            variant="ghost"
-            className="icon"
-            title={model ? i18n.t('Delete model') : i18n.t('Delete from library')}
-            aria-label={i18n.t('Delete {{name}}', { name: item.name })}
-            onClick={() => void remove()}
-          >
-            ✕
-          </Button>
+          {canEdit && (
+            <Button
+              size="small"
+              variant="ghost"
+              className="icon"
+              title={model ? i18n.t('Delete model') : i18n.t('Delete from library')}
+              aria-label={i18n.t('Delete {{name}}', { name: item.name })}
+              onClick={() => void remove()}
+            >
+              ✕
+            </Button>
+          )}
         </div>
       </td>
     </tr>

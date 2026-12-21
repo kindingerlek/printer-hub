@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { may } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -41,7 +42,8 @@ function ControlView({
     [message, setMessage] = useState(''),
     [bad, setBad] = useState(false),
     [lightBusy, setLightBusy] = useState(false);
-  const readOnly = ['viewer', 'member'].includes(document.body.dataset.role || ''),
+  const canUpload = may('print:start') && may('library:upload'),
+    canControl = may('print:control'),
     ctl = printer.capabilities?.control || {},
     job = printer.job,
     status = printer.status,
@@ -69,7 +71,7 @@ function ControlView({
   };
   const send: Send = (body, label) => run('control', body, label);
   const upload = async (file?: File) => {
-    if (!file || readOnly || uploading) return;
+    if (!file || !canUpload || uploading) return;
     setUploading(true);
     try {
       await window.PrinterFilesBridge.uploadToPrinter(file, printer.id, {
@@ -100,57 +102,65 @@ function ControlView({
               ))}
             </select>
           </label>
-          <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
-            {(['upload', 'print'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={uploadMode === mode}
-                onClick={() => setUploadMode(mode)}
+          {canUpload && (
+            <>
+              <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
+                {(['upload', 'print'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={uploadMode === mode}
+                    onClick={() => setUploadMode(mode)}
+                  >
+                    {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
+                  </button>
+                ))}
+              </div>
+              <label
+                className={`dropzone small${over ? ' over' : ''}`}
+                id="ctl-drop"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setOver(true);
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault();
+                  setOver(false);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setOver(false);
+                  void upload(event.dataTransfer.files[0]);
+                }}
               >
-                {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
-              </button>
-            ))}
-          </div>
-          <label
-            className={`dropzone small${over ? ' over' : ''}`}
-            id="ctl-drop"
-            onDragOver={(event) => {
-              event.preventDefault();
-              setOver(true);
-            }}
-            onDragLeave={(event) => {
-              event.preventDefault();
-              setOver(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setOver(false);
-              void upload(event.dataTransfer.files[0]);
-            }}
-          >
-            <input
-              type="file"
-              accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-              hidden
-              disabled={uploading || readOnly}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                void upload(file);
-              }}
-            />
-            <strong>{i18n.t('Drop a file')}</strong> {i18n.t('or click to choose')}{' '}
-            <span className="dlg-hint">{i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}</span>
-          </label>
-          <UploadProgress id="ctl-progress" value={progress} />
-          <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
-            {i18n.t('Browse printer files…')}
-          </Button>
-          <a className="btn ghost" href="#library">
-            {i18n.t('Open library')}
-          </a>
+                <input
+                  type="file"
+                  accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
+                  hidden
+                  disabled={uploading}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    void upload(file);
+                  }}
+                />
+                <strong>{i18n.t('Drop a file')}</strong> {i18n.t('or click to choose')}{' '}
+                <span className="dlg-hint">{i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}</span>
+              </label>
+              <UploadProgress id="ctl-progress" value={progress} />
+            </>
+          )}
+          {may('printers:files') && (
+            <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
+              {i18n.t('Browse printer files…')}
+            </Button>
+          )}
+          {may('library:view') && (
+            <a className="btn ghost" href="#library">
+              {i18n.t('Open library')}
+            </a>
+          )}
         </aside>
         <CameraPanel printer={printer} />
         <aside className="panel ctl-status">
@@ -217,28 +227,26 @@ function ControlView({
             </div>
           </dl>
           <div className="actions" id="ctl-actions">
-            {printer.online && ['printing', 'heating'].includes(status) && (
-              <Button disabled={readOnly} onClick={() => void run('pause')}>
-                {i18n.t('Pause')}
-              </Button>
+            {canControl && printer.online && ['printing', 'heating'].includes(status) && (
+              <Button onClick={() => void run('pause')}>{i18n.t('Pause')}</Button>
             )}
-            {printer.online && status === 'paused' && (
-              <Button variant="primary" disabled={readOnly} onClick={() => void run('resume')}>
+            {canControl && printer.online && status === 'paused' && (
+              <Button variant="primary" onClick={() => void run('resume')}>
                 {i18n.t('Resume')}
               </Button>
             )}
-            {printer.online && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
+            {may('print:cancel') &&
+              printer.online &&
+              ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
+                <Button
+                  variant="danger"
+                  onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
+                >
+                  {i18n.t('Cancel')}
+                </Button>
+              )}
+            {canControl && printer.online && status === 'completed' && (
               <Button
-                variant="danger"
-                disabled={readOnly}
-                onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
-              >
-                {i18n.t('Cancel')}
-              </Button>
-            )}
-            {printer.online && status === 'completed' && (
-              <Button
-                disabled={readOnly}
                 title={i18n.t('The plate is clear: mark the printer ready for the next print')}
                 onClick={() => void run('clear')}
               >
@@ -251,7 +259,7 @@ function ControlView({
                 type="button"
                 role="switch"
                 aria-checked={!!printer.light}
-                disabled={readOnly || lightBusy}
+                disabled={!may('printers:light') || lightBusy}
                 title={
                   printer.light
                     ? i18n.t('Light is on. Click to turn it off.')
@@ -267,10 +275,10 @@ function ControlView({
                 {i18n.t('Light')}
               </button>
             )}
-            {ctl.motorsOff && (
+            {ctl.motorsOff && may('printers:move') && (
               <Button
                 variant="ghost"
-                disabled={readOnly || busy || !printer.online}
+                disabled={busy || !printer.online}
                 title={i18n.t('Disable stepper motors')}
                 onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
               >
@@ -287,9 +295,16 @@ function ControlView({
         </aside>
       </div>
       <div className="ctl-bottom">
-        <MotionPanel printer={printer} send={send} readOnly={readOnly} />
-        <ThermalPanel printer={printer} send={send} readOnly={readOnly} />
-        <FilamentPanel printer={printer} spools={spools} readOnly={readOnly} refresh={() => void run('slots')} />
+        {may('printers:move') && <MotionPanel printer={printer} send={send} readOnly={false} />}
+        <ThermalPanel printer={printer} send={send} readOnly={!may('printers:heat')} speedReadOnly={!canControl} />
+        {may('spools:view') && (
+          <FilamentPanel
+            printer={printer}
+            spools={spools}
+            readOnly={!may('spools:manage')}
+            refresh={() => void run('slots')}
+          />
+        )}
       </div>
     </div>
   );

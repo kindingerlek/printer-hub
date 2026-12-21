@@ -1,6 +1,8 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { can } from '../permissions';
+import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { SettingsTabs } from '../components/SettingsTabs';
@@ -55,9 +57,9 @@ export function ProfilesPage() {
   const [authorized, setAuthorized] = useState(false);
   useEffect(() => {
     let active = true;
-    api<{ user: { role: string } }>('/api/auth/me')
+    api<{ user: User }>('/api/auth/me')
       .then(({ user }) => {
-        if (user.role !== 'admin') throw new Error(i18n.t('Only admins can manage slicer profiles'));
+        if (!can(user, 'slicer:manage')) throw new Error(i18n.t('Permission denied'));
         if (active) setAuthorized(true);
         return Promise.all([
           api<{ available: boolean; printers: string[] }>('/api/slicer'),

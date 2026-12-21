@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { UploadProgress } from '../components/UploadProgress';
@@ -81,40 +82,42 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
         <h3 id="printer-files-title">
           {i18n.t('Files on')} {request.printerName}
         </h3>
-        <div className="upload-row">
-          <label className="btn primary file-pick">
-            {i18n.t('Upload from computer…')}{' '}
-            <input
-              type="file"
-              accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-              hidden
-              disabled={busy}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (!file) return;
-                setBusy(true);
-                try {
-                  await window.PrinterFilesBridge.uploadToPrinter(file, request.printerId, {
-                    print: printAfter,
-                    onProgress: setProgress,
-                  });
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={printAfter}
-              disabled={busy}
-              onChange={(event) => setPrintAfter(event.target.checked)}
-            />{' '}
-            {i18n.t('Print after upload')}
-          </label>
-        </div>
+        {may('print:start') && may('library:upload') && (
+          <div className="upload-row">
+            <label className="btn primary file-pick">
+              {i18n.t('Upload from computer…')}{' '}
+              <input
+                type="file"
+                accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
+                hidden
+                disabled={busy}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file) return;
+                  setBusy(true);
+                  try {
+                    await window.PrinterFilesBridge.uploadToPrinter(file, request.printerId, {
+                      print: printAfter,
+                      onProgress: setProgress,
+                    });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={printAfter}
+                disabled={busy}
+                onChange={(event) => setPrintAfter(event.target.checked)}
+              />{' '}
+              {i18n.t('Print after upload')}
+            </label>
+          </div>
+        )}
         <UploadProgress value={progress} />
         <p className="dlg-hint">
           {i18n.t("Pick a file to print. Uploads are also kept in the hub's")}{' '}
@@ -148,7 +151,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
                   <button
                     type="button"
                     title={file.name}
-                    disabled={busy}
+                    disabled={busy || !may('print:start')}
                     onClick={() => {
                       close();
                       setTimeout(() => window.PrinterFilesBridge.openPrint(request.printerId, file.name), 0);

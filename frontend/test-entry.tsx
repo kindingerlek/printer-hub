@@ -31,6 +31,10 @@ import { PrinterDialog } from './settings/PrinterSettings';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
 import { App, Header } from './App';
+import { PermissionGroup } from './account/PermissionsEditor';
+export { describeChange } from './account/PermissionsEditor';
+import { GROUPS } from '../lib/permissions';
+import type { Claims, Permissions } from '../lib/permissions';
 export { frameBounds } from './control/CameraPanel';
 import { UploadProgress } from './components/UploadProgress';
 export { isOutsideDialog } from './components/Modal';
@@ -86,7 +90,7 @@ export function renderTimelapses() {
   return renderToStaticMarkup(<TimelapsesPage />);
 }
 
-export function renderPrinter() {
+export function renderPrinter(user: User) {
   return renderToStaticMarkup(
     <PrinterCard
       printer={{
@@ -98,7 +102,7 @@ export function renderPrinter() {
         capabilities: { pause: true, cancel: true },
         job: { file: 'part.gcode', progress: 35 },
       }}
-      readOnly={false}
+      user={user}
     />
   );
 }
@@ -236,13 +240,27 @@ export function renderSliceDialog() {
   );
 }
 
-export function renderHeader(role: User['role'], view: string) {
+export { userSections } from './account/UserEditPage';
+import { UserNav } from './account/UserEditPage';
+export const renderUserNav = (props: Parameters<typeof UserNav>[0]) => renderToStaticMarkup(<UserNav {...props} />);
+
+export function renderPermissionGroups(claims: Claims) {
+  return renderToStaticMarkup(
+    <>
+      {GROUPS.map((group) => (
+        <PermissionGroup key={group.id} group={group} claims={claims} change={() => {}} toggleAll={() => {}} />
+      ))}
+    </>
+  );
+}
+
+export function renderHeader(role: User['role'], view: string, permissions?: Permissions) {
   return renderToStaticMarkup(
     <Header
       view={view}
       summary="2 printers · 1 printing"
       state={{
-        user: { id: 'user', username: 'alex', role, locale: 'en' },
+        user: { id: 'user', username: 'alex', role, locale: 'en', permissions },
         hub: { version: '1.0.0' },
         slicer: null,
         live: true,

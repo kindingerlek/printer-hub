@@ -74,7 +74,7 @@ const Files = (() => {
 
   async function drawNextModelThumb() {
     if (drawingModel || !window.Preview?.thumbnail) return;
-    if (document.body.dataset.role === 'viewer' || location.hash.split('/')[0] !== '#library') return;
+    if (!window.HubCan?.('library:manage', 'all') || location.hash.split('/')[0] !== '#library') return;
     const m = library.find((i) => i.kind === 'model' && !i.thumb && !modelThumbsTried.has(i.id) && window.Preview.supports(i.name) && i.size <= MAX_MODEL_THUMB);
     if (!m) return;
     drawingModel = true;
@@ -100,6 +100,7 @@ const Files = (() => {
   let slicer = { available: false, printers: [] };
 
   async function refreshSlicer() {
+    if (!window.HubCan?.('library:view')) return;
     try { slicer = await api('/api/slicer'); } catch { slicer = { available: false, printers: [] }; }
     window.dispatchEvent(new Event('hub:library'));
   }
@@ -120,6 +121,8 @@ const Files = (() => {
     supportsPreview: (name) => !!window.Preview?.supports(name),
     refreshPreviews: drawNextModelThumb,
   };
+  // Once the user is known, and again every minute.
+  window.addEventListener('hub:chrome', function first() { if (!window.HubChrome.snapshot().user) return; window.removeEventListener('hub:chrome', first); refreshSlicer(); });
   document.addEventListener('DOMContentLoaded', () => { refreshSlicer(); setInterval(refreshSlicer, 60000); });
   return { openPrinterFiles, openPrint, setLibrary, setFolders, renderLibrary, uploadToPrinter, showImage };
 })();

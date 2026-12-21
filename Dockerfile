@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY frontend ./frontend
 COPY locales ./locales
+COPY lib/permissions.js lib/permissions.d.ts ./lib/
 COPY tsconfig.json ./
 RUN npm run build:frontend
 

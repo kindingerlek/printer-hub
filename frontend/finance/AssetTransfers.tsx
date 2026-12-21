@@ -26,7 +26,7 @@ type Report = {
   events: Movement[];
   history: { printer: string; revision: number; actorName: string; created: number; owners: Party[] }[];
 };
-type Props = { admin: boolean; users: User[]; revision: number; reload: () => void };
+type Props = { admin: boolean; canPay: boolean; users: User[]; revision: number; reload: () => void };
 const modeNames: Record<Mode, string> = {
   pending: 'Sale · unpaid',
   paid: 'Sale · paid in full',
@@ -51,12 +51,14 @@ function TransferForm({
   today,
   onSave,
   busy,
+  canPay,
 }: {
   assets: Asset[];
   users: User[];
   today: string;
   onSave: (data: object) => void;
   busy: boolean;
+  canPay: boolean;
 }) {
   const [selection, setSelection] = useState('');
   const [seller, setSeller] = useState('');
@@ -203,11 +205,13 @@ function TransferForm({
             <label>
               {i18n.t('Transfer terms')}
               <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                {(Object.keys(modeNames) as Mode[]).map((m) => (
-                  <option key={m} value={m}>
-                    {i18n.t(modeNames[m])}
-                  </option>
-                ))}
+                {(Object.keys(modeNames) as Mode[])
+                  .filter((m) => canPay || m !== 'paid')
+                  .map((m) => (
+                    <option key={m} value={m}>
+                      {i18n.t(modeNames[m])}
+                    </option>
+                  ))}
               </select>
             </label>
             {!free && (
@@ -258,7 +262,7 @@ function TransferForm({
   );
 }
 
-export function AssetTransfers({ admin, users, revision, reload }: Props) {
+export function AssetTransfers({ admin, canPay, users, revision, reload }: Props) {
   const [report, setReport] = useState<Report>();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
@@ -344,6 +348,7 @@ export function AssetTransfers({ admin, users, revision, reload }: Props) {
           <TransferForm
             key={report.events.length}
             assets={assets}
+            canPay={canPay}
             users={users}
             today={report.today}
             busy={busy}
@@ -354,7 +359,7 @@ export function AssetTransfers({ admin, users, revision, reload }: Props) {
         ))}
       {report && !report.events.length && <p>{i18n.t('No transfers recorded.')}</p>}
       {report?.events.map((e) => (
-        <TransferDetails key={e.id} movement={e} busy={busy} save={admin ? save : undefined} />
+        <TransferDetails key={e.id} movement={e} busy={busy} save={canPay ? save : undefined} />
       ))}
       {!!report?.history.length && (
         <details>

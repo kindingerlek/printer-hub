@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
@@ -33,6 +34,8 @@ export function LibraryPage() {
     [message, setMessage] = useState(''),
     [bad, setBad] = useState(false),
     [free, setFree] = useState<number | null>(null);
+  const canUpload = may('library:upload'),
+    managesAll = may('library:manage', 'all');
   const [progress, setProgress] = useState<UploadProgressState>(null);
   useEffect(() => {
     const changed = () => {
@@ -147,7 +150,7 @@ export function LibraryPage() {
         aria-current={folder === value ? 'true' : undefined}
         onClick={() => setFolder(value)}
         onDragOver={(event) => {
-          if (value && event.dataTransfer.types.includes('application/x-lib-item')) {
+          if (managesAll && value && event.dataTransfer.types.includes('application/x-lib-item')) {
             event.preventDefault();
             event.currentTarget.classList.add('over');
           }
@@ -157,13 +160,13 @@ export function LibraryPage() {
           event.preventDefault();
           event.currentTarget.classList.remove('over');
           const id = event.dataTransfer.getData('application/x-lib-item');
-          if (value && id) void move(id, value === noFolder ? '' : value);
+          if (managesAll && value && id) void move(id, value === noFolder ? '' : value);
         }}
       >
         <span className="lib-folder-name">{label}</span>
         <span className="count">{count || ''}</span>
       </button>
-      {value && value !== noFolder && (
+      {managesAll && value && value !== noFolder && (
         <span className="lib-folder-tools">
           <Button
             size="small"
@@ -193,53 +196,55 @@ export function LibraryPage() {
     total = (list: LibraryItem[]) => bytes(list.reduce((sum, item) => sum + (item.size || 0), 0));
   return (
     <>
-      <div
-        className={`dropzone${over ? ' over' : ''}`}
-        id="lib-drop"
-        onDragEnter={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={(event) => {
-          event.preventDefault();
-          setOver(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          if (!uploading) void upload([...event.dataTransfer.files]);
-        }}
-      >
-        <p>
-          <strong>{i18n.t('Drop files here')}</strong> {i18n.t('or')}{' '}
-          <label className="link-btn">
-            {i18n.t('browse')}{' '}
-            <input
-              type="file"
-              accept={extensions}
-              multiple
-              hidden
-              disabled={uploading}
-              onChange={(event) => {
-                const files = [...(event.target.files || [])];
-                event.target.value = '';
-                if (files.length) void upload(files);
-              }}
-            />
-          </label>
-        </p>
-        <p className="dlg-hint">
-          {i18n.t(
-            'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
-          )}
-          {folder && folder !== noFolder ? i18n.t(' New files go into {{folder}}.', { folder }) : ''}
-        </p>
-        <UploadProgress value={progress} />
-      </div>
+      {canUpload && (
+        <div
+          className={`dropzone${over ? ' over' : ''}`}
+          id="lib-drop"
+          onDragEnter={(event) => {
+            event.preventDefault();
+            setOver(true);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={(event) => {
+            event.preventDefault();
+            setOver(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setOver(false);
+            if (!uploading) void upload([...event.dataTransfer.files]);
+          }}
+        >
+          <p>
+            <strong>{i18n.t('Drop files here')}</strong> {i18n.t('or')}{' '}
+            <label className="link-btn">
+              {i18n.t('browse')}{' '}
+              <input
+                type="file"
+                accept={extensions}
+                multiple
+                hidden
+                disabled={uploading}
+                onChange={(event) => {
+                  const files = [...(event.target.files || [])];
+                  event.target.value = '';
+                  if (files.length) void upload(files);
+                }}
+              />
+            </label>
+          </p>
+          <p className="dlg-hint">
+            {i18n.t(
+              'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
+            )}
+            {folder && folder !== noFolder ? i18n.t(' New files go into {{folder}}.', { folder }) : ''}
+          </p>
+          <UploadProgress value={progress} />
+        </div>
+      )}
       <div className="toolbar">
         <div className="seg" role="tablist" aria-label={i18n.t('Library section')}>
           <button type="button" role="tab" aria-selected={kind === 'print'} onClick={() => changeKind('print')}>
@@ -277,9 +282,11 @@ export function LibraryPage() {
         <nav className="lib-folders" aria-label={i18n.t('Folders')}>
           <div className="lib-folders-h">
             <span>{i18n.t('Folders')}</span>
-            <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
-              {i18n.t('New')}
-            </Button>
+            {managesAll && (
+              <Button id="lib-new-folder" size="small" variant="ghost" onClick={() => setFolderDialog(null)}>
+                {i18n.t('New')}
+              </Button>
+            )}
           </div>
           <ul>
             {row(i18n.t('All files'), '', panel.length)}

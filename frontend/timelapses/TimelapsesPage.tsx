@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { Panel } from '../components/Panel';
@@ -97,7 +98,7 @@ function TimelapseCard({
               {i18n.t('Download')}
             </a>
           )}
-          {item.status !== 'recording' && (
+          {may('timelapses:manage') && item.status !== 'recording' && (
             <Button
               size="small"
               variant="ghost"

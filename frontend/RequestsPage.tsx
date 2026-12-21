@@ -4,6 +4,7 @@ import { api } from './api';
 import { NewRequestDialog } from './requests/NewRequestDialog';
 import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
+import { can } from './permissions';
 import type { Queue, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
 
@@ -24,10 +25,10 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
   }, []);
   const refresh = useCallback(async () => {
     const epoch = queueEpoch.current;
-    const [requests, account, nextQueue] = await Promise.all([
-      api<RequestItem[]>('/api/print-requests'),
-      api<{ user: User }>('/api/auth/me'),
-      api<Queue>('/api/print-requests/queue'),
+    const account = await api<{ user: User }>('/api/auth/me');
+    const [requests, nextQueue] = await Promise.all([
+      can(account.user, 'requests:view') ? api<RequestItem[]>('/api/print-requests') : [],
+      can(account.user, 'queue:view') ? api<Queue>('/api/print-requests/queue') : null,
     ]);
     setItems(requests);
     setUser(account.user);
@@ -40,7 +41,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
     void refresh().catch((err: Error) => notify(err.message, true));
   }, [refresh, notify]);
   async function move(id: string, target: number) {
-    if (!queue || pendingQueue.current || !['admin', 'operator'].includes(user?.role || '')) return;
+    if (!queue || pendingQueue.current || !can(user, 'queue:manage')) return;
     const items = moveQueueItem(queue.items, id, target);
     if (items === queue.items) return;
     const order = items.map((item) => item.id);
@@ -86,7 +87,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
             <ApprovedQueue
               items={queue.items.map((entry) => ({ ...entry, request: items.find((item) => item.id === entry.id) }))}
               notify={notify}
-              canReorder={['admin', 'operator'].includes(user?.role || '')}
+              canReorder={can(user, 'queue:manage')}
               pendingId={pendingId}
               disabled={!!pendingId}
               onDrop={(id, target) => void move(id, target)}
@@ -101,7 +102,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
           )}
         </Panel>
       )}
-      {mode === 'new' && user && user.role !== 'viewer' && (
+      {mode === 'new' && can(user, 'print:submit') && (
         <NewRequestDialog
           page
           close={() => {}}

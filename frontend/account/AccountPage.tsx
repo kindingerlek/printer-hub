@@ -3,16 +3,10 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
+import { SessionsTable } from './SessionsTable';
+import type { Session } from './SessionsTable';
 import type { User, Role } from '../types';
 
-interface Session {
-  id: string;
-  createdAt: number;
-  lastSeen: number;
-  ip: string;
-  userAgent: string;
-  current: boolean;
-}
 declare global {
   interface Window {
     Theme: { list: { id: string; name: string; colors: string[] }[]; get: () => string; set: (id: string) => void };
@@ -25,37 +19,6 @@ const hints: Record<Role, string> = {
   member: 'You can monitor printers and submit or cancel your own requests.',
   viewer: 'You can watch status, cameras and logs. Ask an admin if you need to control printers.',
 };
-const when = (time: number) =>
-  time ? new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-function device(ua: string) {
-  if (!ua) return 'Unknown';
-  const os = /iPhone|iPad/.test(ua)
-    ? ua.includes('iPad')
-      ? 'iPad'
-      : 'iPhone'
-    : /Android/.test(ua)
-      ? 'Android'
-      : /Windows/.test(ua)
-        ? 'Windows'
-        : /Mac OS X/.test(ua)
-          ? 'Mac'
-          : /Linux/.test(ua)
-            ? 'Linux'
-            : '';
-  const browser = /Edg\//.test(ua)
-    ? 'Edge'
-    : /Firefox\//.test(ua)
-      ? 'Firefox'
-      : /Chrome\//.test(ua)
-        ? 'Chrome'
-        : /Safari\//.test(ua)
-          ? 'Safari'
-          : /curl/.test(ua)
-            ? 'curl'
-            : '';
-  return [browser, os].filter(Boolean).join(' on ') || ua.slice(0, 40);
-}
-
 export function AccountPage() {
   const { t, i18n } = useTranslation();
   const [user, setUser] = useState<User | null>(null),
@@ -157,8 +120,11 @@ export function AccountPage() {
           </Panel.Header>
           <p className="acct-who">
             <strong>{user.username}</strong> <span className="pill">{t(labels[user.role])}</span>
+            {user.customized && <span className="pill tag">{t('Custom')}</span>}
           </p>
-          <p className="dlg-hint">{t(hints[user.role])}</p>
+          <p className="dlg-hint">
+            {t(user.customized ? 'Your permissions were adjusted for you.' : hints[user.role])}
+          </p>
           <Button
             onClick={async () => {
               await api('/api/auth/logout', 'POST', {}).catch(() => {});
@@ -235,50 +201,17 @@ export function AccountPage() {
             {t('Sign out other devices')}
           </Button>
         </Panel.Header>
-        <div className="table-wrap flat">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{t('Device')}</th>
-                <th>{t('Address')}</th>
-                <th>{t('Signed in')}</th>
-                <th>{t('Last active')}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {sessions.map((s) => (
-                <tr key={s.id}>
-                  <td className="strong" title={s.userAgent}>
-                    {device(s.userAgent)}
-                    {s.current && <span className="pill tag">{t('This device')}</span>}
-                  </td>
-                  <td className="nowrap">{s.ip?.replace(/^::ffff:/, '') || '—'}</td>
-                  <td className="nowrap">{when(s.createdAt)}</td>
-                  <td className="nowrap">{when(s.lastSeen)}</td>
-                  <td className="actions">
-                    {!s.current && (
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        onClick={async () => {
-                          try {
-                            await api(`/api/auth/sessions/${encodeURIComponent(s.id)}`, 'DELETE');
-                            reload();
-                          } catch (e) {
-                            setError((e as Error).message);
-                          }
-                        }}
-                      >
-                        {t('Sign out')}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SessionsTable
+          sessions={sessions}
+          signOut={async (id) => {
+            try {
+              await api(`/api/auth/sessions/${encodeURIComponent(id)}`, 'DELETE');
+              reload();
+            } catch (e) {
+              setError((e as Error).message);
+            }
+          }}
+        />
       </Panel>
     </>
   );

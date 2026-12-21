@@ -20,14 +20,8 @@ export function FilamentPanel({
     <section className="panel ctl-filament" aria-labelledby="ctl-fil-h">
       <div className="panel-head">
         <h3 id="ctl-fil-h">{i18n.t('Filament')}</h3>
-        {printer.slots && (
-          <Button
-            size="small"
-            variant="ghost"
-            id="ctl-slots-refresh"
-            disabled={readOnly || !printer.online}
-            onClick={refresh}
-          >
+        {printer.slots && !readOnly && (
+          <Button size="small" variant="ghost" id="ctl-slots-refresh" disabled={!printer.online} onClick={refresh}>
             {i18n.t('Refresh')}
           </Button>
         )}

@@ -29,6 +29,18 @@ const {
   renderPrinterFiles,
 } = componentModule.exports;
 
+// Components ask the signed-in user what they may do.
+const signedIn = (role, render) => {
+  const before = global.window;
+  global.window = { ...before, HubChrome: { snapshot: () => ({ user: { id: 'u', username: 'u', role } }) } };
+  try {
+    return render();
+  } finally {
+    if (before) global.window = before;
+    else delete global.window;
+  }
+};
+
 test('request cards show available G-code estimates', () => {
   const item = {
     id: 'request',
@@ -210,7 +222,7 @@ test('timelapses page renders its empty state', () => {
 test('printer card renders simulated job status and actions', () => {
   global.window = { PrinterDashboard: { recording: () => false } };
   try {
-    const html = renderPrinter();
+    const html = renderPrinter({ id: 'op', role: 'operator', username: 'op' });
     assert.match(html, /Simulated printer/);
     assert.match(html, /part.gcode/);
     assert.match(html, /35%/);
@@ -237,7 +249,7 @@ test('print options explain each slot problem independently', () => {
 });
 
 test('printer file picker renders upload, filtering and confirmation options', () => {
-  const html = renderPrinterFiles();
+  const html = signedIn('operator', renderPrinterFiles);
   assert.match(html, /Files on Simulator/);
   assert.match(html, /Upload from computer/);
   assert.match(html, /Print after upload/);
@@ -313,7 +325,8 @@ test('library edit and folder dialogs expose file metadata and folder context', 
 });
 
 test('library does not enable sending a file to an incompatible simulated printer', () => {
-  const html = componentModule.exports.renderLibraryRow();
+  assert.doesNotMatch(signedIn('viewer', componentModule.exports.renderLibraryRow), />Send<|>Print…<|Delete/);
+  const html = signedIn('operator', componentModule.exports.renderLibraryRow);
   assert.match(html, /sliced for another printer/);
   assert.match(html, /disabled=""[^>]*>Send/);
   assert.match(html, /disabled=""[^>]*>Print/);
@@ -545,7 +558,7 @@ test('Portuguese translations cover navigation, printer controls and request dia
     assert.match(renderHeader('admin', 'printers'), /Produção/);
     assert.match(renderHeader('admin', 'printers'), /Gestão/);
     assert.match(renderHeader('admin', 'printers'), /Configurações/);
-    const printer = renderPrinter();
+    const printer = renderPrinter({ id: 'op', role: 'operator', username: 'op' });
     assert.match(printer, /Imprimindo/);
     assert.match(printer, />Pausar</);
     assert.match(printer, />Cancelar</);
@@ -576,9 +589,9 @@ test('shortage preview combines colors on the same roll and respects remaining b
 });
 
 test('statement shares settings navigation and uses a labelled spool dialog', () => {
-  const { settings, statement, spool } = componentModule.exports.renderStatementControls([
-    { id: 'a', username: 'Ana' },
-  ]);
+  const { settings, statement, spool } = signedIn('admin', () =>
+    componentModule.exports.renderStatementControls([{ id: 'a', username: 'Ana' }])
+  );
   for (const markup of [settings, statement]) assert.match(markup, /<nav class="seg settings-tabs"/);
   assert.match(settings, /href="#settings\/printers" aria-current="page"/);
   assert.match(settings, /href="#settings\/users"/);
@@ -637,4 +650,73 @@ test('shared expense values are entered in currency units with exact cents', () 
     ['bad', 0],
   ])
     assert.equal(parseAmount(value), cents);
+});
+
+test('navigation follows custom permissions rather than the role', () => {
+  const { renderHeader } = componentModule.exports;
+  const none = renderHeader('admin', 'account', { claims: {}, printers: 'all' });
+  assert.doesNotMatch(none, /data-menu-trigger|#settings/);
+  const storage = renderHeader('member', 'storage', { claims: { 'storage:view': 'all' }, printers: 'all' });
+  assert.match(storage, /href="#storage" aria-current="true"/);
+  assert.doesNotMatch(storage, /data-menu-trigger/);
+});
+
+test('printer card shows only the actions a user was given', () => {
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    const user = {
+      id: 'a',
+      username: 'a',
+      role: 'member',
+      permissions: { claims: { 'printers:view': 'all' }, printers: 'all' },
+    };
+    assert.doesNotMatch(renderPrinter(user), />Pause<|>Cancel</);
+    user.permissions.claims['print:cancel'] = 'all';
+    assert.match(renderPrinter(user), />Cancel</);
+    assert.doesNotMatch(renderPrinter(user), />Pause</);
+  } finally {
+    delete global.window;
+  }
+});
+
+test('permission editor groups every claim and reports changes in words', () => {
+  const { renderPermissionGroups, describeChange } = componentModule.exports;
+  const { CLAIMS, GROUPS } = require('../lib/permissions');
+  const html = renderPermissionGroups({ 'requests:view': 'own', 'print:submit': 'all' });
+  assert.equal((html.match(/<details/g) || []).length, GROUPS.length);
+  assert.doesNotMatch(html, /<details[^>]* open/);
+  assert.equal((html.match(/type="checkbox"/g) || []).length, CLAIMS.length);
+  assert.equal((html.match(/checked=""/g) || []).length, 2);
+  assert.match(html, /<option value="own" selected="">Own only/);
+  const lines = describeChange(
+    {
+      before: { role: 'member', claims: { 'requests:view': 'own' }, printers: 'all' },
+      after: { role: 'member', claims: { 'requests:view': 'all', 'queue:view': 'own' }, printers: ['x'] },
+    },
+    [{ id: 'x', name: 'Printer X' }]
+  );
+  assert.deepEqual(lines, ['+ View requests (All)', '+ View the queue (Own only)', 'Printers: Printer X']);
+});
+
+test('every permission text is translated', () => {
+  const { GROUPS } = require('../lib/permissions');
+  const pt = require('../locales/pt-BR.json');
+  for (const group of GROUPS)
+    for (const { label, description } of [group, ...group.claims])
+      for (const text of [label, description]) if (text) assert.ok(pt[text], text);
+});
+
+test('user editor offers only the sections the signed-in user may change', () => {
+  const { userSections, renderUserNav } = componentModule.exports;
+  const as = (claims) => ({ id: 'me', username: 'me', role: 'member', permissions: { claims, printers: 'all' } });
+  const admin = { id: 'a', username: 'a', role: 'admin' },
+    plain = { id: 'b', username: 'b', role: 'member', permissions: { claims: {}, printers: [] } };
+  assert.deepEqual(userSections(admin, plain), ['general', 'permissions', 'security', 'history']);
+  assert.deepEqual(userSections(as({ 'users:manage': 'all' }), plain), ['general', 'security']);
+  assert.deepEqual(userSections(as({ 'users:manage': 'all' }), admin), []);
+  assert.deepEqual(userSections(as({ 'permissions:manage': 'all' }), admin), ['permissions', 'history']);
+  const nav = renderUserNav({ user: plain, allowed: ['general', 'security'], current: 'security', unsaved: { general: true } });
+  assert.match(nav, /href="#settings\/users\/b\/security" aria-current="page"/);
+  assert.equal((nav.match(/Unsaved changes" title/g) || []).length, 1);
+  assert.doesNotMatch(nav, /Permissions/);
 });

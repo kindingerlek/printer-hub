@@ -12,6 +12,7 @@ export interface LibraryItem {
   thumb?: boolean;
   modelId?: string;
   addedAt: number;
+  ownerId?: string;
   printerModel?: string;
   slicedFor?: string;
   sentTo?: string[];

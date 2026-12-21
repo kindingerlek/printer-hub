@@ -246,7 +246,17 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
     </div>
   );
 }
-export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrinter; send: Send; readOnly: boolean }) {
+export function ThermalPanel({
+  printer,
+  send,
+  readOnly,
+  speedReadOnly = readOnly,
+}: {
+  printer: ControlPrinter;
+  send: Send;
+  readOnly: boolean;
+  speedReadOnly?: boolean;
+}) {
   const ctl = printer.capabilities?.control || {},
     disabled = !printer.online || readOnly,
     heaters = ctl.temps || [],
@@ -262,7 +272,7 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
     <section className="panel ctl-thermal" aria-labelledby="ctl-temps-h">
       <div className="panel-head">
         <h3 id="ctl-temps-h">{i18n.t('Temperatures')}</h3>
-        {printer.online && (
+        {printer.online && !readOnly && (
           <div className="presets" id="ctl-presets">
             {presets.map((preset) => (
               <Button
@@ -340,7 +350,7 @@ export function ThermalPanel({ printer, send, readOnly }: { printer: ControlPrin
             />
           ))}
       </div>
-      <Speed printer={printer} disabled={disabled} send={send} />
+      <Speed printer={printer} disabled={!printer.online || speedReadOnly} send={send} />
     </section>
   );
 }
