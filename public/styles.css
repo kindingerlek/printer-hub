@@ -547,6 +547,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .request-history summary { cursor: pointer; font-weight: 600; }
 .request-history p { margin: 8px 0; line-height: 1.5; }
 .request-replace, .request-decision { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.request-cost { margin-top: 14px; }
+.cost-lines { margin: 6px 0 0; padding: 0; list-style: none; }
+.cost-lines li, .cost-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.cost-lines li > :first-child, .cost-total > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.cost-lines li > :last-child:not(:first-child), .cost-total > :last-child { flex: none; max-width: 60%; font-variant-numeric: tabular-nums; }
+.cost-lines small, .cost-total small, .cost-origin { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; font-weight: 400; }
+.cost-total { border-bottom: 0; }
+.cost-color { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.cost-color-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.cost-color-head > :last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+.approval-dialog { width: min(560px, calc(100vw - 32px)); }
 .request-replace :is(input[type="file"], select) { max-width: 100%; }
 .request-drop { position: relative; }
 .dropzone.small.request-drop { min-height: 132px; padding: 24px 16px; justify-content: center; box-sizing: border-box; text-align: center; }

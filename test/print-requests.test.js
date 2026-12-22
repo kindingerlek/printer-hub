@@ -7,7 +7,7 @@ const { ExpenseStore } = require('../lib/expenses');
 const { PrintRequests } = require('../lib/print-requests');
 
 // Tables newer than the versions these tests go back to.
-const undoRecent = ['print_dispatch_events', 'print_dispatches', 'request_queue_log', 'request_jobs', 'maintenance_audit', 'maintenance_files', 'maintenance_records', 'maintenance_plans', 'printer_meter', 'notifications', 'notification_prefs', 'push_keys', 'push_subscriptions']
+const undoRecent = ['cost_settings', 'request_forecasts', 'print_dispatch_events', 'print_dispatches', 'request_queue_log', 'request_jobs', 'maintenance_audit', 'maintenance_files', 'maintenance_records', 'maintenance_plans', 'printer_meter', 'notifications', 'notification_prefs', 'push_keys', 'push_subscriptions']
   .map((table) => `DROP TABLE ${table};`).join(' ');
 
 test('migration preserves existing request and its approval as version history', () => {
@@ -24,7 +24,7 @@ test('migration preserves existing request and its approval as version history',
     assert.equal(history[0].decision, 'approved');
     assert.equal(history[0].decidedBy, 'operator');
     assert.equal(history[0].fileSha256, 'hash');
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 24);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 26);
     assert.equal(new PrintRequests(store.db).queue({ id: 'owner', role: 'viewer' }).items.length, 0);
   } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -142,7 +142,7 @@ test('databases from both branches that used version 16 reach the same schema an
       store.db.close();
       store = new ExpenseStore(dir);
       assert.deepEqual(schema(store.db), expected, name);
-      assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 24, name);
+      assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 26, name);
       const count = (table) => store.db.prepare(`SELECT count(*) n FROM ${table}`).get().n;
       assert.deepEqual([count('spool_contributions'), count('permission_audit')], [contributions, entries], name);
     } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -6,6 +6,7 @@ import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { CurrencySettings } from './CurrencySettings';
+import { EnergyTariffSettings } from './EnergyTariffSettings';
 
 type Field = { key: string; type: string; label: string; required?: boolean; placeholder?: string; help?: string };
 type Profile = { vendor: string; machine: string };
@@ -432,6 +433,7 @@ export function PrinterSettings() {
   return (
     <>
       {may('settings:manage') && <CurrencySettings />}
+      {may('settings:manage') && <EnergyTariffSettings />}
       {canManage && (
         <section className="panel">
           <div className="panel-head">

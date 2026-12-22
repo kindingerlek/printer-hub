@@ -306,6 +306,25 @@ stays approved, so its owner can add it again with **Add to print queue**, at th
 end. To let someone else remove any request, give them the permission **Remove any
 request from the queue**. Reordering doesn't include it.
 
+### Cost forecast
+
+Approving a print-ready file shows what it should cost before you confirm. The hub
+suggests a roll for each color, with the same material and a similar color; pick
+another if needed.
+
+- **Material:** grams × price per gram. The price is the roll's over its initial net
+  weight, or else the filament's over its net weight, both from Spoolman. A price of
+  zero stays zero.
+- **No usable price**, or Spoolman isn't in BRL: enter the price per kg in R$, or
+  choose **Approve with the cost pending**.
+- **Energy** is optional: enter the kWh you expect. Set the usual tariff under
+  **Settings → Printers**. Without it, the forecast says energy isn't included.
+
+The forecast is kept as approved: a later change of price or roll in Spoolman doesn't
+affect it. A new version of the file needs a new approval and forecast. The requester
+sees it in their request; other people's needs access to all costs. It doesn't charge
+anyone.
+
 ## Job log
 
 While the hub is running, it logs every print by itself: start, finish and

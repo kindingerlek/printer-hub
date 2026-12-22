@@ -9,6 +9,8 @@ import { FileDrop } from './FileDrop';
 import { Card } from './Card';
 import { RequestSubmitButton } from './RequestSubmitButton';
 import type { LibraryItem } from '../library/types';
+import { ApprovalDialog } from '../requests/ApprovalDialog';
+import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
 
 const labels = { pending: 'In review', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
 declare global {
@@ -176,7 +178,8 @@ export function RequestCard({
     [reason, setReason] = useState(''),
     [revisionMessage, setRevisionMessage] = useState(''),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
-    [rejecting, setRejecting] = useState(false);
+    [rejecting, setRejecting] = useState(false),
+    [approving, setApproving] = useState<{ enqueue: boolean } | null>(null);
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [versions, setVersions] = useState<RequestVersion[] | null>(null),
     [busy, setBusy] = useState(false);
@@ -207,13 +210,18 @@ export function RequestCard({
       setBusy(false);
     }
   }
+  // A print-ready file is approved with its cost; anything else right away.
+  const approve = (enqueue: boolean, note: string) => {
+    if (isPrintReady(item)) setApproving({ enqueue });
+    else void action('/decision', { decision: 'approved', reason: note, version: item.version, enqueue });
+  };
   return (
     <Card
       className="request-card"
       onClick={(event) => {
         if (
           (event.target as HTMLElement).closest(
-            'button, a, input, select, textarea, label, summary, .request-details-content, .request-review-actions'
+            'button, a, input, select, textarea, label, summary, dialog, .request-details-content, .request-review-actions'
           )
         )
           return;
@@ -274,11 +282,7 @@ export function RequestCard({
                 aria-label={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
                 title={i18n.t(canReview ? 'Approve and add to print queue' : 'Add to print queue')}
                 disabled={busy}
-                onClick={() =>
-                  void (canReview
-                    ? action('/decision', { decision: 'approved', reason: '', version: item.version, enqueue: true })
-                    : action('/enqueue', { version: item.version }))
-                }
+                onClick={() => (canReview ? approve(true, '') : void action('/enqueue', { version: item.version }))}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 4v16M4 12h16" />
@@ -295,7 +299,7 @@ export function RequestCard({
                 aria-label={i18n.t('Approve request')}
                 title={i18n.t('Approve request')}
                 disabled={busy}
-                onClick={() => void action('/decision', { decision: 'approved', reason, version: item.version })}
+                onClick={() => approve(false, reason)}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m5 12 4.5 4.5L19 7" />
@@ -364,6 +368,7 @@ export function RequestCard({
               </p>
             )}
           </div>
+          {detailsOpen && <RequestForecast item={item} user={user} />}
           <details
             className="request-history"
             onToggle={(event) => {
@@ -475,6 +480,15 @@ export function RequestCard({
           )}
         </div>
       </div>
+      {approving && (
+        <ApprovalDialog
+          item={item}
+          enqueue={approving.enqueue}
+          reason={approving.enqueue ? '' : reason}
+          close={() => setApproving(null)}
+          approved={refresh}
+        />
+      )}
     </Card>
   );
 }

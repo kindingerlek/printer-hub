@@ -38,6 +38,13 @@ the app's top bar.
   **Settings → Users**. Older versions and sliced G-code count. A full library
   refuses new files and deletes nothing. The Library and Storage pages show the
   space used and left.
+- **Cost forecast when approving a request.** Approving a print-ready file shows
+  what it should cost: a suggested roll for each color with its price from
+  Spoolman, and optional energy in kWh. Without a price in BRL, enter one or
+  approve with the cost pending. The forecast is kept as approved, even if prices
+  change later, and the requester sees it in their request. Set the usual energy
+  tariff under **Settings → Printers**. Nothing is charged. See
+  [Using the hub](docs/using.md#cost-forecast).
 - **Print from the queue.** **Print…** on an approved request sends exactly the
   file that was approved to the printer you choose and opens the print dialog.
   The request leaves the queue when the printer accepts the print, and keeps its
