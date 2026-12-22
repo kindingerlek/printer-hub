@@ -17,7 +17,7 @@ const ui = new Module(path.join(__dirname, 'library-folders-ui.cjs'), module);
 ui.filename = path.join(__dirname, 'library-folders-ui.cjs');
 ui.paths = module.paths;
 ui._compile(output.outputFiles[0].text, ui.filename);
-const { renderSidebar, renderLibraryRow, moveWarning, folderWarning, selectItems } = ui.exports;
+const { renderSidebar, renderLibraryRow, moveWarning, folderWarning, selectItems, spaceText } = ui.exports;
 
 const info = {
   mine: [
@@ -77,4 +77,12 @@ test('folders shared by others are listed under Shared with me and can be search
   assert.equal(selectItems([theirs], 'f1', new Set(), 'acme/parts').length, 1);
   assert.equal(selectItems([theirs], 'f2', new Set(), '').length, 0);
   assert.match(renderLibraryRow({ viaFolder: { users: { bia: 'use' } } }), /aria-label="Shared"/);
+});
+
+test('space says what is used, left or over, also at zero', () => {
+  const MB = 1024 * 1024;
+  assert.equal(spaceText({ used: 0, quota: null }), '0 KB used, no limit');
+  assert.equal(spaceText({ used: 20 * MB, quota: 20 * MB }), '20 MB of 20 MB used, 0 KB available');
+  assert.equal(spaceText({ used: 15 * MB, quota: 40 * MB }), '15 MB of 40 MB used, 25 MB available');
+  assert.equal(spaceText({ used: 50 * MB, quota: 20 * MB }), '50 MB of 20 MB used, 30 MB over the limit');
 });

@@ -12,11 +12,14 @@ import type { Change, Printer } from './PermissionsEditor';
 import { SessionsTable, when } from './SessionsTable';
 import type { Session } from './SessionsTable';
 import { bytes } from '../library/types';
+import { spaceText } from '../library/Space';
+import type { Space } from '../library/Space';
 import type { User } from '../types';
 
 export interface AccountUser extends User {
   createdAt: number;
   lastLoginAt: number | null;
+  quotaMb?: number | null;
 }
 const sections = [
   ['general', 'General'],
@@ -79,16 +82,29 @@ function GeneralSection({
   const [username, setUsername] = useState(user.username),
     [locale, setLocale] = useState(user.locale),
     [partner, setPartner] = useState(!!user.partner),
+    [quota, setQuota] = useState(String(user.quotaMb ?? '')),
+    [space, setSpace] = useState<Space | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const limit = quota.trim() ? Number(quota) : null;
   // Only what changed is sent, so saving doesn't undo someone else's edit.
   const changes = {
     ...(username.trim().toLowerCase() !== user.username && { username }),
     ...(locale !== user.locale && { locale }),
     ...(partner !== !!user.partner && { partner }),
+    ...(limit !== (user.quotaMb ?? null) && { quotaMb: limit }),
   };
   const unchanged = !Object.keys(changes).length;
   useEffect(() => dirty(!unchanged), [unchanged]);
+  useEffect(() => {
+    let active = true;
+    api<Space>(`/api/users/${encodeURIComponent(user.id)}/library`)
+      .then((result) => active && setSpace(result))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
   return (
     <Panel>
       <Panel.Header>
@@ -152,6 +168,25 @@ function GeneralSection({
             )}
           </p>
         </div>
+        <label>
+          {i18n.t('Library limit (MB)')}{' '}
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={10485760}
+            step={1}
+            value={quota}
+            placeholder={i18n.t('No limit')}
+            onChange={(event) => setQuota(event.target.value)}
+          />
+        </label>
+        <p className="dlg-hint">
+          {i18n.t(
+            'Counts all their library files, with older versions and sliced G-code. Leave blank for no limit. A limit below what they use deletes nothing and only stops new files.'
+          )}
+        </p>
+        {space && <p className="dlg-hint">{spaceText({ used: space.used, quota: limit && limit * 1048576 })}</p>}
         <dl className="user-facts">
           <div>
             <dt>{i18n.t('Created')}</dt>

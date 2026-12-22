@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import type { Space } from './Space';
 import type { LibraryItem, ShareLevel } from './types';
 
 export type Grants = { everyone?: ShareLevel; users: Record<string, ShareLevel> };
@@ -8,6 +9,7 @@ export interface LibraryInfo {
   names: Record<string, string>;
   // What others share with them. `folders` are the subfolders, from there down.
   shared: { id: string; name: string; ownerId: string; ownerName: string | null; folders: string[] }[];
+  space?: Space;
 }
 export const noInfo: LibraryInfo = { mine: [], names: {}, shared: [] };
 

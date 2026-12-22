@@ -2,6 +2,8 @@ import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { SpaceLine, spaceText } from '../library/Space';
+import type { Space } from '../library/Space';
 
 interface Storage {
   printFiles: { count: number; bytes: number };
@@ -11,7 +13,9 @@ interface Storage {
   other: { bytes: number };
   total: number;
   disk: { size: number; free: number } | null;
-  users?: { id: string; username: string | null; count: number; bytes: number }[];
+  // The signed-in user's own.
+  library?: Space;
+  users?: ({ id: string; username: string | null; count: number; bytes: number } & Space)[];
 }
 const bytes = (n: number) =>
   n >= 1073741824
@@ -132,6 +136,7 @@ export function StoragePage() {
           </tbody>
         </table>
       </div>
+      {storage?.library && <SpaceLine space={storage.library} />}
       {!!storage?.users?.length && (
         <div className="table-wrap">
           <table className="table storage-table">
@@ -140,6 +145,7 @@ export function StoragePage() {
                 <th>{i18n.t('Library by user')}</th>
                 <th className="num">{i18n.t('Items')}</th>
                 <th className="num">{i18n.t('Size on disk')}</th>
+                <th>{i18n.t('Library limit')}</th>
               </tr>
             </thead>
             <tbody>
@@ -148,6 +154,7 @@ export function StoragePage() {
                   <td>{user.username ? <Person name={user.username} id={user.id} /> : i18n.t('No owner')}</td>
                   <td className="num">{user.count.toLocaleString()}</td>
                   <td className="num nowrap">{bytes(user.bytes)}</td>
+                  <td>{user.quota === null ? '—' : spaceText(user)}</td>
                 </tr>
               ))}
             </tbody>

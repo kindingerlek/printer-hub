@@ -137,6 +137,12 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
     hub warns you when a move changes who can open the file.
   - A renamed or moved folder stays shared. If it joins a folder that already
     exists, that folder's sharing counts. Removing a folder ends its sharing.
+- **Space:** the page shows what your library takes up. An admin can set a
+  **Library limit** per user under **Settings → Users**. It counts all files the
+  person owns, with older versions and sliced G-code, including versions added by
+  others. Copies kept by print requests and timelapses don't count. When the
+  library is full, new files are refused and nothing is deleted. Deleting files
+  frees space, as does the cleanup of replaced versions.
 - **Tags:** click a tag to show only files that have it, and click more to narrow
   it down. Search also finds tags and folder names.
 - **Start print… → Upload from computer:** uploads straight to that printer
@@ -275,7 +281,7 @@ The hub records a timelapse of every print on printers with a camera, and the
     Finished videos stay as they are.
 - **Size on disk:** the Timelapses page shows the total, the free space and each
   video's size. **Settings → Storage** shows the disk's space in use and free, and
-  breaks down what the hub keeps.
+  breaks down what the hub keeps, with each person's library and limit.
 - **Watch, download or delete** them on the Timelapses page. Cancelled prints
   get a video too, marked as such.
 - **Turn it off** with the same setting (Record a timelapse of every print).

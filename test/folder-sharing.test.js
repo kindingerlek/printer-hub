@@ -225,7 +225,8 @@ test('a shared folder opens and closes every way to reach its files', async () =
     const seen = (await hub.call('/api/library', bia)).data.find((i) => i.id === print.id);
     assert.deepEqual([seen.access, seen.sharedFolder.name, seen.sharedFolder.path], ['use', 'Work', 'Sub']);
     for (const key of ['folder', 'shares', 'viaFolder']) assert.equal(key in seen, false, key);
-    const info = (await hub.call('/api/library/info', bia)).data;
+    const { space, ...info } = (await hub.call('/api/library/info', bia)).data;
+    assert.deepEqual(space, { used: 0, quota: null });
     assert.deepEqual(info, { mine: [], names: {}, shared: [{ id: seen.sharedFolder.id, name: 'Work', ownerId: ana.id, ownerName: 'ana', folders: ['Sub'] }] });
     const bell = (await hub.call('/api/notifications', bia)).data.items.find((n) => n.type === 'library.shared');
     assert.equal(bell.params.name, 'Work');

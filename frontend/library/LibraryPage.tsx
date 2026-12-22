@@ -16,6 +16,7 @@ import { SendDialog } from './SendDialog';
 import { FolderShareDialog, ShareDialog } from './ShareDialog';
 import { folderWarning, moveWarning, noInfo, sharedNames, sharesOver } from './folders';
 import type { LibraryInfo } from './folders';
+import { SpaceLine } from './Space';
 import { VersionsDialog } from './VersionsDialog';
 import { bytes, extensions, groupItems, inScope, noFolder, selectItems, sortGroups, within } from './types';
 import type { LibraryItem, LibraryKind, LibraryScope, LibrarySort, Printer, Slicer } from './types';
@@ -482,6 +483,9 @@ export function LibraryPage() {
                   })}
               {free != null && i18n.t(' · {{size}} free', { size: bytes(free) })}
             </p>
+          )}
+          {scope === 'mine' && info.space && (info.space.quota !== null || info.space.used > 0) && (
+            <SpaceLine space={info.space} />
           )}
         </div>
       </div>

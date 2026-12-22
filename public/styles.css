@@ -2146,6 +2146,9 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .lib-share li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .lib-share select { flex: none; }
 .dlg-hint.warn { color: var(--warn); }
+.lib-space { display: grid; gap: 8px; }
+.lib-space > p { margin: 0; }
+.disk-meter .disk-hub.full { background: var(--warn); }
 .user-library { display: grid; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r); }
 .user-library legend { padding: 0 6px; font-size: 13px; }
 @media (max-width: 600px) {

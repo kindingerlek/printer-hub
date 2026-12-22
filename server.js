@@ -102,6 +102,10 @@ if (auth.users.some((u) => u.partner === undefined)) {
   for (const u of auth.users) u.partner ??= u.role !== 'viewer' && expenses.shared.hasAssets(u.id);
   auth.save();
 }
+library.quota = (id) => {
+  const mb = auth.getUser(id)?.quotaMb;
+  return mb == null ? null : mb * 1024 * 1024;
+};
 const isPartner = (id) => auth.getUser(id)?.partner === true && auth.getUser(id).role !== 'viewer';
 const partners = () =>
   auth
@@ -258,6 +262,8 @@ const libraryFor = (user, list = libraryView()) =>
   list.filter((item) => seesItem(user, item)).map((item) => itemFor(user, item));
 // Folders are each person's own.
 const foldersFor = (user) => library.folders(user.id);
+// What a user's library takes up, against their limit if they have one.
+const spaceOf = (id) => ({ used: library.usage(id), quota: library.quota(id) });
 // Which of them are shared and with whom, and the folders others share with this user.
 function libraryInfo(user) {
   const mine = (library.folderShares[user.id] || []).map(({ folder, everyone, users }) => ({ folder, everyone, users }));
@@ -267,6 +273,7 @@ function libraryInfo(user) {
     mine,
     names: Object.fromEntries([...ids].map((id) => [id, userName(id)])),
     shared: library.sharedFolders(user.id).map((s) => ({ ...s, ownerName: userName(s.ownerId) })),
+    space: spaceOf(user.id),
   };
 }
 const spoolsFor = (user, list = spools.list()) =>
@@ -905,6 +912,7 @@ async function sliceModel(item, printer, body, user) {
       },
       {
         newVersion: true,
+        expected: fs.statSync(result.output).size,
         reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion && plateKey(i.plate) === plateKey(shared),
       }
     );
@@ -1088,7 +1096,7 @@ async function authRoutes(req, res, url, parts, ctx) {
       if (parts[3] === 'library') {
         if (req.method !== 'GET' || parts[4]) return (json(res, 404, { error: 'Not found' }), true);
         const files = library.owned(user.id);
-        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0) }), true);
+        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0), ...spaceOf(user.id) }), true);
       }
       if (req.method === 'GET' && !parts[4])
         return (json(res, 200, auth.listSessions(user.id, ctx.sessionId)), true);
@@ -1110,7 +1118,7 @@ async function authRoutes(req, res, url, parts, ctx) {
     if (target && ['PATCH', 'DELETE'].includes(req.method)) {
       const patch = req.method === 'PATCH' ? await readBody(req) : null;
       if (patch && !grants && (patch.role !== undefined || patch.permissions !== undefined)) return deny();
-      const account = ['username', 'locale', 'password', 'partner'];
+      const account = ['username', 'locale', 'password', 'partner', 'quotaMb'];
       if (!manages && (!patch || account.some((key) => patch[key] !== undefined))) return deny();
       // Otherwise resetting an admin's password would be a way to become one.
       if (!grants && !covers(ctx.user, target)) return deny('This account has more access than yours');
@@ -1136,6 +1144,7 @@ async function authRoutes(req, res, url, parts, ctx) {
         if (choice === 'transfer' && (!heir || heir.id === target.id))
           return (json(res, 400, { error: 'Unknown user' }), true);
       }
+      if (heir) library.assertRoom(heir.id, library.usage(target.id), 'This library doesn’t fit in the space left for the new owner');
       auth.deleteUser(target.id, ctx);
       library.leave(target.id, heir?.id);
       notifications.forget(target.id);
@@ -1267,9 +1276,12 @@ async function requestFile(user, body) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...report } = await storageReport(dataDir, library, timelapses, maintenance);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance);
+  const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
-  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use }));
+  // Also who has a limit but no files yet.
+  for (const u of auth.users) if (u.quotaMb != null) users[u.id] ||= { count: 0, bytes: 0 };
+  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use, ...spaceOf(id) }));
   return { ...report, users: list.sort((a, b) => b.bytes - a.bytes) };
 }
 

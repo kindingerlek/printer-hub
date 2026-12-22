@@ -490,3 +490,4 @@ export function renderControlTabs(current: 'move' | 'files') {
   return renderToStaticMarkup(<ControlTabs sections={sections} current={current} onSelect={() => {}} />);
 }
 export { accessChange, moveWarning, folderWarning } from './library/folders';
+export { spaceText } from './library/Space';
