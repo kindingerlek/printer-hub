@@ -358,7 +358,7 @@ function sendPush(n) {
   const words = user.locale === 'pt-BR' ? require('./locales/pt-BR.json') : {};
   const t = (key, values = {}) => (words[key] || key).replace(/{{(\w+)}}/g, (_m, name) => values[name] ?? '');
   const { title, body } = describeNotification(n, { t, locale: user.locale, today: recurrence.localDay() });
-  void push.notify(user.id, { id: n.id, title, body, link: n.link });
+  void push.notify(user.id, { id: n.id, type: n.type, title, body, link: n.link });
 }
 
 // The owners unless the plan names people; whoever manages it if nobody is left.

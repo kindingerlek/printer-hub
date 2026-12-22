@@ -1048,7 +1048,7 @@ test('maintenance table and notifications show their state', async () => {
   assert.match(renderPlanTable([plan, { ...plan, id: 'q' }], 'p', 'Plan details'), /aria-expanded="true".*?<\/tr><tr><td class="finance-detail" colSpan="5">Plan details<\/td><\/tr><tr id="maintenance-q"/);
   const notice = { id: 1, type: 'maintenance.due', params: { title: 'Belts', printer: 'Kobra', dueDate: '2026-12-01' }, link: '#maintenance/plan/p', at: 0, read: true, pending: true, resolved: false, archived: false, snoozedUntil: null };
   const html = renderNotice(notice, '2026-12-21');
-  for (const text of [/Overdue since/, />Action needed</, /aria-label="Snooze"/, /aria-label="Archive"/]) assert.match(html, text);
+  for (const text of [/Overdue since/, />Action needed</, /aria-label="Snooze"/, /aria-label="Archive"/, /popover="auto".*>Mute ones like this</]) assert.match(html, text);
   assert.doesNotMatch(html, /Not seen|>Seen</);
   assert.match(renderNotice({ ...notice, read: false }, '2026-12-21'), /class="notice unread".*visually-hidden">Not seen</);
   assert.doesNotMatch(html, /Mark as/);
@@ -1057,7 +1057,7 @@ test('maintenance table and notifications show their state', async () => {
   await testI18n.changeLanguage('pt-BR');
   try {
     assert.match(renderPlanTable([plan]), /20 dias de atraso.*2 ciclos perdidos/);
-    assert.match(renderNotice(notice, '2026-12-21'), /Ação pendente/);
+    assert.match(renderNotice(notice, '2026-12-21'), /Ação pendente.*Silenciar iguais a esta/);
   } finally { await testI18n.changeLanguage('en'); }
 });
 
@@ -1210,4 +1210,13 @@ test('the camera overlay has layouts for phones, with what matters most first', 
   assert.doesNotMatch(short, /cam-layer-picture/);
   assert.ok(short.indexOf('Enough to finish') < short.indexOf('Height'));
   assert.doesNotMatch(panel('tall'), /cam-layer-picture|<header>/);
+});
+
+test('segmented control marks the selected option and places the highlight on it', () => {
+  const { renderSegmented } = componentModule.exports;
+  const html = renderSegmented('c');
+  assert.match(html, /role="group" aria-label="View" style="--segments:3;--at:2"/);
+  assert.match(html, /segmented-thumb/);
+  assert.match(html, /aria-pressed="false">A<.*aria-pressed="false">B<.*aria-pressed="true">C</);
+  assert.doesNotMatch(renderSegmented('x'), /segmented-thumb/);
 });

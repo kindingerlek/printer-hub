@@ -141,6 +141,27 @@ test('turned off events are not made, other recipients replace the old ones, old
   } finally { done(); }
 });
 
+test('muting one turns off its kind for that person and archives the others like it', () => {
+  const { notes, list, pushed, done } = setup();
+  try {
+    const print = (id) => ({ key: `job:${id}`, type: 'print.finished', stage: '1', params: {}, link: '#jobs' });
+    for (const id of [1, 2, 3]) notes.raise(print(id), ['a', 'b']);
+    notes.raise(due(), ['a']);
+    const same = list('a').items.filter((n) => n.type === 'print.finished');
+    notes.act('a', same[1].id, { action: 'snooze', until: Date.now() + 5000 });
+    assert.throws(() => notes.act('b', same[0].id, { action: 'mute' }), { status: 404 });
+    notes.act('a', same[0].id, { action: 'mute' });
+    assert.deepEqual(list('a').items.map((n) => n.type), ['maintenance.due']);
+    assert.deepEqual([list('a').unread, list('a').snoozed, list('a', 'archived').items.length], [1, 0, 3]);
+    const { bell, push } = notes.wants('a', 'print.finished');
+    assert.deepEqual([bell, push, notes.wants('a', 'maintenance.due').bell], [false, false, true]);
+    pushed.length = 0;
+    notes.raise(print(4), ['a', 'b']);
+    notes.wake(Date.now() + 6000);
+    assert.deepEqual([pushed, list('a').items.length, list('b').items.length], [['b'], 1, 4]);
+  } finally { done(); }
+});
+
 test('push only goes to real push services, while the session lasts', async () => {
   const { db, done } = setup();
   try {

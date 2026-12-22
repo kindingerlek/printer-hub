@@ -469,3 +469,9 @@ export function renderCameraOverlay(
     ),
   };
 }
+
+import { SegmentedControl } from './components/SegmentedControl';
+export function renderSegmented(value: string) {
+  const options = ['a', 'b', 'c'].map((id) => ({ id, label: id.toUpperCase() }));
+  return renderToStaticMarkup(<SegmentedControl label="View" options={options} value={value} onChange={() => {}} />);
+}

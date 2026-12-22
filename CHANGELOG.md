@@ -24,6 +24,8 @@ the app's top bar.
   pictures are made from the G-code when a print starts and deleted when it ends.
   On phones it has a layout of its own, upright and on its side, and works by
   touch. See [Using the hub](docs/using.md#fullscreen-camera).
+- **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
+  event, on the bell and in push, and archives the ones already there.
 
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.
