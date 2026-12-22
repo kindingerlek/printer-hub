@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { ExpenseDialog } from './ExpenseDialog';
 import { useEffect, useState, useRef } from 'react';
@@ -149,7 +150,9 @@ export function OwnershipTable({
                 }}
                 onClick={(e) => e.currentTarget.querySelector('input')?.focus()}
               >
-                <th scope="row">{u.username}</th>
+                <th scope="row">
+                  <Person name={u.username} id={u.id} />
+                </th>
                 <td className="num">{sum && weightOf(u.id) ? percent.format(weightOf(u.id) / sum) : '—'}</td>
                 <td className="num">
                   <input
@@ -258,7 +261,9 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
       {!admin &&
         asset?.owners.map((o) => (
           <div className="finance-review-row" key={o.id}>
-            <span>{o.username}</span>
+            <span>
+              <Person name={o.username} id={o.id} />
+            </span>
             <strong>{Number(((Number(o.weight) * 100) / weight).toFixed(4))}%</strong>
           </div>
         ))}
@@ -267,8 +272,9 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
           {i18n.t('Existing owners who are not partners must be reviewed before editing.')}{' '}
           {asset.owners
             .filter((o) => !users.some((u) => u.id === o.id))
-            .map((o) => o.username)
-            .join(', ')}
+            .map((o) => (
+              <Person key={o.id} name={o.username} id={o.id} />
+            ))}
         </p>
       )}
       {admin && asset && (

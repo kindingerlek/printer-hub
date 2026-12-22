@@ -1,3 +1,4 @@
+import { Avatar } from '../components/Avatar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
@@ -74,7 +75,14 @@ export function NoticeRow({
           openItem(n.link);
         }}
       >
-        <strong>{title}</strong>
+        <strong>
+          {['by', 'owner', 'from', 'to'].map((field) =>
+            typeof n.params[field] === 'string' && n.params[field] ? (
+              <Avatar key={field} name={n.params[field]} id={n.params[field + 'Id']} />
+            ) : null
+          )}
+          {title}
+        </strong>
         <span>{body}</span>
       </a>
       <p className="notice-states">

@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -197,7 +198,7 @@ export function UsersPage() {
             {users.map((u) => (
               <tr key={u.id}>
                 <td className="strong">
-                  {u.username}
+                  <Person name={u.username} id={u.id} src={u.avatarUrl} />
                   {u.id === me.id && <span className="pill tag">{i18n.t('You')}</span>}
                 </td>
                 <td>

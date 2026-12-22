@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -147,7 +148,7 @@ export function StoragePage() {
             <tbody>
               {storage.users.map((user) => (
                 <tr key={user.id}>
-                  <td>{user.username || i18n.t('No owner')}</td>
+                  <td>{user.username ? <Person name={user.username} id={user.id} /> : i18n.t('No owner')}</td>
                   <td className="num">{user.count.toLocaleString()}</td>
                   <td className="num nowrap">{bytes(user.bytes)}</td>
                 </tr>

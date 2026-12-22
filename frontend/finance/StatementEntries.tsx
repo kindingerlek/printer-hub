@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { StatementAmount } from './StatementAmount';
 import { Fragment, useState, useRef, useId, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -213,7 +214,17 @@ export function ActivityTable({
                     <td className="finance-date" data-label={i18n.t('Date')}>
                       {new Date(row.createdAt).toLocaleString(i18n.language)}
                     </td>
-                    {general && <td data-label={i18n.t('Partner')}>{row.partnerNames?.join(', ') || row.username}</td>}
+                    {general && (
+                      <td data-label={i18n.t('Partner')}>
+                        {row.partnerNames?.length ? (
+                          row.partnerNames.map((name, i) => (
+                            <Person key={i} name={name} id={row.partnerIds?.split(',')[i] || row.userId} />
+                          ))
+                        ) : (
+                          <Person name={row.username} id={row.userId} />
+                        )}
+                      </td>
+                    )}
                     <td data-label={i18n.t('Source')}>{sourceLabel(row.kind)}</td>
                     <td className="finance-description" data-label={i18n.t('Description')}>
                       {row.detail ? (
@@ -267,7 +278,8 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'payment' && (
             <>
               <p>
-                {i18n.t('Paid by')} {row.username} · {i18n.t('Paid to')} {d.recipient || i18n.t('Unknown')}
+                {i18n.t('Paid by')} <Person name={row.username} id={row.userId} /> · {i18n.t('Paid to')}{' '}
+                {d.recipient ? <Person name={d.recipient} id={d.recipientId} /> : i18n.t('Unknown')}
               </p>
               {d.number != null && (
                 <p>
@@ -285,7 +297,7 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'reversal' && (
             <>
               <p>
-                {i18n.t('Partner')} · {row.username}
+                {i18n.t('Partner')} · <Person name={row.username} id={row.userId} />
               </p>
               <p>
                 {i18n.t('Original entry')} · {d.description} · <StatementAmount debtCents={d.cents} /> ·{' '}
@@ -297,7 +309,8 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'filament' && (
             <>
               <p>
-                {i18n.t('Consumer')} · {row.username} · {i18n.t('Reserve owner')} · {d.owner}
+                {i18n.t('Consumer')} · <Person name={row.username} id={row.userId} /> · {i18n.t('Reserve owner')} ·{' '}
+                <Person name={d.owner} id={d.ownerId} />
               </p>
               <p>
                 {i18n.t('Spool')} #{d.spool} · {(d.mg / 1000).toLocaleString(i18n.language)} g · {i18n.t('Print job')} ·{' '}
@@ -311,7 +324,7 @@ export function EntryDetails({ row }: { row: Entry }) {
             </>
           )}
           <p>
-            {i18n.t('Recorded by')} {d.actor} · {timestamp(row.createdAt)}
+            {i18n.t('Recorded by')} <Person name={d.actor} id={d.actorId} /> · {timestamp(row.createdAt)}
           </p>
         </>
       )}

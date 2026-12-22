@@ -87,7 +87,7 @@ export function Recipients({
   recipients,
   change,
 }: {
-  people: { id: string; username: string }[];
+  people: { id: string; username: string; avatarUrl?: string | null }[];
   owners: string[];
   recipients: string[] | null;
   change: (recipients: string[] | null) => void;
@@ -119,7 +119,7 @@ export function Recipients({
             chosen={chosen.includes(u.id)}
             change={(on) => change(on ? [...chosen, u.id] : chosen.filter((x) => x !== u.id))}
           >
-            <Avatar name={u.username} />
+            <Avatar id={u.id} name={u.username} src={u.avatarUrl} />
             <span>{u.username}</span>
           </Choice>
         ))}

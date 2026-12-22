@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { StatementAmount } from './StatementAmount';
 import { ExpenseDialog } from './ExpenseDialog';
 import { SectionTabs } from '../components/SettingsTabs';
@@ -242,7 +244,7 @@ export function StatementPage() {
                 {debts?.transfers.map((d) => (
                   <div className="finance-debt-row" key={`${d.from}:${d.to}`}>
                     <span>
-                      {d.fromName} → {d.toName}
+                      <Person name={d.fromName} id={d.from} /> → <Person name={d.toName} id={d.to} />
                     </span>
                     <strong>
                       {d.from === user?.id || d.to === user?.id ? (
@@ -292,16 +294,16 @@ export function StatementPage() {
                     <label>
                       {entry.description} · {money(entry.cents)} ·{' '}
                       {entry.kind === 'expense' ? i18n.t('Paid by') : 'Paid to'}
-                      <select name="memberId" required defaultValue="">
+                      <PersonSelect name="memberId" required defaultValue="">
                         <option value="">{i18n.t('Select a member')}</option>
                         {partners
                           .filter((u) => entry.kind !== 'payment' || u.id !== entry.payerId)
                           .map((u) => (
-                            <option value={u.id} key={u.id}>
+                            <option data-person-name={u.username} data-person-id={u.id} value={u.id} key={u.id}>
                               {u.username}
                             </option>
                           ))}
-                      </select>
+                      </PersonSelect>
                     </label>
                     <button type="submit" className="btn small">
                       {i18n.t('Save')}

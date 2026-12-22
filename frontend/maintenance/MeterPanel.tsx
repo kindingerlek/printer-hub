@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
@@ -14,6 +15,7 @@ type Entry = {
   hours: number;
   totalHours: number;
   reason: string;
+  actorId?: string;
   actor: string;
   at: number;
 };
@@ -122,7 +124,8 @@ function MeterDialog({ printer, close }: { printer: Printer; close: () => void }
                   </strong>{' '}
                   → {formatHours(entry.totalHours)} · {i18n.t(kinds[entry.kind])} · {entry.reason}
                   <small className="finance-entry-id">
-                    {entry.actor} · {new Date(entry.at).toLocaleString(i18n.language)}
+                    <Person name={entry.actor} id={entry.actorId} /> ·{' '}
+                    {new Date(entry.at).toLocaleString(i18n.language)}
                   </small>
                 </span>
               </li>

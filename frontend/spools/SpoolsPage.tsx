@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { FilamentInventory } from './FilamentInventory';
 import { SpoolDetails } from './SpoolDetails';
 import { ExpenseDialog } from '../finance/ExpenseDialog';
@@ -35,8 +37,8 @@ export type Report = {
     request?: string;
     version?: number;
   })[];
-  pending: { job: string; spool: number; grams: number; consumerName?: string }[];
-  requests: { id: string; title: string; version: number; ownerName: string }[];
+  pending: { job: string; spool: number; grams: number; consumer?: string; consumerName?: string }[];
+  requests: { id: string; title: string; version: number; owner_id?: string; ownerName: string }[];
 };
 
 export function SpoolsPage() {
@@ -276,11 +278,11 @@ export function SpoolsPage() {
                   <span>
                     {spool ? (
                       <button className="inventory-details" type="button" {...disclosure(row)}>
-                        #{r.spool} · {r.ownerName}
+                        #{r.spool} · <Person name={r.ownerName} id={r.owner} />
                       </button>
                     ) : (
                       <>
-                        #{r.spool} · {r.ownerName}
+                        #{r.spool} · <Person name={r.ownerName} id={r.owner} />
                       </>
                     )}
                     <small className="finance-caption">
@@ -322,26 +324,33 @@ export function SpoolsPage() {
               <span>
                 #{p.spool} · {p.grams} g · {p.job}
               </span>
-              {p.consumerName || (
-                <select required name="assignment" aria-label={i18n.t('Assign usage')} defaultValue="">
+              {p.consumerName ? (
+                <Person name={p.consumerName} id={p.consumer} />
+              ) : (
+                <PersonSelect required name="assignment" aria-label={i18n.t('Assign usage')} defaultValue="">
                   <option value="" disabled>
                     {i18n.t('Assign usage')}
                   </option>
                   <optgroup label={i18n.t('Approved requests')}>
                     {report.requests.map((r) => (
-                      <option key={r.id} value={'request:' + r.id}>
+                      <option
+                        data-person-name={r.ownerName}
+                        data-person-id={r.owner_id}
+                        key={r.id}
+                        value={'request:' + r.id}
+                      >
                         {r.title} · v{r.version} · {r.ownerName} · {r.id}
                       </option>
                     ))}
                   </optgroup>
                   <optgroup label={i18n.t('Without request')}>
                     {users.map((u) => (
-                      <option key={u.id} value={'user:' + u.id}>
+                      <option data-person-name={u.username} data-person-id={u.id} key={u.id} value={'user:' + u.id}>
                         {i18n.t('Without request')} · {u.username}
                       </option>
                     ))}
                   </optgroup>
-                </select>
+                </PersonSelect>
               )}
               <button disabled={busy} className="btn primary">
                 {i18n.t('Confirm usage')}
@@ -358,7 +367,7 @@ export function SpoolsPage() {
           {report.totals.map((r) => (
             <div key={r.spool + ':' + r.consumer} className="finance-debt-row">
               <span>
-                #{r.spool} · {r.consumerName}
+                #{r.spool} · <Person name={r.consumerName} id={r.consumer} />
               </span>
               <strong>
                 {r.mg / 1000} g · {money(r.cents)}
@@ -401,8 +410,12 @@ export function SpoolsPage() {
                         </small>
                       )}
                     </td>
-                    <td data-label={i18n.t('Consumer')}>{r.consumerName}</td>
-                    <td data-label={i18n.t('Reserve owner')}>{r.ownerName}</td>
+                    <td data-label={i18n.t('Consumer')}>
+                      <Person name={r.consumerName} id={r.consumer} />
+                    </td>
+                    <td data-label={i18n.t('Reserve owner')}>
+                      <Person name={r.ownerName} id={r.owner} />
+                    </td>
                     <td data-label="g">{r.mg / 1000}</td>
                     <td data-label={i18n.t('Material cost')}>{money(r.cents)}</td>
                     <td data-label={i18n.t('Original charge')}>{money(r.owner === r.consumer ? 0 : r.cents)}</td>

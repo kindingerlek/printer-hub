@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { StatementAmount } from './StatementAmount';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -17,6 +18,8 @@ export type RecordItem = {
   criterion: string;
   reason: string;
   created: number;
+  actorId?: string;
+  payerId?: string;
   actor: string;
   payer: string | null;
   total: number;
@@ -68,15 +71,21 @@ export function ExpenseDetails({ item: r }: { item: RecordItem }) {
         {[r.category, r.label, r.description].filter(Boolean).join(' · ')} · <StatementAmount debtCents={r.total} />
       </strong>
       <p>
-        {i18n.t('Paid by')} {r.payer || '—'} · {i18n.t('Recorded by')} {r.actor} ·{' '}
-        {new Date(r.created).toLocaleString(i18n.language)}
+        {i18n.t('Paid by')} {r.payer ? <Person name={r.payer} id={r.payerId} /> : '—'} · {i18n.t('Recorded by')}{' '}
+        <Person name={r.actor} id={r.actorId} /> · {new Date(r.created).toLocaleString(i18n.language)}
       </p>
       {r.kind === 'spool' && (
         <p>{i18n.t(r.criterion === 'remaining' ? 'Remaining grams' : 'Current ownership before consumption')}</p>
       )}
       {!!r.suggested.length && (
         <p>
-          {i18n.t('Suggested weights')} · {r.suggested.map((s) => s.username + ' × ' + s.weight).join(', ')}
+          {i18n.t('Suggested weights')} ·{' '}
+          {r.suggested.map((s, i) => (
+            <span key={s.id}>
+              {i > 0 && ', '}
+              <Person name={s.username} id={s.id} /> × {s.weight}
+            </span>
+          ))}
         </p>
       )}
       {r.reason && (
@@ -87,7 +96,7 @@ export function ExpenseDetails({ item: r }: { item: RecordItem }) {
       {r.applied.map((s) => (
         <div className="finance-debt-row" key={s.id}>
           <span>
-            {s.username} × {s.weight}
+            <Person name={s.username} id={s.id} /> × {s.weight}
           </span>
           {s.reversed ? (
             <del>

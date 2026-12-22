@@ -1,9 +1,11 @@
+import { Person } from '../components/Avatar';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { NotificationSettings } from '../notifications/NotificationSettings';
+import { Avatar } from '../components/Avatar';
 import { SessionsTable } from './SessionsTable';
 import type { Session } from './SessionsTable';
 import type { User, Role } from '../types';
@@ -29,6 +31,38 @@ export function AccountPage() {
     [notice, setNotice] = useState(''),
     [revision, setRevision] = useState(0),
     [busy, setBusy] = useState(false);
+  async function updatePhoto(file: File | null) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      let photo: string | null = null;
+      if (file) {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)
+          throw new Error(t('Choose a JPEG, PNG or WebP up to 8 MB.'));
+        const bitmap = await createImageBitmap(file);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 160;
+          const side = Math.min(bitmap.width, bitmap.height);
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error(t('Invalid profile photo'));
+          context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 160, 160);
+          photo = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        } finally {
+          bitmap.close();
+        }
+      }
+      const result = await api<{ user: User }>('/api/auth/avatar', 'PATCH', { photo });
+      setUser(result.user);
+      window.HubChrome.update({ user: result.user });
+      setNotice(t('Profile photo updated'));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const reload = () => setRevision((n) => n + 1);
   useEffect(() => {
     let active = true;
@@ -55,6 +89,35 @@ export function AccountPage() {
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {user && (
+        <Panel>
+          <Panel.Header>
+            <Panel.Title>{t('Profile photo')}</Panel.Title>
+          </Panel.Header>
+          <div className="acct-who">
+            <Avatar id={user.id} name={user.username} src={user.avatarUrl} />
+            <strong>{user.username}</strong>
+          </div>
+          <label>
+            {t('Choose a JPEG, PNG or WebP up to 8 MB.')}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void updatePhoto(file);
+              }}
+            />
+          </label>
+          {user.avatarUrl && (
+            <Button disabled={busy} onClick={() => updatePhoto(null)}>
+              {t('Remove photo')}
+            </Button>
+          )}
+        </Panel>
+      )}
       <Panel>
         <Panel.Header>
           <Panel.Title>{t('Language')}</Panel.Title>
@@ -120,7 +183,10 @@ export function AccountPage() {
             <Panel.Title>{t('Signed in as')}</Panel.Title>
           </Panel.Header>
           <p className="acct-who">
-            <strong>{user.username}</strong> <span className="pill">{t(labels[user.role])}</span>
+            <strong>
+              <Person name={user.username} id={user.id} src={user.avatarUrl} />
+            </strong>{' '}
+            <span className="pill">{t(labels[user.role])}</span>
             {user.customized && <span className="pill tag">{t('Custom')}</span>}
           </p>
           <p className="dlg-hint">

@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
@@ -216,7 +218,7 @@ function DeleteAccount({
           <label className="check">
             <input type="radio" name="heir" checked={choice === 'transfer'} onChange={() => setChoice('transfer')} />
             {i18n.t('Transfer to')}{' '}
-            <select
+            <PersonSelect
               className="small"
               aria-label={i18n.t('New owner')}
               value={to}
@@ -224,11 +226,11 @@ function DeleteAccount({
               onChange={(event) => setTo(event.target.value)}
             >
               {others.map((other) => (
-                <option key={other.id} value={other.id}>
+                <option data-person-name={other.username} data-person-id={other.id} key={other.id} value={other.id}>
                   {other.username}
                 </option>
               ))}
-            </select>
+            </PersonSelect>
           </label>
           <label className="check">
             <input type="radio" name="heir" checked={choice === 'delete'} onChange={() => setChoice('delete')} />
@@ -438,7 +440,9 @@ export function UserEditPage({
   return (
     <>
       <div className="user-edit-head">
-        <h3>{user.username}</h3>
+        <h3>
+          <Person name={user.username} id={user.id} src={user.avatarUrl} />
+        </h3>
         <span className="pill tag">{i18n.t(roleLabels[user.role])}</span>
         {user.customized && <span className="pill tag">{i18n.t('Custom')}</span>}
         {self && <span className="pill tag">{i18n.t('You')}</span>}

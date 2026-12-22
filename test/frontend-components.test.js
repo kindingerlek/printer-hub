@@ -506,17 +506,18 @@ test('queue drop preserves source order until drop and renumbers a reordered cop
 
 test('queue exposes accessible handles only when reordering is allowed and marks a pending item', () => {
   const items = [
-    { id: 'a', title: 'First', position: 1 },
+    { id: 'a', title: 'First', position: 1, ownerId: 'ana', ownerName: 'Ana Lima' },
     { id: 'b', title: 'Second', position: 2 },
   ];
   const operator = componentModule.exports.renderQueue(items, true, 'b');
   assert.match(operator, /aria-label="Reorder First, position 1 of 2"/);
+  assert.match(operator, /class="avatar".*AL<.*Ana Lima/);
   assert.match(operator, /is-pending/);
   assert.match(operator, /Saving…/);
   assert.match(operator, /keyboard, press Space/);
   const member = componentModule.exports.renderQueue([{ position: 1, mine: false }], false);
   assert.match(member, /Another member’s request/);
-  assert.doesNotMatch(member, /queue-handle/);
+  assert.doesNotMatch(member, /queue-handle|class="avatar"|Ana Lima/);
 });
 
 test('local request previews support model files and release the temporary source URL', async () => {
@@ -757,7 +758,7 @@ test('purchase summary keeps recorded buyers, purchase price and contributions d
   const spool = { id: 8, filament: { id: 2 }, price: 45, buyers: [{ id: 'a', username: 'Alice' }, { id: 'b', username: 'Bruno' }] };
   const report = { reserves: [{ spool: 8, owner: 'c', ownerName: 'Carol', paid: 1500 }], totals: [] };
   const summary = renderSpoolDetails(spool, report).split('filament-stock')[0];
-  assert.match(summary, /Who bought it.*Alice, Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
+  assert.match(summary, /Who bought it.*class="person-label".*Alice.*class="person-label".*Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
   assert.doesNotMatch(summary, /Carol/);
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
 });
@@ -1037,9 +1038,9 @@ test('the event settings list what the account can get, by subject', () => {
 
 test('reminders light up the printer owners, or the chosen people', () => {
   const { initials, renderRecipients } = componentModule.exports;
-  assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'B', 'AS', 'É', '']);
+  assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'BR', 'AS', 'ÉL', '']);
   const owners = renderRecipients(['0'], null);
-  assert.match(owners, /checked=""\/><span class="avatar" aria-hidden="true">AL<.*bruno/);
+  assert.match(owners, /checked=""\/><span class="avatar" aria-hidden="true"[^>]*>AL<.*bruno/);
   assert.equal(owners.match(/checked=""/g).length, 1);
   assert.match(renderRecipients([], null), /no owners set/);
   const chosen = renderRecipients(['0'], ['1']);

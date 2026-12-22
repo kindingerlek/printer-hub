@@ -23,6 +23,7 @@ import { SliceDialogHost } from './dialogs/SliceDialog';
 import { PreviewDialogHost } from './dialogs/PreviewDialog';
 import { can, canOpen, firstView } from './permissions';
 import type { User } from './types';
+import { Avatar } from './components/Avatar';
 import { MenuBar } from './components/MenuBar';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -37,7 +38,7 @@ type ChromeState = {
 type Notification = { id: number; message: string; bad: boolean };
 declare global {
   interface Window {
-    HubChrome: { snapshot: () => ChromeState };
+    HubChrome: { snapshot: () => ChromeState; update: (patch: Partial<ChromeState>) => void };
   }
 }
 const views = [
@@ -155,6 +156,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
       <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
       {state.user && <NotificationBell />}
       <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
+        {state.user && <Avatar id={state.user.id} name={state.user.username} src={state.user.avatarUrl} />}
         <span className="me-name">{state.user?.username}</span>
         <span className="me-role">
           {state.user?.role === 'operator' ? '' : t(roleLabels[state.user?.role || ''] || '')}

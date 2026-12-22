@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -44,7 +45,7 @@ export function ShareFields({
       {people.map((person) => (
         <li key={person.id}>
           <span>
-            {person.username}
+            <Person name={person.username} id={person.id} />
             {!person.library && <span className="lib-sub">{i18n.t('Has no library access yet')}</span>}
           </span>
           {level(person.username, users[person.id] || '', (value) => {

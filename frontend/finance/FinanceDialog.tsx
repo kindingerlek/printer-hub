@@ -1,3 +1,4 @@
+import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
 import { useState } from 'react';
 import { Modal } from '../components/Modal';
@@ -65,25 +66,25 @@ export function FinanceDialog({
         >
           <label>
             {action === 'payment' ? i18n.t('Paid by') : i18n.t('Member')}{' '}
-            <select name="userId" required>
+            <PersonSelect name="userId" required>
               {users.map((u) => (
-                <option value={u.id} key={u.id}>
+                <option data-person-name={u.username} data-person-id={u.id} value={u.id} key={u.id}>
                   {u.username}
                 </option>
               ))}
-            </select>
+            </PersonSelect>
           </label>
           {action === 'payment' ? (
             <>
               <label>
                 {i18n.t('Paid to')}{' '}
-                <select name="recipientId" required>
+                <PersonSelect name="recipientId" required>
                   {users.map((u) => (
-                    <option value={u.id} key={u.id}>
+                    <option data-person-name={u.username} data-person-id={u.id} value={u.id} key={u.id}>
                       {u.username}
                     </option>
                   ))}
-                </select>
+                </PersonSelect>
               </label>
               <label>
                 {i18n.t('Amount in cents')} <input name="cents" type="number" min="1" step="1" required />

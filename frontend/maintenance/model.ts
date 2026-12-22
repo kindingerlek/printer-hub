@@ -22,6 +22,8 @@ export interface Plan {
   daysLeft: number | null;
   hoursLeft: number | null;
   missed: number;
+  recipientIds?: string[];
+  createdById?: string;
   createdBy: string;
 }
 export interface Part {
@@ -48,9 +50,11 @@ export interface MaintenanceRecord {
   dueHours: number | null;
   missed: number;
   notes: string;
+  actorId?: string;
   actor: string;
   createdAt: number;
   voidedAt: number | null;
+  voidedById?: string;
   voidedBy: string | null;
   voidReason: string | null;
   canChange: boolean;

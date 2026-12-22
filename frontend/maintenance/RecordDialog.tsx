@@ -1,3 +1,4 @@
+import { PersonSelect } from '../components/PersonSelect';
 import { useRef, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
@@ -163,16 +164,16 @@ export function RecordDialog({
               <div className="form-row">
                 <label>
                   {i18n.t('Paid by')}
-                  <select name="paidBy" required defaultValue="">
+                  <PersonSelect name="paidBy" required defaultValue="">
                     <option value="" disabled>
                       —
                     </option>
                     {overview.partners?.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <option data-person-name={p.username} data-person-id={p.id} key={p.id} value={p.id}>
                         {p.username}
                       </option>
                     ))}
-                  </select>
+                  </PersonSelect>
                 </label>
                 <label>
                   {i18n.t('Category')}

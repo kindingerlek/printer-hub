@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { useState } from 'react';
 import { Button } from '../components/Button';
 import { api } from '../api';
@@ -31,22 +33,25 @@ export function PurchaseBuyers({
         }}
         disabled={busy}
       >
-        {recorded.map((b) => buyers.find((user) => user.id === b.id)?.username ?? b.username).join(', ') ||
-          i18n.t('Not recorded')}
+        {recorded.length
+          ? recorded.map((b) => (
+              <Person key={b.id} id={b.id} name={buyers.find((user) => user.id === b.id)?.username ?? b.username} />
+            ))
+          : i18n.t('Not recorded')}
       </button>
       {selected !== undefined && (
         <fieldset disabled={busy} className="purchase-picker">
           <legend>{i18n.t('Select a buyer')}</legend>
-          <select aria-label={i18n.t('Buyer')} value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <PersonSelect aria-label={i18n.t('Buyer')} value={selected} onChange={(e) => setSelected(e.target.value)}>
             <option value="" disabled>
               {i18n.t('Select a buyer')}
             </option>
             {buyers.map((b) => (
-              <option key={b.id} value={b.id}>
+              <option data-person-name={b.username} data-person-id={b.id} key={b.id} value={b.id}>
                 {b.username}
               </option>
             ))}
-          </select>
+          </PersonSelect>
           {error && <p role="alert">{error}</p>}
           <div className="dlg-actions">
             <Button size="small" onClick={() => setSelected(undefined)}>
