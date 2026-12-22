@@ -1,3 +1,4 @@
+import { AttemptDialog } from './AttemptDialog';
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
 import { useCallback, useEffect, useState } from 'react';
@@ -114,6 +115,7 @@ function JobRow({
   remove: (job: Job) => void;
 }) {
   const canEdit = may('history:manage');
+  const [attempt, setAttempt] = useState(false);
   const [review, setReview] = useState(false);
   const printer = printers.find((entry) => entry.id === job.printerId);
   const slots = (job.filament || job.filamentPlan || []).map((entry) =>
@@ -197,6 +199,10 @@ function JobRow({
       </td>
       <td className="actions" role="cell">
         <div className="row-actions">
+          <Button size="small" onClick={() => setAttempt(true)}>
+            {i18n.t('Print attempt')}
+          </Button>
+          {attempt && <AttemptDialog id={job.id} close={() => setAttempt(false)} />}
           {usage?.review ? (
             <Button
               size="small"

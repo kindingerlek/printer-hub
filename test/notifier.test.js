@@ -1,7 +1,6 @@
 // Which events make a notification, for whom, and when they are over.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -38,6 +37,7 @@ function setup({ rolls = [] } = {}) {
   hub.restart = () => Object.assign(hub, build());
   const { db } = expenses;
   const attempts = new Attempts(db, { requests, assessment: new FilamentAssessment(db), telemetry: new FilamentTelemetry(db), debits: new SpoolDebits(db, {}) });
+  hub.attempts = attempts;
   jobs.on('opened', (job) => { attempts.opened(job, { sha256: hub.printed }); hub.notifier.jobOpened(job); });
   jobs.on('job', (job) => attempts.sync(job));
   jobs.on('job', (job) => hub.notifier.jobChanged(job, () => ['admin', 'operator', 'viewer']));
@@ -240,8 +240,14 @@ test('requests: the answer, the queue and the print reach their author', () => {
     hub.notifier.queueChanged(operator.id);
     assert.deepEqual([hub.types('member'), hub.types('admin').includes('queue.moved')], [['queue.next'], true]);
 
-    hub.printed = crypto.createHash('sha256').update(sliced).digest('hex');
-    hub.update(printing(5)); // the very file that was approved
+    hub.printed = part.fileSha256;
+    hub.update(printing(5));
+    const [job] = hub.jobs.list();
+    const suggestion = hub.attempts.ofJob(job.id);
+    assert.equal(suggestion.certainty, 'suggested');
+    assert.equal(hub.find('member', 'request.print'), undefined);
+    hub.attempts.link(job, { to: 'request', request: part.id, version: 1, revision: suggestion.revision, reason: 'Operator confirmed the request' }, operator.id);
+    hub.notifier.requestAssigned(job);
     assert.equal(hub.find('member', 'request.print').params.outcome, 'printing');
     hub.update({ status: 'completed' });
     assert.equal(hub.find('member', 'request.print').params.outcome, 'completed');

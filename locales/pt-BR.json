@@ -1957,5 +1957,18 @@
   "Checking file": "Verificando arquivo",
   "Auto-leveling": "Nivelamento automático",
   "Details": "Detalhes",
-  "Close details": "Fechar detalhes"
+  "Close details": "Fechar detalhes",
+  "Print attempt": "Tentativa de impressão",
+  "External print": "Impressão externa",
+  "Possible match": "Correspondência possível",
+  "Assign print to": "Atribuir impressão a",
+  "Confirm assignment": "Confirmar atribuição",
+  "Reconciled usage": "Consumo conciliado",
+  "Estimated usage": "Consumo estimado",
+  "ambiguous": "Ambígua",
+  "confirmed": "Confirmada",
+  "suggested": "Sugerida",
+  "external": "Externa",
+  "Unassigned": "Sem atribuição",
+  "Choose": "Escolher"
 }

@@ -6,6 +6,8 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **Print attempts in job history.** Review which request and version a print
+  belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Home Assistant in Settings.** Settings → Home Assistant connects to the
   broker, tests it and shows the connection, without restarting the hub. It has
   its own permission, **Manage Home Assistant**. Variables on the container still

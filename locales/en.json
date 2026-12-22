@@ -1686,5 +1686,18 @@
   "Checking file": "Checking file",
   "Auto-leveling": "Auto-leveling",
   "Details": "Details",
-  "Close details": "Close details"
+  "Close details": "Close details",
+  "Print attempt": "Print attempt",
+  "External print": "External print",
+  "Possible match": "Possible match",
+  "Assign print to": "Assign print to",
+  "Confirm assignment": "Confirm assignment",
+  "Reconciled usage": "Reconciled usage",
+  "Estimated usage": "Estimated usage",
+  "ambiguous": "ambiguous",
+  "confirmed": "confirmed",
+  "suggested": "suggested",
+  "external": "external",
+  "Unassigned": "Unassigned",
+  "Choose": "Choose"
 }

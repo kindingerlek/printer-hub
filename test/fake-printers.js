@@ -18,7 +18,7 @@ function listen(handler, port = 0) {
 
 // ---- Moonraker -----------------------------------------------------------------
 
-async function fakeMoonraker({ apiKey, port } = {}) {
+async function fakeMoonraker({ apiKey, port, startDuration = 900 } = {}) {
   const p = {
     state: 'standby', filename: '', progress: 0, duration: 0, light: 0,
     ext: { temperature: 24, target: 0 }, bed: { temperature: 23, target: 0 },
@@ -49,7 +49,7 @@ async function fakeMoonraker({ apiKey, port } = {}) {
         return ok(p.files);
       case '/server/files/timelapse/timelapse_cube_202610311200.mp4': res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end('MP4!');
       case '/server/webcams/list': return ok({ webcams: [{ name: 'cam', enabled: true, stream_url: '/webcam/?action=stream', snapshot_url: '/webcam/?action=snapshot' }] });
-      case '/printer/print/start': Object.assign(p, { state: 'printing', filename: url.searchParams.get('filename'), progress: 0.25, duration: 900 }); return ok('ok');
+      case '/printer/print/start': Object.assign(p, { state: 'printing', filename: url.searchParams.get('filename'), progress: 0.25, duration: startDuration }); return ok('ok');
       case '/printer/print/pause': p.state = 'paused'; return ok('ok');
       case '/printer/print/resume': p.state = 'printing'; return ok('ok');
       case '/printer/print/cancel': p.state = 'cancelled'; return ok('ok');

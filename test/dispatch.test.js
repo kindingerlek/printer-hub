@@ -91,6 +91,7 @@ test('no answer keeps the printer taken until the print is seen or someone check
     // Idle, or busy with something else, says nothing about it.
     hub.dispatch.observe({ id: 'p', online: true, status: 'idle' }, null, Date.now() + 3600e3);
     hub.dispatch.observe({ id: 'p', online: true, status: 'printing', job: { file: 'other.gcode' } });
+    assert.equal(hub.dispatch.opened(jobOf('older', { startedAt: row.sentAt - 2000 })), null);
     assert.equal(hub.dispatch.opened(jobOf('late', { startedAt: Date.now() + LIMITS.after + 1000 })), null);
     assert.equal(hub.dispatch.active('p').state, 'uncertain');
 
@@ -243,7 +244,7 @@ test('version 22, and a 24 that missed this table, both reach the current schema
 
 // `mode` decides how the printer answers a start; `uploads` keeps what it was sent.
 async function klipper() {
-  const fake = await fakeMoonraker();
+  const fake = await fakeMoonraker({ startDuration: 0 });
   const [answer] = fake.server.listeners('request');
   fake.server.removeAllListeners('request');
   Object.assign(fake, { mode: 'ok', starts: 0, uploads: [] });

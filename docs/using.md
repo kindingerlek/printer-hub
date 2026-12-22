@@ -409,3 +409,7 @@ requester is told when the print is assigned to the request under **Spools**.
 You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
 with a trusted certificate, and the hub needs to reach the browser's push service
 on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
+
+### Reviewing a print attempt
+
+In the job log, open **Print attempt** to see the outcome, responsible user and filament usage by roll. A possible match requires confirmation. Choose the approved request version, a user, or **External print**, enter the reason and confirm the assignment. Members with inventory reconciliation permission can review a finished print, enter the grams for each roll and explain adjustments. Leave unused rolls blank. A recorded zero means the roll used zero grams.
