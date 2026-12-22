@@ -250,15 +250,17 @@ export function ThermalPanel({
   printer,
   send,
   readOnly,
+  locked = false,
   speedReadOnly = readOnly,
 }: {
   printer: ControlPrinter;
   send: Send;
   readOnly: boolean;
+  locked?: boolean;
   speedReadOnly?: boolean;
 }) {
   const ctl = printer.capabilities?.control || {},
-    disabled = !printer.online || readOnly,
+    disabled = locked || !printer.online || readOnly,
     heaters = ctl.temps || [],
     limits = ctl.limits || { nozzle: 300, bed: 110 },
     fans = { part: printer.fans?.part ?? null, ...printer.fans };
@@ -350,7 +352,7 @@ export function ThermalPanel({
             />
           ))}
       </div>
-      <Speed printer={printer} disabled={!printer.online || speedReadOnly} send={send} />
+      <Speed printer={printer} disabled={locked || !printer.online || speedReadOnly} send={send} />
     </section>
   );
 }

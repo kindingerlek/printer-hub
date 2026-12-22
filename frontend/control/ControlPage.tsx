@@ -41,16 +41,45 @@ function ControlView({
     [over, setOver] = useState(false),
     [message, setMessage] = useState(''),
     [bad, setBad] = useState(false),
-    [lightBusy, setLightBusy] = useState(false);
+    [lightBusy, setLightBusy] = useState(false),
+    [unlocked, setUnlocked] = useState(false);
   const canUpload = may('print:start') && may('library:upload'),
     canControl = may('print:control'),
     ctl = printer.capabilities?.control || {},
     job = printer.job,
     status = printer.status,
     busy = busyStatuses.includes(status),
+    locked = busy && !unlocked,
     prep = status === 'preparing' && job,
     remaining = job && busy ? job.remaining || (prep ? job.estimate : null) : null,
     approximate = prep && !job?.remaining ? '~' : '';
+  useEffect(() => setUnlocked(false), [busy, job?.file, printer.online]);
+  useEffect(() => {
+    const panel = root.current;
+    if (!unlocked || !panel) return;
+
+    const timeoutMs = 60_000;
+    let deadline = Date.now() + timeoutMs;
+    let timer = window.setTimeout(() => setUnlocked(false), timeoutMs);
+    const recordActivity = (event: Event) => {
+      // Background tabs can deliver an expired timer after the next input.
+      if (Date.now() >= deadline) {
+        event.stopImmediatePropagation();
+        if (event.cancelable) event.preventDefault();
+        setUnlocked(false);
+        return;
+      }
+      deadline = Date.now() + timeoutMs;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setUnlocked(false), timeoutMs);
+    };
+    const events = ['pointerdown', 'click', 'keydown', 'input', 'wheel'];
+    for (const event of events) panel.addEventListener(event, recordActivity, true);
+    return () => {
+      window.clearTimeout(timer);
+      for (const event of events) panel.removeEventListener(event, recordActivity, true);
+    };
+  }, [unlocked]);
   useEffect(() => {
     const el = root.current;
     if (el) window.ControlBridge.attach(el, printer.id);
@@ -71,7 +100,7 @@ function ControlView({
   };
   const send: Send = (body, label) => run('control', body, label);
   const upload = async (file?: File) => {
-    if (!file || !canUpload || uploading) return;
+    if (!file || !canUpload || uploading || (locked && uploadMode === 'print')) return;
     setUploading(true);
     try {
       await window.PrinterFilesBridge.uploadToPrinter(file, printer.id, {
@@ -110,6 +139,7 @@ function ControlView({
                     key={mode}
                     type="button"
                     role="radio"
+                    disabled={locked && mode === 'print'}
                     aria-checked={uploadMode === mode}
                     onClick={() => setUploadMode(mode)}
                   >
@@ -138,7 +168,7 @@ function ControlView({
                   type="file"
                   accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
                   hidden
-                  disabled={uploading}
+                  disabled={uploading || (locked && uploadMode === 'print')}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
@@ -227,11 +257,25 @@ function ControlView({
             </div>
           </dl>
           <div className="actions" id="ctl-actions">
+            {busy && printer.online && (canControl || may('print:cancel') || may('printers:heat') || canUpload) && (
+              <button
+                className="switch"
+                type="button"
+                role="switch"
+                aria-checked={unlocked}
+                onClick={() => setUnlocked((value) => !value)}
+              >
+                <span className="switch-track" aria-hidden="true" />
+                {i18n.t('Enable sensitive controls')}
+              </button>
+            )}
             {canControl && printer.online && ['printing', 'heating'].includes(status) && (
-              <Button onClick={() => void run('pause')}>{i18n.t('Pause')}</Button>
+              <Button disabled={locked} onClick={() => void run('pause')}>
+                {i18n.t('Pause')}
+              </Button>
             )}
             {canControl && printer.online && status === 'paused' && (
-              <Button variant="primary" onClick={() => void run('resume')}>
+              <Button disabled={locked} variant="primary" onClick={() => void run('resume')}>
                 {i18n.t('Resume')}
               </Button>
             )}
@@ -240,6 +284,7 @@ function ControlView({
               ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
                 <Button
                   variant="danger"
+                  disabled={locked}
                   onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
                 >
                   {i18n.t('Cancel')}
@@ -296,7 +341,13 @@ function ControlView({
       </div>
       <div className="ctl-bottom">
         {may('printers:move') && <MotionPanel printer={printer} send={send} readOnly={false} />}
-        <ThermalPanel printer={printer} send={send} readOnly={!may('printers:heat')} speedReadOnly={!canControl} />
+        <ThermalPanel
+          printer={printer}
+          send={send}
+          readOnly={!may('printers:heat')}
+          locked={locked}
+          speedReadOnly={!canControl}
+        />
         {may('spools:view') && (
           <FilamentPanel
             printer={printer}
