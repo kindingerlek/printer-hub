@@ -74,7 +74,7 @@ function useFullscreen(root: RefObject<HTMLElement | null>) {
   return full;
 }
 
-type Layout = 'wide' | 'short' | 'tall';
+type Layout = 'wide' | 'short' | 'tall' | 'inline'; // inline: on the page, not fullscreen
 type Stage = HTMLElement & { stage?: number | null; crop?: { w: number; h: number } | null };
 declare global {
   interface Window {
@@ -146,7 +146,8 @@ function useControls(root: RefObject<HTMLElement | null>, on: boolean, layout: L
   const [touch, setTouch] = useState({ on: false, open: false, details: false, held: false, at: 0 });
   const [away, setAway] = useState(false); // upright: everything is showing until a tap
   const tall = layout === 'tall',
-    short = layout === 'short';
+    short = layout === 'short',
+    inline = layout === 'inline';
   useEffect(() => {
     const cam = root.current?.parentElement;
     if (!on || !cam) return;
@@ -158,8 +159,8 @@ function useControls(root: RefObject<HTMLElement | null>, on: boolean, layout: L
       setTouch((old) => (old.on ? { on: false, open: false, details: false, held: false, at: 0 } : old));
       const box = cam.getBoundingClientRect();
       // The corner belongs to the edge the mouse came from, so all of the panel can be reached.
-      const bottom = event.clientY > box.bottom - BOTTOM;
-      open = event.clientX > box.right - (open ? PANEL : SIDE) && (open || !bottom);
+      const bottom = event.clientY > box.bottom - (inline ? Math.min(BOTTOM, box.height * 0.45) : BOTTOM);
+      open = !inline && event.clientX > box.right - (open ? PANEL : SIDE) && (open || !bottom);
       set(bottom && !open, open);
     };
     const leave = (event: PointerEvent) => {
@@ -206,7 +207,7 @@ function useControls(root: RefObject<HTMLElement | null>, on: boolean, layout: L
       set(false, false);
       setAway(false);
     };
-  }, [on, tall, short]);
+  }, [on, tall, short, inline]);
   useEffect(() => {
     if (!on) setTouch({ on: false, open: false, details: false, held: false, at: 0 });
   }, [on]);
@@ -447,7 +448,7 @@ function TimelineBar({
   setHover: (hover: Hover) => void;
 }) {
   const progress = printer.job?.progress || 0,
-    width = layout === 'short' ? WIDE_CARD : CARD;
+    width = layout === 'short' || layout === 'inline' ? WIDE_CARD : CARD;
   const follow = (event: ReactPointerEvent<HTMLElement>) => {
     const track = event.currentTarget;
     if (event.type === 'pointerdown' && event.pointerType !== 'mouse') track.setPointerCapture(event.pointerId);
@@ -480,7 +481,8 @@ function TimelineBar({
           </div>
         )}
       </div>
-      {layout !== 'tall' && !(layout === 'short' && controls.panel) && (
+      {/* On the page, the printer's own panel already says this. */}
+      {layout !== 'tall' && layout !== 'inline' && !(layout === 'short' && controls.panel) && (
         <div className="cam-foot">
           <p className="cam-summary">
             <span>
@@ -668,13 +670,16 @@ export function LayerPanel({
 
 // Over a camera in fullscreen: the print's timeline at the bottom edge and the
 // current layer at the right one. On an upright phone, below the picture.
-export function CameraOverlay({ printer }: { printer: OverlayPrinter }) {
+// With `inline`, the timeline also works outside fullscreen, with or without a picture.
+export function CameraOverlay({ printer, inline = false }: { printer: OverlayPrinter; inline?: boolean }) {
   const root = useRef<HTMLDivElement>(null),
     full = useFullscreen(root),
-    on = full && printer.online && !!printer.job && busyStatuses.includes(printer.status),
-    { layout, stage } = useLayout(root, on),
+    on = (full || inline) && printer.online && !!printer.job && busyStatuses.includes(printer.status),
+    { layout: fullLayout, stage } = useLayout(root, on && full),
+    layout: Layout = full ? fullLayout : 'inline',
     controls = useControls(root, on, layout),
-    info = useLayers(printer.id, on, printer.job),
+    // On the page, the layers are only worth asking for (and drawing) once the bar is up.
+    info = useLayers(printer.id, on && (full || controls.bar), printer.job),
     spools = useSpools(),
     [hover, setHover] = useState<Hover>(null);
   const tall = layout === 'tall';
@@ -721,16 +726,18 @@ export function CameraOverlay({ printer }: { printer: OverlayPrinter }) {
             hover={hover}
             setHover={setHover}
           />
-          <LayerPanel
-            printer={printer}
-            info={info}
-            line={line}
-            spools={spools}
-            now={now}
-            layout={layout}
-            shown={controls.panel}
-            close={docked && controls.touch ? controls.toggleDetails : undefined}
-          />
+          {full && (
+            <LayerPanel
+              printer={printer}
+              info={info}
+              line={line}
+              spools={spools}
+              now={now}
+              layout={layout}
+              shown={controls.panel}
+              close={docked && controls.touch ? controls.toggleDetails : undefined}
+            />
+          )}
         </>
       )}
     </div>

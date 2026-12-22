@@ -42,7 +42,9 @@ the app's top bar.
   right edge shows the current layer, times, temperatures and filament. The
   pictures are made from the G-code when a print starts and deleted when it ends.
   On phones it has a layout of its own, upright and on its side, and works by
-  touch. See [Using the hub](docs/using.md#fullscreen-camera).
+  touch. The progress bar is also on the control page's camera without going
+  fullscreen, even when there is no picture. See
+  [Using the hub](docs/using.md#fullscreen-camera).
 - **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
   event, on the bell and in push, and archives the ones already there.
 - **Reload camera.** A button below **No camera** connects to the camera again.

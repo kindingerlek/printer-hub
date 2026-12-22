@@ -322,9 +322,12 @@ body.cam-window-full { overflow: hidden; }
 .cam-info:is([data-touch], [data-layout="tall"]) .cam-rail { height: 7px; }
 .cam-info[data-touch] .cam-timeline { padding-bottom: 20px; }
 .cam-info:is([data-touch], [data-layout="tall"], [data-layout="short"]) .cam-glass { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); background: rgb(22 25 30 / 0.72); }
+/* On the page there is less height: the picture goes beside the text. */
+.cam-info[data-layout="inline"] .cam-timeline { padding: 32px 16px 4px; pointer-events: none; } /* "Reload camera" can be behind it */
+.cam-info[data-layout="inline"] .cam-timeline.shown .cam-track { pointer-events: auto; }
 /* A phone on its side. */
-.cam-info[data-layout="short"] .cam-card { display: flex; gap: 12px; align-items: center; }
-.cam-info:is([data-layout="short"], [data-layout="tall"]) :is(.cam-card, .cam-slot) .cam-layer-picture { flex: none; width: 116px; margin: 0; font-size: 11px; text-align: center; }
+.cam-info:is([data-layout="short"], [data-layout="inline"]) .cam-card { display: flex; gap: 12px; align-items: center; }
+.cam-info:is([data-layout="short"], [data-layout="tall"], [data-layout="inline"]) :is(.cam-card, .cam-slot) .cam-layer-picture { flex: none; width: 116px; margin: 0; font-size: 11px; text-align: center; }
 .cam-card-text { flex: 1; min-width: 0; }
 /* Details take the whole side, and only the line of the timeline stays next to them. */
 .cam:has(.cam-info[data-docked]), .cam-info[data-layout="short"] { --dock: min(300px, 45%); }

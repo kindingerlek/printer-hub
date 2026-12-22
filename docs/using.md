@@ -49,7 +49,9 @@ that printer:
 
 - **Files:** upload only, or upload & print (models go to the slicer).
   Browse printer files.
-- **Camera** at full size, with a fullscreen button.
+- **Camera** at full size, with a fullscreen button. During a print, move the mouse
+  to its bottom edge (or tap it) for the same progress bar as in
+  [fullscreen](#fullscreen-camera). It works without a camera too.
 - **Crop** (admins; hover over the camera): show only part of the camera
   image, e.g. just the build plate. Drag a box over the full frame and
   **Save**; **Full frame** removes the crop. The crop is applied in the
