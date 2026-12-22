@@ -14,7 +14,8 @@ import { StatementPage } from './finance/StatementPage';
 import { SpoolDialog, type InventorySpool } from './spools/SpoolDialog';
 import { FilamentDetails } from './spools/FilamentDetails';
 import { FilamentInventory } from './spools/FilamentInventory';
-import { SpoolDetails } from './spools/SpoolDetails';
+import { SpoolDetails, SpoolStock } from './spools/SpoolDetails';
+import { SpoolsPage } from './spools/SpoolsPage';
 import { ExpenseDialog, parseAmount } from './finance/ExpenseDialog';
 export { parseAmount };
 import { Panel } from './components/Panel';
@@ -386,6 +387,10 @@ export function renderSlotProblem(material: string | null, ready: boolean, repor
     />
   );
 }
+
+export { reserveShares } from './spools/SpoolReserves';
+export const renderSpoolStock = (spool: InventorySpool) => renderToStaticMarkup(<SpoolStock spool={spool} />);
+export const renderSpoolsPage = () => renderToStaticMarkup(<SpoolsPage />);
 
 export function renderStatementControls(users: User[]) {
   return {

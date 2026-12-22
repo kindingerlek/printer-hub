@@ -441,7 +441,16 @@ test('print requests keep files private and decisions bind to the submitted vers
 });
 
 test('spool accounts restrict registration and expose only the member’s own reserves', async () => {
-  const hub = await startHub();
+  const roll = (id, archived = false) => ({
+    id, archived, price: 99, location: 'Shelf', comment: 'private note', initial_weight: 1000, remaining_weight: 900,
+    filament: { id: 3, name: 'Ocean', material: 'PLA', vendor: { id: 1, name: 'Example', comment: 'private note' } },
+  });
+  const inventory = require('node:http').createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(req.url.startsWith('/api/v1/spool') ? [roll(1), roll(2), roll(3, true)] : []));
+  });
+  await new Promise((resolve) => inventory.listen(0, '127.0.0.1', resolve));
+  const hub = await startHub({ env: { SPOOLMAN_URL: `http://127.0.0.1:${inventory.address().port}` } });
   try {
     const users = [];
     for (const username of ['owner-a', 'owner-b']) {
@@ -490,7 +499,13 @@ test('spool accounts restrict registration and expose only the member’s own re
     assert.equal(report.reserves[0].ownerName, 'owner-a');
     assert.equal(report.reserves[0].remaining, 500000);
     assert.equal(JSON.stringify(report).includes(users[1].id), false);
+    const rolls = await hub.call(url + '/spools', { cookie });
+    assert.equal(rolls.status, 200);
+    assert.deepEqual(rolls.data.spools.map((r) => r.id), [1]);
+    assert.doesNotMatch(JSON.stringify(rolls.data), /private note|Shelf|price/);
+    assert.equal((await hub.call(url + '/spools')).status, 401);
   } finally {
+    inventory.close();
     hub.stop();
   }
 });

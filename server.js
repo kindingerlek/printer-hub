@@ -20,6 +20,7 @@ const { Spoolman, describePurchase } = require('./lib/spoolman');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
+const { spoolOutline } = require('./lib/spool-accounts');
 const { PrintRequests } = require('./lib/print-requests');
 const { RequestCosts } = require('./lib/request-costs');
 const { Attempts } = require('./lib/attempts');
@@ -2156,14 +2157,20 @@ async function handle(req, res) {
       }
     }
   }
+  // The rolls behind what someone may see of the costs, without the rest of the inventory.
+  if (parts[1] === 'spool-accounts' && parts[2] === 'spools' && parts.length === 3 && req.method === 'GET') {
+    if (!spoolman.url) return json(res, 200, { configured: false, spools: [] });
+    const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
+    try {
+      const spools = (await spoolman.list()).filter((s) => !s.archived && seen.has(s.id)).map(spoolOutline);
+      return json(res, 200, { configured: true, spools });
+    } catch {
+      return json(res, 503, { error: 'Spoolman is unavailable' });
+    }
+  }
   if (parts[1] === 'spool-accounts' && parts.length === 2) {
     if (req.method === 'GET') {
       const result = expenses.spools.report(costViewer, memberName);
-      if (!allCosts && can(user, 'costs:expenses'))
-        result.spoolIds = expenses.db
-          .prepare('SELECT DISTINCT spool FROM spool_reserves ORDER BY spool')
-          .all()
-          .map((r) => r.spool);
       // Pending usage and request titles are only for the person assigning them.
       if (can(user, 'costs:assets')) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));

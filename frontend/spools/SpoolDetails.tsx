@@ -9,8 +9,9 @@ import { formatMoney } from '../currency';
 import i18n from '../i18n';
 import { SpoolDialog, spoolFields, type InventorySpool } from './SpoolDialog';
 import type { Report } from './SpoolsPage';
+import { SpoolReserves } from './SpoolReserves';
 
-type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'>;
+type Figures = Pick<Report, 'reserves' | 'totals' | 'expenses' | 'contributions'> & Partial<Pick<Report, 'usage'>>;
 const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 4 });
 
 type ContributionProps = { spool: InventorySpool; report: Figures; users: User[]; reload: () => void };
@@ -92,6 +93,32 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
   );
 }
 
+// What is left of a spool, for the line with its name.
+export function SpoolStock({ spool }: { spool: InventorySpool }) {
+  const initial = spool.initial_weight ?? spool.filament.weight;
+  const remaining = spool.remaining_weight;
+  return (
+    <div className="spool-stock">
+      {initial != null && initial > 0 && remaining != null && (
+        <progress aria-label={i18n.t('Remaining weight (g)')} value={remaining} max={initial} />
+      )}
+      <span>
+        {remaining != null ? number(remaining) : '—'}
+        {initial != null && ' / ' + number(initial)} g
+      </span>
+    </div>
+  );
+}
+
+// For people who don't manage the inventory, and for spools that left it.
+export function SpoolSummary({ id, report, addExpense }: { id: number; report: Figures; addExpense?: () => void }) {
+  return (
+    <section id="spool-details" className="filament-panel" aria-label={i18n.t('Spool details') + ' #' + id}>
+      <SpoolReserves id={id} report={report} addExpense={addExpense} />
+    </section>
+  );
+}
+
 export function SpoolDetails({
   spool,
   report,
@@ -99,7 +126,9 @@ export function SpoolDetails({
   users,
   buyers = users,
   reload,
+  addExpense,
 }: ContributionProps & {
+  addExpense?: () => void;
   buyers?: User[];
   saved: (updated: InventorySpool) => void;
 }) {
@@ -142,16 +171,7 @@ export function SpoolDetails({
           </strong>
         </div>
       </div>
-      <div className="filament-stock">
-        <span>{i18n.t('Remaining weight (g)')}</span>
-        <strong>
-          {remaining != null ? number(remaining) : '—'}
-          {initial != null && ' / ' + number(initial)} g
-        </strong>
-        {initial != null && initial > 0 && remaining != null && (
-          <progress aria-label={i18n.t('Remaining weight (g)')} value={remaining} max={initial} />
-        )}
-      </div>
+      <SpoolReserves id={spool.id} report={report} addExpense={addExpense} />
       <dl className="filament-properties">
         {fields.map(([key, label, type, value]) => (
           <div key={key} className={key === 'comment' ? 'filament-wide' : ''}>

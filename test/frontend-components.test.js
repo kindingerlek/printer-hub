@@ -755,27 +755,28 @@ test('shared expense values are entered in currency units with exact cents', () 
 });
 
 test('spool details show filament data, distinguish empty stock and omit missing fields', () => {
-  const { renderSpoolDetails } = componentModule.exports;
+  const { renderSpoolDetails, renderSpoolStock } = componentModule.exports;
   const spool = { id: 42, filament: { id: 7, name: 'Ocean', material: 'PLA', diameter: 1.75, weight: 750 } };
   const empty = renderSpoolDetails({ ...spool, remaining_weight: 0 });
   assert.match(empty, /<section id="spool-details"/);
   assert.doesNotMatch(empty, /<dialog/);
   assert.doesNotMatch(empty, /Ocean|Diameter|Density|Manufacturer|type="color"/);
-  assert.match(empty, /0 \/ 750 g/);
+  assert.doesNotMatch(empty, /<progress/); // the stock is on the line with the spool's name
+  assert.match(renderSpoolStock({ ...spool, remaining_weight: 0 }), /<progress[^>]+value="0" max="750".*0 \/ 750 g/);
   assert.match(empty, /Edit · Location/);
   assert.equal((empty.match(/<form hidden="" class="filament-editor"/g) || []).length, 9);
   assert.match(empty, /<input[^>]+aria-label="Location"[^>]+disabled/);
   assert.match(empty, /filament-costs-heading.*Add contributions/);
   assert.match(empty, /No contributions or spending yet/);
   assert.doesNotMatch(empty, /undefined/);
-  assert.doesNotMatch(renderSpoolDetails(spool), /<progress/);
+  assert.doesNotMatch(renderSpoolStock(spool), /<progress/);
 });
 
 test('spool details separate contributions from material and shared costs for this spool only', () => {
   const html = componentModule.exports.renderSpoolDetails(
     { id: 2, filament: { id: 7, name: 'Ocean' } },
     {
-      reserves: [{ spool: 2, owner: 'a', ownerName: 'Alice', paid: 5000 }],
+      reserves: [{ spool: 2, owner: 'a', ownerName: 'Alice', paid: 5000, initial: 500000, remaining: 475000 }],
       totals: [{ spool: 2, consumer: 'a', consumerName: 'Alice', mg: 25000, cents: 125 }],
       expenses: [
         { spool: 2, member: 'a', memberName: 'Alice', cents: 250 },
@@ -839,8 +840,8 @@ test('additional spool contributions are entered inline without repeating the pu
 test('purchase summary keeps recorded buyers, purchase price and contributions distinct', () => {
   const { renderSpoolDetails } = componentModule.exports;
   const spool = { id: 8, filament: { id: 2 }, price: 45, buyers: [{ id: 'a', username: 'Alice' }, { id: 'b', username: 'Bruno' }] };
-  const report = { reserves: [{ spool: 8, owner: 'c', ownerName: 'Carol', paid: 1500 }], totals: [] };
-  const summary = renderSpoolDetails(spool, report).split('filament-stock')[0];
+  const report = { reserves: [{ spool: 8, owner: 'c', ownerName: 'Carol', paid: 1500, initial: 9000, remaining: 9000 }], totals: [] };
+  const summary = renderSpoolDetails(spool, report).split('spool-reserves')[0];
   assert.match(summary, /Who bought it.*class="person-label".*Alice.*class="person-label".*Bruno.*Amount paid.*45,00.*Total contributions.*15,00/);
   assert.doesNotMatch(summary, /Carol/);
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
@@ -1323,4 +1324,58 @@ test('messages about closing and stopping prints are translated', () => {
   assert.ok(messages.length >= 8, String(messages.length));
   for (const text of [...messages, 'You can only stop your own prints', 'Another print is running now. Check it and try again.'])
     assert.ok(pt[text] && en[text], text);
+});
+
+test('the spools page opens the tab in the address, among those the person may see', () => {
+  const before = { window: global.window, location: global.location };
+  const render = (hash, role) => {
+    global.location = { hash };
+    return signedIn(role, () => componentModule.exports.renderSpoolsPage());
+  };
+  try {
+    const first = render('#spools', 'admin');
+    assert.match(first, /href="#spools\/filaments" aria-current="page"/);
+    for (const tab of ['filaments', 'usage', 'expenses']) {
+      const html = render('#spools/' + tab, 'admin');
+      assert.match(html, new RegExp(`href="#spools/${tab}" aria-current="page"`));
+      assert.equal(html.match(/aria-current/g).length, 1);
+    }
+    const viewer = render('#spools/reserves', 'viewer');
+    assert.match(viewer, /href="#spools\/filaments" aria-current="page"/);
+    assert.doesNotMatch(viewer, /#spools\/reserves|Register spool/);
+  } finally {
+    global.window = before.window;
+    global.location = before.location;
+    if (before.window === undefined) delete global.window;
+    if (before.location === undefined) delete global.location;
+  }
+});
+
+test('spool reserves split each owner into balance, own use and what others printed', () => {
+  const { reserveShares, renderSpoolDetails } = componentModule.exports;
+  const owner = (id, name, remaining, spool = 5) => ({ spool, owner: id, ownerName: name, paid: 100, initial: 500000, remaining });
+  const use = (consumer, name, from, mg, spool = 5) => ({ spool, owner: from, consumer, consumerName: name, mg });
+  const report = {
+    reserves: [owner('a', 'Alice', 10000), owner('b', 'Bruno', 400000), owner('d', 'Dora', 0), owner('z', 'Zoe', 9000, 6)],
+    totals: [],
+    usage: [
+      use('b', 'Bruno', 'b', 60000),
+      use('c', 'Caio', 'b', 30000), // has no reserve of their own
+      use('c', 'Caio', 'b', 5000),
+      use('a', 'Alice', 'b', 5000),
+      use('b', 'Bruno', 'b', 7000, 6),
+    ],
+  };
+  const shares = reserveShares(5, report);
+  assert.deepEqual(shares.map((s) => [s.owner, s.remaining, s.own, s.taken, s.total]), [
+    ['b', 400000, 60000, 40000, 500000],
+    ['a', 10000, 0, 0, 10000],
+    ['d', 0, 0, 0, 0],
+  ]);
+  assert.deepEqual(Array.from(shares[0].others.values()), [{ name: 'Caio', mg: 35000 }, { name: 'Alice', mg: 5000 }]);
+  const html = renderSpoolDetails({ id: 5, filament: { id: 1 } }, report);
+  assert.match(html, /Filament reserves · 410 g/);
+  assert.match(html, /flex-grow:500000.*Bruno.*400 g.*−60 g own prints.*−40 g others’ prints.*flex-grow:10000.*Alice.*10 g/);
+  assert.match(html, /No balance: Dora/);
+  assert.doesNotMatch(html, /Zoe|NaN/);
 });
