@@ -27,6 +27,7 @@ const { FilamentTelemetry } = require('./lib/filament-telemetry');
 const { SpoolDebits } = require('./lib/spool-debits');
 const { AutoUsage } = require('./lib/auto-usage');
 const { readUsage, stoppedUsage } = require('./lib/gcode-usage');
+const { LayerPreviews } = require('./lib/layer-preview');
 const { PermissionAudit } = require('./lib/permission-audit');
 const { Maintenance, MAX_FILE_BYTES } = require('./lib/maintenance');
 const recurrence = require('./lib/recurrence');
@@ -123,6 +124,23 @@ const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.u
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
+// The library's copy of the file a job prints, in the version it started with.
+function jobFile(job) {
+  const ref = job.libraryFile;
+  const item = ref ? library.at(library.get(ref.id), ref.version) : library.findByName(job.file);
+  return item && item.kind !== 'model' ? item : null;
+}
+const layerPreviews = new LayerPreviews(dataDir, {
+  libraryFile(job) {
+    try {
+      const item = jobFile(job);
+      const file = item && library.filePath(item);
+      return file && fs.existsSync(file) ? { file, name: item.name } : null;
+    } catch {
+      return null; // deleted since
+    }
+  },
+});
 const maintenance = new Maintenance(expenses, dataDir, (id) =>
   jobs.jobs.reduce((sum, j) => (j.printerId === id && !j.manual ? sum + (j.printSeconds || 0) : sum), 0)
 );
@@ -423,6 +441,11 @@ function onPrinterUpdate(state) {
   }
   const driver = printers.get(state.id);
   if (driver) {
+    try {
+      layerPreviews.observe(driver, jobs.openJob(state.id));
+    } catch (err) {
+      console.error('Could not follow the layers:', err.message);
+    }
     timelapses.observe(driver, state);
     tell(() => notifier.observe(state));
     tell(() => homeActions.observe(state));
@@ -491,6 +514,7 @@ async function testPrinter(cfg) {
   }
 }
 
+layerPreviews.tidy(jobs.jobs.filter((j) => j.outcome === 'printing').map((j) => j.id));
 for (const cfg of printerStore.all()) attach(cfg);
 // True when two printer configs differ only in hub-side settings (camera crop,
 // timelapses) that don't need the printer reconnected.
@@ -509,6 +533,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
     return;
   }
   if (removed) homeActions.forget(removed);
+  if (removed) layerPreviews.drop(removed);
   if (removed || updated) await detach(removed || updated.id);
   if (added || updated) attach(added || updated);
   broadcast('printers', snapshot());
@@ -595,9 +620,8 @@ function measureStop(job) {
           if (job.step === 'heating' && !job.layer && (job.progress || 0) < 1)
             return jobs.setStopUsage(job.id, job.filamentPlan.map(({ slot }) => ({ slot, grams: 0 })));
           if (!job.layer) return;
-          const ref = job.libraryFile;
-          const item = ref ? library.at(library.get(ref.id), ref.version) : library.findByName(job.file);
-          if (!item || item.kind === 'model') return;
+          const item = jobFile(job);
+          if (!item) return;
           const usage = await readUsage(library.filePath(item), job.layer, job.totalLayers);
           if (usage) jobs.setStopUsage(job.id, stoppedUsage(job.filamentPlan, usage));
         } catch (err) {
@@ -607,6 +631,19 @@ function measureStop(job) {
     );
   }
   return measuring.get(key);
+}
+
+// The running print by layer, for the camera in fullscreen.
+function layersOf(printer) {
+  const { id, job: now } = printer.state;
+  const job = jobs.openJob(id);
+  if (!job) return { job: null };
+  return {
+    ...(layerPreviews.view(id, now?.totalLayers) || { job: job.id, status: 'none', plan: null, frames: 0, done: 0, times: [] }),
+    startedAt: job.startedAt,
+    grams: library.findByName(job.file)?.grams ?? now?.grams ?? null,
+    filament: job.filamentPlan || [],
+  };
 }
 
 const planning = new Set();
@@ -2705,6 +2742,11 @@ async function handle(req, res) {
         if (own) return sendThumb(res, own);
         return json(res, 404, { error: 'No preview' });
       }
+      if (resource === 'layers' && parts[4]) {
+        const file = layerPreviews.framePath(printer.state.id, url.searchParams.get('job'), parts[4]);
+        return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
+      }
+      if (resource === 'layers') return json(res, 200, layersOf(printer));
       if (resource === 'files') return json(res, 200, await printer.listFiles());
       if (resource === 'print-options')
         return json(res, 200, await printOptionsWithRolls(printer, String(url.searchParams.get('file') || '')));

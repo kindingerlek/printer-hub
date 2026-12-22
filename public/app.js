@@ -47,13 +47,17 @@ function layoutCrop(cam) {
   const crop = cam.crop;
   const sw = media.naturalWidth || media.videoWidth, sh = media.naturalHeight || media.videoHeight;
   if (!crop || !sw || !sh) { media.removeAttribute('style'); return; }
-  const cw = cam.clientWidth, ch = cam.clientHeight;
+  // On an upright phone the picture only gets the top of the screen (CameraOverlay).
+  const cw = cam.clientWidth, ch = cam.stage || cam.clientHeight;
   const k = Math.min(cw / (crop.w * sw), ch / (crop.h * sh));
   Object.assign(media.style, {
     position: 'absolute', maxWidth: 'none', objectFit: 'fill',
     width: `${sw * k}px`, height: `${sh * k}px`,
     left: `${(cw - crop.w * sw * k) / 2 - crop.x * sw * k}px`,
     top: `${(ch - crop.h * sh * k) / 2 - crop.y * sh * k}px`,
+    // The box doesn't clip it there, so cut away what's outside the crop.
+    clipPath: cam.stage
+      ? `inset(${crop.y * 100}% ${(1 - crop.x - crop.w) * 100}% ${(1 - crop.y - crop.h) * 100}% ${crop.x * 100}%)` : '',
   });
 }
 

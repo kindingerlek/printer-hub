@@ -17,6 +17,13 @@ the app's top bar.
   print ends and the nozzle cools. New permissions: turn on, turn off idle, turn
   off during a print (admins only by default) and run automations. See
   [Home Assistant](docs/home-assistant.md#power-and-automation-buttons).
+- **Print timeline on the fullscreen camera.** Move the mouse to the bottom edge
+  for a progress bar: hovering over it shows the part as it is at that layer,
+  with the material used by then and when the layer was, or will be, printed. The
+  right edge shows the current layer, times, temperatures and filament. The
+  pictures are made from the G-code when a print starts and deleted when it ends.
+  On phones it has a layout of its own, upright and on its side, and works by
+  touch. See [Using the hub](docs/using.md#fullscreen-camera).
 
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.

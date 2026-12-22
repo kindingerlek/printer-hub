@@ -209,6 +209,10 @@ class MoonrakerDriver extends PrinterDriver {
     return { url: `${this.base}/server/files/timelapse/${name.split('/').map(encodeURIComponent).join('/')}`, headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {} };
   }
 
+  gcodeSource(file) {
+    return { url: `${this.base}/server/files/gcodes/${file.split('/').map(encodeURIComponent).join('/')}`, headers: this.cfg.apiKey ? { 'X-Api-Key': this.cfg.apiKey } : {} };
+  }
+
   thumbSource() {
     if (!this.thumb) return null;
     const path = this.thumb.split('/').map(encodeURIComponent).join('/');

@@ -10,6 +10,38 @@ Pick one under your name in the top right, on the **Account** page: Graphite,
 Paper, Blueprint, Terminal or Original, or **Match device** to follow your light or
 dark setting. It's saved in that browser, so each device can have its own.
 
+## Fullscreen camera
+
+During a print, the fullscreen camera (⤢ on a card or in the control panel) shows
+more at its edges. On a phone or tablet, see [below](#on-a-phone).
+
+- **Bottom edge:** a progress bar along the print's time. Hover over it to see the
+  part up to that layer, the percentage, the material used by then out of the
+  total, and when the layer is expected. Layers already printed show when they
+  started; **≈** marks a time the hub worked out because it didn't see that layer
+  start. The bar only shows the print: clicking it does nothing.
+- **Right edge:** the same for the current layer, plus height, layer time, elapsed
+  time and finish, temperatures, fans, speed, and whether the roll has enough
+  filament to finish.
+
+The pictures come from the G-code, up to 300 per print, and are made in the
+background when a print starts. They are deleted when it finishes, fails or is
+cancelled. The hub uses its library copy of the file. If it doesn't have one, it
+downloads the file from the printer (Klipper, OctoPrint and PrusaLink). Without
+G-code it can read (FlashForge and Anycubic files that aren't in the library, and
+binary `.bgcode`), there are no pictures and the amounts are estimates.
+
+### On a phone
+
+- **Upright:** the camera is at the top, with the current layer, the progress bar
+  and the details below it. Tap the picture to hide them and center the camera.
+- **On its side, and on tablets:** tap the picture to show the progress bar, and
+  **Details** for the rest. The bar hides after 4 seconds unless the details are open.
+  On a phone, the details take the whole right side and only the bar's line stays
+  next to them; tap the camera or ✕ to close them.
+- Drag along the bar to look through the layers. The preview stays for 3 seconds
+  after you let go.
+
 ## Control panel
 
 **Controls** on a printer card opens `#control/<printer>`, a full-page view of

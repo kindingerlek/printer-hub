@@ -1,6 +1,33 @@
 // Simulated printer for trying the dashboard without hardware (npm run demo).
 const { PrinterDriver } = require('./base');
 const { png } = require('../slicer/thumbnail');
+const { readPlan } = require('../lib/layer-preview');
+
+const LAYERS = 240;
+const SECONDS_PER_PERCENT = 54;
+
+// A twisted vase with a floor, for files that only exist on the pretend printer.
+function sampleGcode() {
+  const out = [
+    '; estimated printing time (normal mode) = 1h 30m 0s', '; filament used [g] = 20', '; filament_colour = #E0883A', 'M83', 'G90',
+    ';TYPE:Custom', 'G1 X10 Y5 Z0.2 F3000', 'G1 X90 E8',
+  ];
+  for (let layer = 1; layer <= LAYERS; layer++) {
+    const t = layer / LAYERS, z = (layer * 0.2).toFixed(2);
+    const point = (i, inset) => {
+      const a = (i / 60) * 2 * Math.PI;
+      const r = 16 + 7 * Math.sin(t * Math.PI * 1.5) + 2.5 * Math.cos(5 * (a + t * 1.6)) - inset;
+      return `X${(110 + r * Math.cos(a)).toFixed(3)} Y${(110 + r * Math.sin(a)).toFixed(3)}`;
+    };
+    out.push(';LAYER_CHANGE', `;Z:${z}`, `G1 Z${z} F600`);
+    const rings = layer <= 5 ? 24 : 2;
+    for (let ring = 0; ring < rings; ring++) {
+      out.push(layer <= 5 && ring > 1 ? ';TYPE:Bottom surface' : ';TYPE:Outer wall', `G1 ${point(0, ring * 0.8)} F9000`);
+      for (let i = 1; i <= 60; i++) out.push(`G1 ${point(i, ring * 0.8)} E.08${i === 1 ? ' F2400' : ''}`);
+    }
+  }
+  return out.join('\n');
+}
 
 const FILES = ['benchy.gcode', 'calibration_cube.gcode', 'phone_stand.3mf', 'cable_clip_x8.gcode'];
 
@@ -23,6 +50,7 @@ class MockDriver extends PrinterDriver {
     };
     this.manual = { nozzle: 0, bed: 0, fan: 0, speed: cfg.multiColor ? 2 : 100, pos: { x: 110, y: 110, z: 10 } };
     this.files = [...FILES];
+    this.plans = new Map(); // uploaded file -> its layers and their times
     this.sim = { status: 'idle', progress: 0, file: null, light: true, nozzle: 24, bed: 23 };
     if (cfg.startPrinting) Object.assign(this.sim, { status: 'printing', progress: 37, file: FILES[0], nozzle: 220, bed: 60 });
   }
@@ -49,7 +77,9 @@ class MockDriver extends PrinterDriver {
       s.progress = Math.min(100, s.progress + 0.4 * (this.cfg.speed || 1));
       if (s.progress >= 100) s.status = 'completed';
     }
-    const total = 240;
+    const plan = this.plans.get(s.file);
+    const total = plan?.layers || LAYERS;
+    const share = s.progress / 100;
     this.update({
       online: true,
       error: null,
@@ -77,11 +107,11 @@ class MockDriver extends PrinterDriver {
       job: s.file && s.status !== 'idle' ? {
         file: s.file,
         progress: Math.round(s.progress * 10) / 10,
-        layer: Math.round((s.progress / 100) * total),
+        layer: plan ? (share && plan.time.findIndex((end, n) => n && end >= share * plan.time[total])) : Math.round(share * total),
         totalLayers: total,
-        elapsed: s.status === 'preparing' ? null : Math.round(s.progress * 54),
-        remaining: s.status === 'preparing' ? null : Math.round((100 - s.progress) * 54),
-        ...(s.status === 'preparing' ? { stage: s.prepTicks > 4 ? 'Checking file' : 'Auto-leveling', estimate: 100 * 54 } : {}),
+        elapsed: s.status === 'preparing' ? null : Math.round(s.progress * SECONDS_PER_PERCENT),
+        remaining: s.status === 'preparing' ? null : Math.round((100 - s.progress) * SECONDS_PER_PERCENT),
+        ...(s.status === 'preparing' ? { stage: s.prepTicks > 4 ? 'Checking file' : 'Auto-leveling', estimate: 100 * SECONDS_PER_PERCENT } : {}),
         ...(this.cfg.multiColor && ['printing', 'paused'].includes(s.status) ? {
           filamentTelemetry: { source: 'mock.supplies_usage', observedAt: Date.now(), lengthMm: Math.round(s.progress * 12),
             slot: Number(this.lastStart?.mapping?.[0] ?? 0), slotObservedAt: Date.now() },
@@ -98,6 +128,7 @@ class MockDriver extends PrinterDriver {
   async cancel() { Object.assign(this.sim, { status: 'idle', file: null, progress: 0 }); this.tick(); }
   async setLight(on) { this.sim.light = on; this.tick(); }
   async listFiles() { return this.files.map((name) => ({ name })); }
+  gcodeSource(file) { return FILES.includes(file) && !this.plans.has(file) ? { data: sampleGcode() } : null; }
   async printOptions(file) {
     if (!this.cfg.multiColor) return { colors: [], slots: [], options: [{ key: 'autoLevel', label: 'Auto-level before printing', default: false }] };
     const slots = [
@@ -131,6 +162,9 @@ class MockDriver extends PrinterDriver {
   async upload(name, data) {
     if (!data.length) throw new Error('Empty file');
     if (!this.files.includes(name)) this.files.unshift(name);
+    const text = /\.gcode$/i.test(name) && data.toString('latin1').split('\n');
+    const plan = text && readPlan(() => text)?.plan;
+    if (plan) this.plans.set(name, plan);
   }
 
   // Streams a moving SVG test pattern as multipart/x-mixed-replace, like an MJPEG camera.
