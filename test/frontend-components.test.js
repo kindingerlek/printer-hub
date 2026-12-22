@@ -846,6 +846,15 @@ test('purchase summary keeps recorded buyers, purchase price and contributions d
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
 });
 
+test('people are found by any part of the name, ignoring case and accents', () => {
+  const { findPeople } = componentModule.exports;
+  const people = ['admin', 'João Souza', 'ana.souza'].map((username, i) => ({ id: String(i), username }));
+  const names = (query) => findPeople(people, query).map((p) => p.username);
+  assert.deepEqual(names('  '), ['admin', 'João Souza', 'ana.souza']);
+  assert.deepEqual(names('SOUZA joao'), ['João Souza']);
+  assert.deepEqual(names('zé'), []);
+});
+
 test('the app can be installed: the hub serves its manifest and every icon', () => {
   const root = require('node:path').join(__dirname, '..');
   const read = (file) => require('node:fs').readFileSync(`${root}/${file}`);

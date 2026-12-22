@@ -97,6 +97,8 @@ the app's top bar.
   of a phone.
 
 ### Changed
+- **Choosing who bought a spool.** Click the name under **Who bought it** to search
+  the partners, shown with their photos. Picking one saves it.
 - **A layout for phones and tablets.** The header is a single row, and phones get
   a navigation bar at the bottom, where Management opens as a full screen of
   buttons. On both, a line at the bottom shows the printers, the account, the
