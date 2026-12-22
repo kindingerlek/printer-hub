@@ -32,6 +32,8 @@ import { ThermalPanel } from './control/ThermalPanel';
 import { FilamentPanel } from './control/FilamentPanel';
 import { PrinterDialog } from './settings/PrinterSettings';
 import { HomeAssistantForm, type HomeAssistantInfo } from './settings/HomeAssistantPage';
+import { HomeActionsForm, type HomeActionsInfo } from './settings/HomeActionsForm';
+import { PowerControls, PowerOffDialog, type PowerPrinter } from './printers/PowerControls';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
 import { App, Header } from './App';
@@ -90,6 +92,14 @@ export function renderAtoms() {
   );
 }
 
+export const renderHomeActions = (info: HomeActionsInfo, printers: { id: string; name: string }[]) =>
+  renderToStaticMarkup(<HomeActionsForm info={info} printers={printers} />);
+export const renderPower = (printer: PowerPrinter, user: User) =>
+  renderToStaticMarkup(<PowerControls printer={printer} user={user} />);
+export const renderPowerOff = (printer: PowerPrinter, user: User) =>
+  renderToStaticMarkup(
+    <PowerOffDialog printer={printer} user={user} busy={false} error="" onClose={() => {}} onPick={() => {}} />
+  );
 export function renderHomeAssistant(info: HomeAssistantInfo) {
   return renderToStaticMarkup(<HomeAssistantForm info={info} saved={() => {}} />);
 }

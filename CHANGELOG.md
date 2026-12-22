@@ -10,6 +10,13 @@ the app's top bar.
   broker, tests it and shows the connection, without restarting the hub. It has
   its own permission, **Manage Home Assistant**. Variables on the container still
   work and take priority.
+- **Power and automation buttons.** Turn a printer's smart plug on and off, or
+  run an automation, from its card or control page. The hub calls a Home
+  Assistant webhook or publishes to an MQTT topic, and Home Assistant can report
+  back whether the plug is on, by webhook or MQTT. Turning off can wait until the
+  print ends and the nozzle cools. New permissions: turn on, turn off idle, turn
+  off during a print (admins only by default) and run automations. See
+  [Home Assistant](docs/home-assistant.md#power-and-automation-buttons).
 
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.

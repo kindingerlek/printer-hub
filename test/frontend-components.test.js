@@ -1091,3 +1091,42 @@ test('reminders light up the printer owners, or the chosen people', () => {
   assert.equal(chosen.match(/type="checkbox"/g).length, 2);
   assert.equal(chosen.match(/checked=""/g).length, 1);
 });
+
+test('power buttons follow permissions and never offer to end a print without one', () => {
+  const { renderPower, renderPowerOff, renderHomeActions } = componentModule.exports;
+  const user = (...claims) => ({
+    id: 'a', username: 'a', role: 'member',
+    permissions: { claims: Object.fromEntries(['printers:view', ...claims].map((c) => [c, 'all'])), printers: 'all' },
+  });
+  const printer = (state = {}, power = {}) => ({
+    id: 'sim', name: 'Sim', online: true, automations: [{ id: 'x', name: 'Exhaust fan' }],
+    ...state, power: { on: true, active: false, scheduled: false, error: null, ...power },
+  });
+  assert.equal(renderPower(printer(), user()), '');
+  const off = user('printers:power-off');
+  assert.match(renderPower(printer(), off), /aria-checked="true"[^>]*Click to turn it off/);
+  assert.doesNotMatch(renderPower(printer(), off), /Exhaust fan|disabled/);
+  assert.match(renderPower(printer(), user('printers:power-on')), /disabled/);
+  assert.match(renderPower(printer(), user('printers:automations')), /Exhaust fan/);
+  assert.doesNotMatch(renderPower(printer({}, { on: false }), user('printers:power-on')), /disabled/);
+  assert.match(renderPower(printer({}, { on: false }), off), /disabled=""/);
+  assert.match(renderPower(printer({}, { active: true, scheduled: true }), off), /after the print.*Keep on/);
+
+  const printing = printer({}, { active: true });
+  assert.doesNotMatch(renderPowerOff(printing, off), /Turn off now/);
+  assert.match(renderPowerOff(printing, off), /Turn off after the print/);
+  assert.match(renderPowerOff(printing, user('printers:power-off', 'printers:power-off-active')), /Turn off now and lose the print/);
+  assert.match(renderPowerOff(printer({ temps: { nozzle: { cur: 180 } } }), off), /once it cools/);
+  assert.doesNotMatch(renderPowerOff(printer(), off), /once it cools|after the print/);
+
+  const form = renderHomeActions({ power: { sim: { via: 'webhook', target: '', saved: 'ha:8123' } }, automations: [] }, [{ id: 'sim', name: 'Sim' }]);
+  assert.match(form, /Saved for ha:8123/);
+});
+
+test('Home Assistant button messages from the server are translated', () => {
+  const pt = require('../locales/pt-BR.json');
+  const source = fs.readFileSync(path.join(__dirname, '../lib/home-actions.js'), 'utf8');
+  const messages = [...source.matchAll(/(?:fail\(|unschedule\(id, |[?:] )'([A-Z][^']+ [^']+)'/g)].map((m) => m[1]);
+  assert.ok(messages.length >= 14, String(messages.length));
+  for (const text of messages) assert.ok(pt[text], text);
+});

@@ -100,6 +100,125 @@ Starting prints, temperatures and moving the axes aren't offered.
 The buttons publish `PAUSE`, `RESUME` or `CANCEL` to
 `printer-hub/<printer id>/command`, so automations can use those too.
 
+## Power and automation buttons
+
+These work the other way round: buttons **in the hub** that ask Home Assistant to
+do something. Use them to switch the smart plug a printer is on, or to run any
+automation, such as an exhaust fan. The hub doesn't control the plug itself; an
+automation in Home Assistant does.
+
+In **Settings → Home Assistant → Power and automations**, choose for each button:
+
+- **Webhook:** the address of a
+  [webhook trigger](https://www.home-assistant.io/docs/automation/trigger/#webhook-trigger),
+  such as `http://homeassistant.local:8123/api/webhook/<id>`. No MQTT broker is
+  needed. Use a long random ID: anyone who knows the address can use it. The hub
+  keeps it in `data/home-actions.json` and doesn't send it back to the browser.
+- **MQTT:** a topic. This uses the broker connection above, which must be on.
+
+| Button | Webhook (`POST`, JSON) | MQTT payload |
+| --- | --- | --- |
+| Turn on | `{"action":"power_on","printer":"<id>","name":"…"}` | `ON` |
+| Turn off | `{"action":"power_off","printer":"<id>","name":"…"}` | `OFF` |
+| Automation | `{"action":"automation","automation":"<button name>","printer":"<id>","name":"…"}` | `PRESS` |
+
+MQTT messages aren't retained. A plug that listens for `ON` and `OFF` itself
+(Tasmota, for example) can be given its own command topic, without an automation.
+
+An automation for a power webhook:
+
+```yaml
+alias: Printer power
+mode: queued
+triggers:
+  - trigger: webhook
+    webhook_id: a-long-random-id
+    allowed_methods: [POST]
+    local_only: true
+actions:
+  - action: "switch.turn_{{ 'on' if trigger.json.action == 'power_on' else 'off' }}"
+    target:
+      entity_id: switch.printer_plug
+```
+
+With MQTT, use `trigger: mqtt` with your topic, and `trigger.payload == 'ON'` in
+the action.
+
+**Sent to Home Assistant** means the message was delivered, not that the plug
+switched. Home Assistant also accepts webhooks with an ID it doesn't know, so
+check the ID if nothing happens.
+
+### Whether the plug is on
+
+The power switch shows what Home Assistant last reported. Under **Power state**,
+choose:
+
+- **Webhook:** save, then copy the address the hub shows. Home Assistant calls it
+  with `POST` and `{"state":"on"}` or `{"state":"off"}`. The address is a secret:
+  whoever has it can report a wrong state, but can't do anything else. To replace
+  it, choose **Not reported**, save, and choose **Webhook** again.
+- **MQTT:** a topic that carries `ON` or `OFF`, or JSON such as `{"state":"ON"}`.
+- **Not reported:** the printer counts as on while it answers the hub.
+
+For the webhook, in `configuration.yaml` (then restart Home Assistant):
+
+```yaml
+rest_command:
+  printer_power_state:
+    url: "http://192.168.1.30:3000/api/hooks/power/<token>"
+    method: post
+    content_type: application/json
+    payload: '{"state":"{{ state }}"}'
+```
+
+And an automation, which also reports when Home Assistant starts:
+
+```yaml
+alias: Tell Printer Hub about the plug
+triggers:
+  - trigger: state
+    entity_id: switch.printer_plug
+    to: ["on", "off"]
+  - trigger: homeassistant
+    event: start
+conditions:
+  - condition: template
+    value_template: "{{ states('switch.printer_plug') in ['on', 'off'] }}"
+actions:
+  - action: rest_command.printer_power_state
+    data:
+      state: "{{ states('switch.printer_plug') }}"
+```
+
+Home Assistant must be able to reach the hub at that address.
+
+### Who can use them
+
+Four permissions, each limited to the user's printers (**Users → Permissions**):
+
+| Permission | Allows | Given to |
+| --- | --- | --- |
+| Turn printers on | Turn on | Admins, operators |
+| Turn idle printers off | Turn off while nothing is printing, or after the print | Admins, operators |
+| Turn printers off during a print | Cut the power during a print, after a confirmation | Admins |
+| Run automations | The automation buttons | Admins, operators |
+
+Accounts with customized permissions don't get the new ones by themselves. The
+hub can't tell what an automation does: one that cuts the power is allowed by
+**Run automations** alone, so set power up as power.
+
+A printer that stops answering during a print counts as printing, unless its plug
+is reported off.
+
+### After the print
+
+**Turn off after the print** waits until the print ends and the nozzle is at 50 °C
+or less, so its fan can cool it. It survives a restart of the hub. It's dropped if
+another print starts, if someone chooses **Keep on**, or if whoever asked for it
+loses the permission. After an error the printer stays on, and if Home Assistant
+can't be reached the hub tries five times, a minute apart, then says so on the
+printer.
+
 ## Camera
 
 The hub's own camera pages need a hub sign-in, so Home Assistant can't use them.

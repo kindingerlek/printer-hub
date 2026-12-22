@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { PowerControls, type PowerPrinter } from './PowerControls';
 import { FullscreenButton } from '../components/FullscreenButton';
 
 interface Printer {
@@ -20,6 +21,8 @@ interface Printer {
   light?: boolean;
   capabilities?: Record<string, boolean>;
   temps?: Record<string, { cur?: number; target?: number }>;
+  power?: PowerPrinter['power'];
+  automations?: PowerPrinter['automations'];
   job?: {
     file?: string;
     thumb?: boolean;
@@ -262,6 +265,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
               {i18n.t('Controls')}
             </a>
           </div>
+          <PowerControls printer={printer} user={user} />
         </div>
       </div>
     </Card>
