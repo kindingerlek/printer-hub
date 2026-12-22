@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import { Person } from '../components/Avatar';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
@@ -98,19 +99,15 @@ export function AccountPage() {
             <Avatar id={user.id} name={user.username} src={user.avatarUrl} />
             <strong>{user.username}</strong>
           </div>
-          <label>
-            {t('Choose a JPEG, PNG or WebP up to 8 MB.')}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) void updatePhoto(file);
-              }}
-            />
-          </label>
+          <FileDrop
+            hint={t('Choose a JPEG, PNG or WebP up to 8 MB.')}
+            accept="image/png,image/jpeg,image/webp"
+            disabled={busy}
+            previewModel={false}
+            onChange={(file) => {
+              if (file) void updatePhoto(file);
+            }}
+          />
           {user.avatarUrl && (
             <Button disabled={busy} onClick={() => updatePhoto(null)}>
               {t('Remove photo')}

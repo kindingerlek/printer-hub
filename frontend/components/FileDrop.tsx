@@ -1,5 +1,5 @@
 import i18n from '../i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export const supportsFilePreview = (file: Pick<File, 'name' | 'size'>) =>
   file.size > 0 && /\.(stl|obj|3mf)$/i.test(file.name);
@@ -14,25 +14,37 @@ export async function createFilePreview(file: File): Promise<Blob> {
   }
 }
 
-export function FileDrop({
-  onChange,
-  hint,
-  resetKey,
-}: {
-  onChange: (file: File | null) => void;
+type Selection =
+  | { multiple: true; onChange: (files: File[]) => void; limit?: number }
+  | { multiple?: false; onChange: (file: File | null) => void; limit?: never };
+
+type Props = Selection & {
   hint: string;
+  accept?: string;
+  disabled?: boolean;
   resetKey?: number;
-}) {
+  id?: string;
+  previewModel?: boolean;
+};
+
+export function FileDrop(props: Props) {
+  return <FileDropInput key={props.resetKey} {...props} />;
+}
+
+function FileDropInput(props: Props) {
+  const { hint, accept, disabled, id, previewModel = true } = props;
+  const [names, setNames] = useState('');
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const [previewStatus, setPreviewStatus] = useState('');
-  const input = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     let active = true,
       imageUrl = '';
     setPreview('');
     setPreviewStatus('');
+    if (!previewModel) return;
     if (file && !supportsFilePreview(file)) {
       setPreviewStatus(i18n.t('Preview unavailable for this file'));
     } else if (file) {
@@ -56,18 +68,26 @@ export function FileDrop({
       active = false;
       if (imageUrl) URL.revokeObjectURL(imageUrl);
     };
-  }, [file]);
+  }, [file, previewModel]);
   const select = (files: FileList | null) => {
-    const selected = files?.length === 1 ? files[0] : null;
-    setFile(selected);
-    onChange(selected);
+    if (disabled) return;
+    if (props.multiple) {
+      const selected = Array.from(files || []).slice(0, props.limit);
+      setNames(selected.map((entry) => entry.name).join(', '));
+      props.onChange(selected);
+    } else {
+      const selected = files?.length === 1 ? files[0] : null;
+      setFile(selected);
+      props.onChange(selected);
+    }
   };
   return (
     <label
+      id={id}
       className={`dropzone small request-drop${over ? ' over' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
-        setOver(true);
+        setOver(!disabled);
       }}
       onDragLeave={(event) => {
         event.preventDefault();
@@ -80,8 +100,9 @@ export function FileDrop({
       }}
     >
       <input
-        key={resetKey}
-        ref={input}
+        accept={accept}
+        disabled={disabled}
+        multiple={props.multiple}
         type="file"
         onChange={(event) => {
           select(event.target.files);
@@ -95,10 +116,12 @@ export function FileDrop({
           alt={i18n.t('Preview of {{name}}', { name: file?.name || i18n.t('selected file') })}
         />
       )}
-      <strong>{i18n.t('Drop a file or click to choose')}</strong>
+      <strong>
+        {props.multiple ? i18n.t('Drop files here or click to choose') : i18n.t('Drop a file or click to choose')}
+      </strong>
       <span className="dlg-hint">{hint}</span>
       <span className="request-drop-name" aria-live="polite">
-        {file?.name}
+        {props.multiple ? names : file?.name}
       </span>
       {previewStatus && (
         <span className="request-preview-status" role="status">

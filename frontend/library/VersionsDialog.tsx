@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
@@ -177,16 +178,13 @@ export function VersionsDialog({
               }
             }}
           >
-            <label>
-              {i18n.t('New version')}{' '}
-              <input
-                key={revision}
-                type="file"
-                accept={extensions}
-                disabled={busy}
-                onChange={(event) => setFile(event.target.files?.[0] || null)}
-              />
-            </label>
+            <FileDrop
+              key={revision}
+              hint={i18n.t('New version')}
+              accept={extensions}
+              disabled={busy}
+              onChange={setFile}
+            />
             <label>
               {i18n.t('What changed (optional)')}{' '}
               <input

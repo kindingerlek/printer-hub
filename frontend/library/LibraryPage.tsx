@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -66,7 +67,6 @@ export function LibraryPage() {
     [sending, setSending] = useState(''),
     [placesOpen, setPlacesOpen] = useState(false);
   const page = useRef<HTMLDivElement>(null),
-    picker = useRef<HTMLInputElement>(null),
     known = useRef<Set<string> | null>(null);
   const [editing, setEditing] = useState<LibraryItem | null>(null),
     [folderDialog, setFolderDialog] = useState<string | null | false>(false),
@@ -188,7 +188,7 @@ export function LibraryPage() {
     };
     const drop = (event: DragEvent) => {
       setOver(false);
-      if (!ours(event)) return;
+      if (!ours(event) || event.defaultPrevented) return;
       event.preventDefault();
       const files = [...event.dataTransfer!.files];
       if (files.length && !busy.current) void latest.current(files);
@@ -307,24 +307,16 @@ export function LibraryPage() {
         >
           <span>{place}</span> <span aria-hidden="true">▾</span>
         </button>
-        {canUpload && (
-          <>
-            <Button variant="primary" disabled={uploading} title={fileTypes} onClick={() => picker.current?.click()}>
-              {i18n.t('Upload files')}
-            </Button>
-            <input
-              ref={picker}
-              type="file"
-              accept={extensions}
-              multiple
-              hidden
-              onChange={(event) => {
-                const files = [...(event.target.files || [])];
-                event.target.value = '';
-                if (files.length) void upload(files);
-              }}
-            />
-          </>
+        {canUpload && (scope !== 'mine' || scoped.length > 0) && (
+          <FileDrop
+            multiple
+            accept={extensions}
+            hint={fileTypes}
+            disabled={uploading}
+            onChange={(files) => {
+              if (files.length) void upload(files);
+            }}
+          />
         )}
       </header>
       <UploadProgress value={progress} />
@@ -415,15 +407,15 @@ export function LibraryPage() {
               </table>
             </div>
           ) : scope === 'mine' && !scoped.length && canUpload ? (
-            <button
-              type="button"
-              className="dropzone lib-empty"
+            <FileDrop
+              multiple
+              accept={extensions}
+              hint={fileTypes}
               disabled={uploading}
-              onClick={() => picker.current?.click()}
-            >
-              <strong>{i18n.t('Drop files here or click to choose')}</strong>
-              <span className="dlg-hint">{fileTypes}</span>
-            </button>
+              onChange={(files) => {
+                if (files.length) void upload(files);
+              }}
+            />
           ) : (
             <div className="table-wrap">
               <p className="table-empty">
