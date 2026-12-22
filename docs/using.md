@@ -303,6 +303,7 @@ The hub records a timelapse of every print on printers with a camera, and the
 
 **Management → My requests** lists everything you asked to print and where it is: in
 review, approved, in the queue, printing or printed. **New request** opens the form.
+The buttons above the list filter it by status, and each page shows ten requests.
 
 - **Add to print queue** is there for approved requests that weren't printed, with a
   G-code or GX file that says its material, time and weight. If the print failed or
@@ -312,7 +313,8 @@ review, approved, in the queue, printing or printed. **New request** opens the f
 - A print counts once it's confirmed as made for the request. One started at the
   printer may first need confirming in the [job log](#job-log).
 
-**Request review** shows everyone's requests, to those who may see them.
+**Request review** shows everyone's requests, to those who may see them, with
+the same filters and pages.
 
 ## Print queue
 

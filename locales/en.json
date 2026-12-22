@@ -1775,5 +1775,9 @@
   "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.": "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.",
   "The last print didn’t finish. You can add it to the queue again.": "The last print didn’t finish. You can add it to the queue again.",
   "This request is being printed.": "This request is being printed.",
-  "This request was already printed. Make a new request to print it again.": "This request was already printed. Make a new request to print it again."
+  "This request was already printed. Make a new request to print it again.": "This request was already printed. Make a new request to print it again.",
+  "Filter by status": "Filter by status",
+  "All requests": "All requests",
+  "No requests with this status.": "No requests with this status.",
+  "Request pages": "Request pages"
 }
