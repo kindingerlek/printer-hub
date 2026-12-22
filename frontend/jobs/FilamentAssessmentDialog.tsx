@@ -6,12 +6,15 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import type { Job } from './model';
 import { SpoolReconciliation } from './SpoolReconciliation';
+import { StoppedPrint, stopReason, usageBySpool } from './StoppedPrint';
+import type { Stop } from './StoppedPrint';
 
 type Assessment = {
   available: boolean;
   observedAt?: number;
   estimatedCents?: number | null;
   reason?: string;
+  stop?: Stop | null;
   slots?: { slot: number; spoolmanId: number | null; material: string | null }[];
   lines?: {
     slot: number | null;
@@ -54,6 +57,7 @@ export function FilamentAssessmentDialog({ job, close }: { job: Job; close: () =
                 date: new Date(data.observedAt!).toLocaleString(i18n.language),
               })}
             </p>
+            {data.stop && <StoppedPrint stop={data.stop} lines={data.lines || []} />}
             {data.lines?.length ? (
               <ul>
                 {data.lines.map((line, index) => (
@@ -76,7 +80,12 @@ export function FilamentAssessmentDialog({ job, close }: { job: Job; close: () =
             <p className="dlg-hint">{i18n.t('This estimate does not debit inventory or create a financial charge.')}</p>
           </>
         )}
-        <SpoolReconciliation job={job} slots={data?.slots || []} />
+        <SpoolReconciliation
+          job={job}
+          slots={data?.slots || []}
+          suggested={data?.stop ? usageBySpool(data.lines || []) : undefined}
+          suggestedReason={data?.stop ? stopReason(data.stop) : ''}
+        />
         <Modal.Actions>
           <Button onClick={close}>{i18n.t('Close')}</Button>
         </Modal.Actions>

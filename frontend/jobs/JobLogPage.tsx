@@ -1,5 +1,5 @@
 import i18n from '../i18n';
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { may } from '../permissions';
@@ -79,13 +79,53 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
   );
 }
 
+export interface SpoolUsage {
+  spoolId: number;
+  grams: number;
+}
+
+interface WaitingUsage {
+  jobId: string;
+  spools: SpoolUsage[];
+  review: boolean;
+}
+
+export function RecordUsageButton({ usage, record }: { usage: SpoolUsage[]; record: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const grams = Math.round(usage.reduce((sum, entry) => sum + entry.grams, 0) * 10) / 10;
+  return (
+    <Button
+      size="small"
+      disabled={busy}
+      title={i18n.t(
+        'Subtract the slicer’s estimate in Spoolman: {{spools}}. Only if nothing else records this print.',
+        {
+          spools: usage.map((entry) => `#${entry.spoolId} ${entry.grams} g`).join(', '),
+        }
+      )}
+      onClick={() => {
+        setBusy(true);
+        void record().finally(() => setBusy(false));
+      }}
+    >
+      {i18n.t('Record {{grams}} g', { grams })}
+    </Button>
+  );
+}
+
 function JobRow({
   job,
+  usage,
+  record,
+  reviewed,
   printers,
   patch,
   remove,
 }: {
   job: Job;
+  usage?: WaitingUsage;
+  record: (job: Job, usage: SpoolUsage[]) => Promise<void>;
+  reviewed: () => void;
   printers: JobPrinter[];
   patch: (job: Job, body: object) => void;
   remove: (job: Job) => void;
@@ -154,6 +194,17 @@ function JobRow({
       </td>
       <td className="actions">
         <div className="row-actions">
+          {usage?.review ? (
+            <Button
+              size="small"
+              title={i18n.t('Spoolman did not confirm the usage. Open the filament estimate to review it.')}
+              onClick={() => setReview(true)}
+            >
+              {i18n.t('Review usage')}
+            </Button>
+          ) : (
+            usage && <RecordUsageButton usage={usage.spools} record={() => record(job, usage.spools)} />
+          )}
           {!job.manual && may('inventory:reconcile') && (
             <Button
               size="small"
@@ -170,7 +221,15 @@ function JobRow({
               </svg>
             </Button>
           )}
-          {review && <FilamentAssessmentDialog job={job} close={() => setReview(false)} />}
+          {review && (
+            <FilamentAssessmentDialog
+              job={job}
+              close={() => {
+                setReview(false);
+                reviewed();
+              }}
+            />
+          )}
           {!job.manual && job.outcome !== 'printing' && may('print:start') && (
             <ReprintButton job={job} printers={printers} />
           )}
@@ -247,6 +306,39 @@ export function JobLogPage() {
       window.removeEventListener('hashchange', route);
     };
   }, []);
+  const [usage, setUsage] = useState<Map<string, WaitingUsage>>(new Map());
+  const loadUsage = useCallback(async () => {
+    if (!may('inventory:reconcile')) return;
+    const waiting = await api<WaitingUsage[]>('/api/spool-usage');
+    setUsage(new Map(waiting.map((entry) => [entry.jobId, entry])));
+  }, []);
+  // Finished prints are normally recorded by the hub, which then announces a change.
+  const outcomes = jobs.map((job) => job.id + job.outcome).join();
+  useEffect(() => {
+    loadUsage().catch((err: Error) => setError(err.message));
+  }, [loadUsage, outcomes]);
+  useEffect(() => {
+    const refresh = () => void loadUsage().catch(() => {});
+    window.addEventListener('hub:spoolman-change', refresh);
+    return () => window.removeEventListener('hub:spoolman-change', refresh);
+  }, [loadUsage]);
+  async function record(job: Job, spools: SpoolUsage[]) {
+    try {
+      setError('');
+      setNotice('');
+      const debits = await api<{ status: string }[]>('/api/spool-usage', 'POST', {
+        jobId: job.id,
+        spools,
+        soleWriter: true,
+      });
+      if (debits.some((debit) => debit.status === 'uncertain'))
+        setError(i18n.t('Spoolman did not confirm the usage. Open the filament estimate to review it.'));
+      else setNotice(i18n.t('Usage recorded in Spoolman.'));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    await loadUsage().catch(() => {});
+  }
   async function patch(job: Job, body: object) {
     try {
       setError('');
@@ -369,7 +461,16 @@ export function JobLogPage() {
             </thead>
             <tbody id="jobs-body">
               {list.map((job) => (
-                <JobRow key={job.id} job={job} printers={printers} patch={patch} remove={remove} />
+                <JobRow
+                  key={job.id}
+                  job={job}
+                  usage={usage.get(job.id)}
+                  record={record}
+                  reviewed={() => void loadUsage().catch(() => {})}
+                  printers={printers}
+                  patch={patch}
+                  remove={remove}
+                />
               ))}
             </tbody>
           </table>

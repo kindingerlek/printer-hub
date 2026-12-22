@@ -1346,5 +1346,20 @@
   "Drop to upload to {{folder}}": "Solte para enviar para {{folder}}",
   "Nothing matches. Try another search, type or tag.": "Nada encontrado. Tente outra busca, tipo ou etiqueta.",
   "This folder is empty.": "Esta pasta está vazia.",
-  "You have no files yet.": "Você ainda não tem arquivos."
+  "You have no files yet.": "Você ainda não tem arquivos.",
+  "Record {{grams}} g": "Registrar {{grams}} g",
+  "Subtract the slicer’s estimate in Spoolman: {{spools}}. Only if nothing else records this print.": "Dar baixa da estimativa do fatiador no Spoolman: {{spools}}. Só se nada mais registrar esta impressão.",
+  "Review usage": "Revisar consumo",
+  "layer {{layer}} of {{total}}": "camada {{layer}} de {{total}}",
+  "layer {{layer}}": "camada {{layer}}",
+  "G-code estimate, stopped at {{place}}": "Estimativa do G-code, parou em: {{place}}",
+  "Progress estimate, stopped at {{place}}": "Estimativa pelo progresso, parou em: {{place}}",
+  "Estimated waste: {{grams}} g": "Desperdício estimado: {{grams}} g",
+  "Stopped at {{place}}": "Parou em: {{place}}",
+  "Measured from the G-code to the end of that layer and rounded up. Purged or spilled filament may add to it.": "Medido no G-code até o fim dessa camada e arredondado para cima. Filamento purgado ou derramado pode aumentar o valor.",
+  "A rough estimate from the progress, rounded up: the file or the layer is not available.": "Estimativa aproximada pelo progresso, arredondada para cima: o arquivo ou a camada não está disponível.",
+  "Usage recorded in Spoolman.": "Consumo registrado no Spoolman.",
+  "Spoolman did not confirm the usage. Open the filament estimate to review it.": "O Spoolman não confirmou o consumo. Abra a estimativa de filamento para revisar.",
+  "The usage to record has changed. Refresh and try again.": "O consumo a registrar mudou. Atualize e tente novamente.",
+  "Spoolman is unavailable. Nothing was recorded.": "O Spoolman está indisponível. Nada foi registrado."
 }

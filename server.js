@@ -25,6 +25,8 @@ const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
 const { FilamentTelemetry } = require('./lib/filament-telemetry');
 const { SpoolDebits } = require('./lib/spool-debits');
+const { AutoUsage } = require('./lib/auto-usage');
+const { readUsage, stoppedUsage } = require('./lib/gcode-usage');
 const { PermissionAudit } = require('./lib/permission-audit');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
@@ -358,14 +360,31 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
 });
 timelapses.on('change', (list) => broadcast('timelapses', list));
 jobs.on('opened', (job) => {
+  // The version being printed, as the file may be replaced later.
+  const item = library.findByName(job.file);
+  if (item) job.libraryFile = { id: item.id, version: item.version };
   try {
     filamentAssessment.observe(job, spools.list());
   } catch (err) {
     console.error('Could not record filament snapshot:', err.message);
   }
 });
+// SPOOLMAN_AUTO_RECORD=false leaves every print to be recorded by hand.
+const autoUsage =
+  spoolman.url && process.env.SPOOLMAN_AUTO_RECORD !== 'false'
+    ? new AutoUsage({
+        debits: spoolDebits,
+        usage: (job) => filamentAssessment.usage(job),
+        recorded: () => {
+          spools.refreshExternal(spoolman).catch(() => {});
+          broadcast('spoolman-change', {});
+        },
+      })
+    : null;
 jobs.on('job', (job) => {
   broadcast('job', job);
+  void autoUsage?.finished(job);
+  void measureStop(job);
   // Plan when a job opens; try once more when it ends if no weight was known yet.
   if (!job.filamentPlan && !job.manual) planFilament(job, job.outcome === 'printing' ? 'start' : 'end');
   if (job.filament) broadcast('spools', spools.list()); // a finished job changes roll estimates
@@ -378,7 +397,10 @@ spools.on('change', () => broadcast('spools', spools.list()));
 const spoolmanSync = new SpoolmanSync({
   client: spoolman,
   refresh: () => spools.refreshExternal(spoolman),
-  notify: () => broadcast('spoolman-change', {}),
+  notify: () => {
+    broadcast('spoolman-change', {});
+    void autoUsage?.retry();
+  },
 });
 spoolmanSync.start();
 
@@ -393,6 +415,35 @@ function withLibraryGrams(file, colors) {
 // 1. what the hub knew when it started the print (file colors + chosen slots),
 // 2. the file's per-color weights as the printer reports them (slots guessed),
 // 3. the file's total weight (library or printer estimate), when it reports no per-color weights.
+// What a failed or cancelled print used, from its file and the layer it reached.
+// Without either, the job keeps the plan scaled by progress.
+const measuring = new Map();
+function measureStop(job) {
+  if (!['failed', 'cancelled'].includes(job.outcome) || !job.filamentPlan || job.stopUsage || job.progress >= 100) return null;
+  const key = `${job.id}:${job.endedAt}`;
+  if (!measuring.has(key)) {
+    measuring.set(
+      key,
+      (async () => {
+        try {
+          // Stopped while heating up: nothing printed yet.
+          if (job.step === 'heating' && !job.layer && (job.progress || 0) < 1)
+            return jobs.setStopUsage(job.id, job.filamentPlan.map(({ slot }) => ({ slot, grams: 0 })));
+          if (!job.layer) return;
+          const ref = job.libraryFile;
+          const item = ref ? library.at(library.get(ref.id), ref.version) : library.findByName(job.file);
+          if (!item || item.kind === 'model') return;
+          const usage = await readUsage(library.filePath(item), job.layer, job.totalLayers);
+          if (usage) jobs.setStopUsage(job.id, stoppedUsage(job.filamentPlan, usage));
+        } catch (err) {
+          console.error(`Could not measure the filament of ${job.file}:`, err.message);
+        }
+      })()
+    );
+  }
+  return measuring.get(key);
+}
+
 const planning = new Set();
 async function planFilament(job, phase) {
   const key = `${job.id}:${phase}`;
@@ -402,8 +453,12 @@ async function planFilament(job, phase) {
   if (!p) return;
   const multi = !!p.state.slots?.length;
   let colors = null;
+  let slotsKnown = !multi;
   const ls = p.hubStart;
-  if (ls && ls.file === job.file && Date.now() - ls.at < 30 * 60 * 1000 && ls.perSlot?.length) colors = ls.perSlot;
+  if (ls && ls.file === job.file && Date.now() - ls.at < 30 * 60 * 1000 && ls.perSlot?.length) {
+    colors = ls.perSlot;
+    slotsKnown = true;
+  }
   if (!colors && multi) {
     try {
       colors = withLibraryGrams(job.file, (await p.printOptions(job.file)).colors);
@@ -412,7 +467,7 @@ async function planFilament(job, phase) {
     }
   }
   const plan = planFilamentUse(colors, library.findByName(job.file)?.grams ?? p.state.job?.grams, multi);
-  if (plan) jobs.setFilamentPlan(job.id, plan);
+  if (plan) jobs.setFilamentPlan(job.id, plan, slotsKnown);
 }
 jobs.on('progress', () => broadcast('spools', spools.list()));
 library.on('change', () => {
@@ -1130,6 +1185,7 @@ const ACTIONS = {
       }
       const perSlot =
         withLibraryGrams(String(body.file), opts?.colors)?.map((c) => ({
+          index: c.index,
           slot: body.mapping?.[c.index] != null ? Number(body.mapping[c.index]) : c.slot,
           grams: c.grams || 0,
         })) ?? null;
@@ -1541,6 +1597,33 @@ async function handle(req, res) {
     });
     return res.end(jobs.csv(jobsFor(user)));
   }
+  // Estimated usage of completed prints that nobody has recorded in Spoolman yet.
+  if (parts[1] === 'spool-usage' && parts.length === 2) {
+    if (req.method === 'GET') {
+      if (!spoolman.url) return json(res, 200, []);
+      const waiting = jobsFor(user)
+        .map((job) => ({
+          jobId: job.id,
+          spools: spoolDebits.pending(job.id, filamentAssessment.usage(job)),
+          review: spoolDebits.list(job.id).some((debit) => debit.status === 'uncertain'),
+        }))
+        .filter((entry) => entry.spools.length || entry.review);
+      return json(res, 200, waiting);
+    }
+    if (req.method === 'POST') {
+      try {
+        const body = await readBody(req);
+        const [job] = jobsFor(user, jobs.jobs.filter((entry) => entry.id === body.jobId));
+        if (!job) return json(res, 404, { error: 'Unknown job' });
+        assertJobFinishedForDebit(job);
+        const result = await spoolDebits.confirm(job, filamentAssessment.usage(job), body, ctx.user.id);
+        spools.refreshExternal(spoolman).catch(() => {});
+        return json(res, 200, result);
+      } catch (err) {
+        return json(res, err.status || 400, { error: err.message });
+      }
+    }
+  }
   if (parts[1] === 'jobs') {
     try {
       if (!parts[2] && req.method === 'GET') return json(res, 200, jobsFor(user));
@@ -1574,6 +1657,7 @@ async function handle(req, res) {
       if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
+        await measureStop(job);
         return json(res, 200, filamentAssessment.get(job));
       }
       if (!parts[2] && req.method === 'POST') {

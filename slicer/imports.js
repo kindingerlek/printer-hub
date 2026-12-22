@@ -21,7 +21,7 @@ const DROP = new Set([
 ]);
 
 // Every file in a zip, by name (only small ones; presets are a few KB).
-function readZip(file) {
+function readZip(file, maxEntry = MAX_ENTRY) {
   const buf = fs.readFileSync(file);
   const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < 0) throw new Error('Not a zip file');
@@ -35,7 +35,7 @@ function readZip(file) {
     const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
     const offset = buf.readUInt32LE(p + 42);
     p += 46 + nameLen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
-    if (packed > MAX_ENTRY || name.endsWith('/')) continue;
+    if (packed > maxEntry || name.endsWith('/')) continue;
     const start = offset + 30 + buf.readUInt16LE(offset + 26) + buf.readUInt16LE(offset + 28);
     const data = buf.subarray(start, start + packed);
     entries.set(name, method === 8 ? zlib.inflateRawSync(data) : data);

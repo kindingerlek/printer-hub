@@ -20,7 +20,17 @@ type Debit = {
   reason: string;
 };
 type Slot = { slot: number; spoolmanId: number | null; material: string | null };
-export function SpoolReconciliation({ job, slots }: { job: Job; slots: Slot[] }) {
+export function SpoolReconciliation({
+  job,
+  slots,
+  suggested,
+  suggestedReason = '',
+}: {
+  job: Job;
+  slots: Slot[];
+  suggested?: Record<number, number>;
+  suggestedReason?: string;
+}) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null),
     [debits, setDebits] = useState<Debit[]>([]);
   const [spool, setSpool] = useState(''),
@@ -171,7 +181,17 @@ export function SpoolReconciliation({ job, slots }: { job: Job; slots: Slot[] })
         >
           <label>
             {i18n.t('Roll')}
-            <select value={spool} onChange={(event) => setSpool(event.target.value)} required>
+            <select
+              value={spool}
+              onChange={(event) => {
+                const grams = suggested?.[Number(event.target.value)];
+                setSpool(event.target.value);
+                setGrams(grams ? String(grams) : '');
+                setReason(grams ? suggestedReason : '');
+                setAck(false);
+              }}
+              required
+            >
               <option value="">{i18n.t('Select an option')}</option>
               {eligible
                 .filter((slot) => !debits.some((entry) => entry.spoolId === slot.spoolmanId))
