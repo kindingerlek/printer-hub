@@ -10,6 +10,7 @@ import { Card } from './Card';
 import { RequestSubmitButton } from './RequestSubmitButton';
 import type { LibraryItem } from '../library/types';
 import { ApprovalDialog } from '../requests/ApprovalDialog';
+import { RequestTimeline } from '../requests/RequestTimeline';
 import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
 
 const labels = { pending: 'In review', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
@@ -369,6 +370,7 @@ export function RequestCard({
             )}
           </div>
           {detailsOpen && <RequestForecast item={item} user={user} />}
+          {detailsOpen && <RequestTimeline item={item} />}
           <details
             className="request-history"
             onToggle={(event) => {

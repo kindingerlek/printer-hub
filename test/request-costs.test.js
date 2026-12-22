@@ -247,7 +247,7 @@ test('a database at version 24 keeps its approvals, without a forecast', () =>
       t.store.db.close();
       t.store = new ExpenseStore(t.dir);
       t.open();
-      assert.equal(t.db.prepare('PRAGMA user_version').get().user_version, 26);
+      assert.equal(t.db.prepare('PRAGMA user_version').get().user_version, 27);
       assert.deepEqual([t.requests.get(id).status, t.requests.get(id).queued, t.costs.approved(id, 1)], ['approved', true, null]);
       assert.deepEqual(t.costs.settings(), { energyTariff: null });
     }

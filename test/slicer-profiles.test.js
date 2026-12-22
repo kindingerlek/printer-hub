@@ -179,3 +179,33 @@ test('only admins change imported presets; everyone can use them', () => {
   assert.equal(allowed({ role: 'admin' }, 'POST', '/api/slicer/import'), true);
   assert.equal(allowed({ role: 'operator' }, 'POST', '/api/library/abc/slice'), true, 'slicing is unchanged');
 });
+
+test('unpacking stops at a limit per preset and for the whole file, but ignores the models', (t) => {
+  const { readZip, readPresets, readPlate } = require('../slicer/imports');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unpack-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const MB = 1024 * 1024, SETTINGS = 'Metadata/project_settings.config';
+  const file = path.join(dir, 'test.zip');
+  const big = ' '.repeat(9 * MB); // packs to a few KB
+  const settings = JSON.stringify({ print_settings_id: 'Mine' });
+  zip(file, { '3D/3dmodel.model': big, 'Metadata/plate_1.json': big, [SETTINGS]: settings });
+  assert.equal(readPresets(file, 'big-mesh.3mf')[0].kind, 'process');
+  zip(file, { [SETTINGS]: big });
+  assert.throws(() => readPresets(file, 'bomb.3mf'), /too big once unpacked/);
+  zip(file, { 'process/a.json': big });
+  assert.throws(() => readPresets(file, 'bomb.orca_printer'), /too big once unpacked/);
+  // Many files under the limit still add up.
+  zip(file, Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`process/${i}.json`, ' '.repeat(7.5 * MB)])));
+  assert.throws(() => readPresets(file, 'many.zip'), /too big once unpacked/);
+  zip(file, { a: '12345', b: '12345' });
+  const all = () => true;
+  assert.equal(readZip(file, all, { maxEntry: 5, maxTotal: 10 }).size, 2, 'exactly at the limits');
+  assert.throws(() => readZip(file, all, { maxEntry: 4 }), /too big/);
+  assert.throws(() => readZip(file, all, { maxTotal: 9 }), /too big/);
+  assert.throws(() => readZip(file, all, { maxTotal: 5 }), /too big/);
+  zip(file, { 'Metadata/plate_1.gcode': 'G1 X1', '3D/3dmodel.model': big });
+  assert.equal(readPlate(file, 5).toString(), 'G1 X1');
+  assert.throws(() => readPlate(file, 4), /too big/);
+  zip(file, { 'Metadata/plate_1.gcode': 'G1', 'Metadata/plate_2.gcode': 'G1' });
+  assert.equal(readPlate(file, 5), null);
+});

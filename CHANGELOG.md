@@ -8,6 +8,16 @@ the app's top bar.
 ### Added
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
+- **Cost closing per print.** People who manage ownership close a finished print
+  from **Print attempt**: shared rolls are charged at what their owners paid, and
+  energy and other material at the approved prices. Each print is charged once.
+  Failed and cancelled prints, and any other amount, need a decision with a
+  reason. The request shows what was charged next to the forecast.
+- **Stop your own print.** **Cancel prints** can now be limited to **Own only**,
+  and members have that by default. It covers only prints confirmed as made for
+  them.
+- **Request timeline.** Reviews, queue changes, starts and prints of a request, in
+  order, with who did each.
 - **Home Assistant in Settings.** Settings → Home Assistant connects to the
   broker, tests it and shows the connection, without restarting the hub. It has
   its own permission, **Manage Home Assistant**. Variables on the container still
@@ -98,6 +108,9 @@ the app's top bar.
 - Turning Home Assistant's buttons off removes them from Home Assistant.
 
 ### Security
+- **Imported presets and sliced projects can't fill the memory.** Unpacking stops
+  at 8 MB per preset and 64 MB per file, whatever sizes the file states. The
+  models in a project are no longer unpacked to read its settings or G-code.
 - **The job log's CSV export can't carry spreadsheet formulas.** Text starting
   with `=`, `+`, `-` or `@` gets a leading apostrophe. Numbers stay as they are.
 - **Printer check codes, API keys, passwords and push keys** are saved readable

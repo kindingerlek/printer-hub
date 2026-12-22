@@ -265,7 +265,10 @@ test('user B reaches only their own requests, files and costs', async () => {
         body: { title: 'Private', fileName: 'p.gcode', fileBase64: Buffer.from('G1 X1').toString('base64') },
       })
     ).data;
-    for (const what of ['', '/file', '/history', '/thumbnail?version=1'])
+    const timeline = await hub.call(`/api/print-requests/${request.id}/timeline`, { cookie: c.cookie });
+    assert.equal(timeline.status, 200);
+    assert.equal(timeline.data[0].kind, 'submitted');
+    for (const what of ['', '/file', '/history', '/timeline', '/thumbnail?version=1'])
       assert.equal((await hub.call(`/api/print-requests/${request.id}${what}`, b)).status, 404, what);
     assert.equal((await hub.call('/api/balance', b)).status, 200);
     assert.equal((await hub.call('/api/statement-page?scope=general', b)).status, 403);
