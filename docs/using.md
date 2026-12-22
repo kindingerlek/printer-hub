@@ -272,6 +272,17 @@ The hub records a timelapse of every print on printers with a camera, and the
   the live stream with FFmpeg (included in the Docker image). Running without
   Docker needs FFmpeg installed for the videos.
 
+## Print queue
+
+Everyone sees the order, who asked for each print, and its time, material, estimated
+filament and filament preset. For other people's requests, members don't see the
+title, file or notes.
+
+**Remove from queue** takes your own request out; admins can take out anyone's. It
+stays approved, so its owner can add it again with **Add to print queue**, at the
+end. To let someone else remove any request, give them the permission **Remove any
+request from the queue**. Reordering doesn't include it.
+
 ## Job log
 
 While the hub is running, it logs every print by itself: start, finish and
