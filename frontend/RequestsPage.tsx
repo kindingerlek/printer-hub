@@ -5,8 +5,9 @@ import { NewRequestDialog } from './requests/NewRequestDialog';
 import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
 import { can } from './permissions';
-import type { Queue, RequestItem, User } from './types';
+import type { Queue, QueueItem, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
+import { WithdrawButton } from './queue/WithdrawButton';
 
 export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 'new' }) {
   const [items, setItems] = useState<RequestItem[]>([]),
@@ -18,7 +19,8 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
   const pendingQueue = useRef(false),
     draggingQueue = useRef(false),
     deferredQueue = useRef<Queue | null>(null),
-    queueEpoch = useRef(0);
+    queueEpoch = useRef(0),
+    heading = useRef<HTMLHeadingElement>(null);
   const notify = useCallback((text: string, failed = false) => {
     setMessage(text);
     setError(failed);
@@ -34,11 +36,15 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
     setUser(account.user);
     if (!pendingQueue.current && epoch === queueEpoch.current) {
       if (draggingQueue.current) deferredQueue.current = nextQueue;
-      else setQueue(nextQueue);
+      // Answers can arrive out of order.
+      else setQueue((shown) => (shown && nextQueue && nextQueue.revision < shown.revision ? shown : nextQueue));
     }
   }, []);
   useEffect(() => {
-    void refresh().catch((err: Error) => notify(err.message, true));
+    const load = () => void refresh().catch((err: Error) => notify(err.message, true));
+    load();
+    window.addEventListener('hub:queue', load);
+    return () => window.removeEventListener('hub:queue', load);
   }, [refresh, notify]);
   async function move(id: string, target: number) {
     if (!queue || pendingQueue.current || !can(user, 'queue:manage')) return;
@@ -67,10 +73,32 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
       setPendingId(null);
     }
   }
+  async function withdraw(item: QueueItem) {
+    if (!queue || !item.id || pendingQueue.current) return;
+    pendingQueue.current = true;
+    queueEpoch.current++;
+    setPendingId(item.id);
+    try {
+      await api(`/api/print-requests/${encodeURIComponent(item.id)}/withdraw`, 'POST', {
+        version: item.version,
+        revision: queue.revision,
+      });
+      notify(i18n.t('Removed from the queue'));
+      heading.current?.focus(); // its button is about to go
+    } catch (err) {
+      notify((err as Error).message, true);
+    } finally {
+      pendingQueue.current = false;
+      await refresh().catch(() => {}); // keeps the list as it was if the server is unreachable
+      setPendingId(null);
+    }
+  }
   return (
     <>
       {mode !== 'new' && (
-        <h2 className="page-h">{i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}</h2>
+        <h2 className="page-h" ref={heading} tabIndex={-1}>
+          {i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}
+        </h2>
       )}
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
@@ -91,6 +119,14 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
                 request: items.find((item) => item.id === entry.id),
               }))}
               notify={notify}
+              actions={(item) => (
+                <WithdrawButton
+                  item={item}
+                  user={user}
+                  disabled={!!pendingId}
+                  withdraw={(entry) => void withdraw(entry)}
+                />
+              )}
               canReorder={can(user, 'queue:manage')}
               pendingId={pendingId}
               disabled={!!pendingId}

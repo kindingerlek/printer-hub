@@ -263,6 +263,7 @@ const EVENTS = {
     canAny(user, ['spools:view', 'inventory:manage', 'print:start']) ? data : undefined,
   // Only says that something changed; the page asks for what it may see.
   maintenance: (user) => (can(user, 'maintenance:view') ? {} : undefined),
+  queue: (user) => (can(user, 'queue:view') ? {} : undefined),
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
 };
@@ -399,8 +400,15 @@ const tell = (work) => {
     console.error('Could not make a notification:', err.message);
   }
 };
+let queueRevision = printRequests.queueRevision();
+const queueNews = () => {
+  const revision = printRequests.queueRevision();
+  if (revision !== queueRevision) broadcast('queue', {});
+  queueRevision = revision;
+};
 const noted = (item, actor) => {
   tell(() => notifier.requestChanged(item, actor));
+  queueNews();
   return item;
 };
 async function checkDisk() {
@@ -1795,6 +1803,7 @@ async function handle(req, res) {
       if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT') {
         const queue = printRequests.reorder(actor, await readBody(req));
         tell(() => notifier.queueChanged(actor.id));
+        queueNews();
         return json(res, 200, queue);
       }
       if (parts.length === 2 && req.method === 'POST') {
@@ -1809,6 +1818,12 @@ async function handle(req, res) {
         return json(res, 200, noted(printRequests.decide(item.id, actor, await readBody(req)), actor.id));
       if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
         return json(res, 200, noted(printRequests.enqueue(item.id, actor, await readBody(req)), actor.id));
+      if (parts.length === 4 && parts[3] === 'withdraw' && req.method === 'POST') {
+        const withdrawn = printRequests.withdraw(item.id, actor, await readBody(req));
+        tell(() => notifier.queueChanged(actor.id));
+        queueNews();
+        return json(res, 200, withdrawn);
+      }
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
         return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));

@@ -30,6 +30,13 @@ the app's top bar.
 - **Add to the home screen.** The hub has an icon and opens as an app of its own
   on phones and tablets. Browsers offer to install it only over HTTPS.
 - **Move up and Move down in the print queue**, besides dragging.
+- **Remove from queue.** Take your own request out of the print queue without
+  cancelling it: it stays approved and can be added again. Admins can remove
+  anyone's, with the new permission **Remove any request from the queue**.
+- **More detail in the print queue.** Everyone sees who asked for each print and
+  its time, material, estimated filament and filament preset. The title, file and
+  notes of other people's requests stay hidden from members. The page now follows
+  changes by itself.
 
 ### Fixed
 - Cameras no longer freeze or disappear until the page is refreshed. The hub and

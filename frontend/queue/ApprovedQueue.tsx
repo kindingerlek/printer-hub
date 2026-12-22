@@ -2,9 +2,10 @@ import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { KeyboardEvent, PointerEvent } from 'react';
+import type { KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import type { QueueItem } from '../types';
 import { Thumbnail } from '../components/RequestCard';
+import { QueueDetails } from './QueueDetails';
 
 type Drag = {
   id: string;
@@ -24,6 +25,7 @@ type Props = {
   pendingId: string | null;
   disabled: boolean;
   onDrop: (id: string, target: number) => void;
+  actions?: (item: QueueItem) => ReactNode;
   notify?: (message: string, error?: boolean) => void;
   onDragStateChange?: (dragging: boolean, dropped: boolean) => void;
 };
@@ -43,7 +45,16 @@ export function dropIndex(midpoints: number[], y: number): number {
   return index === -1 ? midpoints.length : index;
 }
 
-export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, onDragStateChange, notify }: Props) {
+export function ApprovedQueue({
+  items,
+  canReorder,
+  pendingId,
+  disabled,
+  onDrop,
+  onDragStateChange,
+  notify,
+  actions,
+}: Props) {
   const list = useRef<HTMLOListElement>(null),
     rows = useRef(new Map<string, HTMLLIElement>()),
     active = useRef<Drag | null>(null),
@@ -309,28 +320,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                       id={item.ownerId || item.request?.ownerId}
                     />
                   </span>
-                  {item.request && (
-                    <span className="queue-details">
-                      <span>{item.request.fileName}</span>
-                      {item.request.notes && <span>{item.request.notes}</span>}
-                      {item.request.decidedAt && (
-                        <span>
-                          {i18n.t('Approved on')}: {new Date(item.request.decidedAt).toLocaleString()}
-                        </span>
-                      )}
-                      <span>
-                        <span className={item.request.estimate ? 'request-meta-label' : undefined}>
-                          {i18n.t('Estimated time')}:{' '}
-                        </span>
-                        {item.request.estimate || i18n.t('Not available')} ·{' '}
-                        <span className={item.request.material ? 'request-meta-label' : undefined}>
-                          {i18n.t('Material')}:{' '}
-                        </span>
-                        {item.request.material || i18n.t('Not available')}
-                        {item.request.grams != null && ` · ${Number(item.request.grams.toFixed(2))} g`}
-                      </span>
-                    </span>
-                  )}
+                  <QueueDetails item={item} />
                 </span>
                 {canReorder && items.length > 1 && (
                   <span className="queue-moves">
@@ -355,6 +345,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                     ))}
                   </span>
                 )}
+                {actions && <span className="queue-actions">{actions(item)}</span>}
                 {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
               </li>
             );

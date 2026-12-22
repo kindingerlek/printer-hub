@@ -335,7 +335,7 @@ test('print requests keep files private and decisions bind to the submitted vers
       'approved'
     );
     assert.deepEqual((await hub.call('/api/print-requests/queue', { cookie: b })).data.items, [
-      { position: 1, mine: false },
+      { position: 1, mine: false, ownerName: 'member-a', material: 'PLA', estimate: '1h', grams: 10, filament: null },
     ]);
     assert.equal(
       (

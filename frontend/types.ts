@@ -42,6 +42,11 @@ export interface RequestVersion {
   decisionReason: string | null;
 }
 export interface QueueItem {
+  version?: number;
+  estimate?: string | null;
+  material?: string | null;
+  grams?: number | null;
+  filament?: string | null;
   ownerId?: string;
   ownerName?: string;
   request?: RequestItem;
