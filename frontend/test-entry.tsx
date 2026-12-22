@@ -31,6 +31,7 @@ import { MotionPanel } from './control/MotionPanel';
 import { ThermalPanel } from './control/ThermalPanel';
 import { FilamentPanel } from './control/FilamentPanel';
 import { PrinterDialog } from './settings/PrinterSettings';
+import { HomeAssistantForm, type HomeAssistantInfo } from './settings/HomeAssistantPage';
 import { RollDialog } from './dialogs/SharedDialogs';
 import { SliceDialog } from './dialogs/SliceDialog';
 import { App, Header } from './App';
@@ -87,6 +88,10 @@ export function renderAtoms() {
       </Card>
     </Panel>
   );
+}
+
+export function renderHomeAssistant(info: HomeAssistantInfo) {
+  return renderToStaticMarkup(<HomeAssistantForm info={info} saved={() => {}} />);
 }
 
 export function renderTimelapses() {

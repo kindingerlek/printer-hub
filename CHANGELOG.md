@@ -3,6 +3,39 @@
 What changed in each version. The running version is shown under the name in
 the app's top bar.
 
+## Unreleased
+
+### Added
+- **Home Assistant in Settings.** Settings → Home Assistant connects to the
+  broker, tests it and shows the connection, without restarting the hub. It has
+  its own permission, **Manage Home Assistant**. Variables on the container still
+  work and take priority.
+
+### Changed
+- Models added to a shared plate must be ones the user can open in the library.
+- Turning Home Assistant's buttons off removes them from Home Assistant.
+
+## 0.25.0 — 2026-12-21
+
+### Added
+- **Home Assistant.** Set `HA_MQTT_URL` (and the broker's username and
+  password) and each printer appears in Home Assistant as a device through MQTT
+  discovery: online, status, progress, current file, time remaining, and nozzle
+  and bed temperatures and targets, plus chamber temperature and layers where
+  the printer reports them. It publishes from the dashboard's own updates, only
+  when something changes, and the entities go unavailable when the hub stops.
+  Pause, resume and cancel buttons are a separate opt-in
+  (`HA_MQTT_CONTROLS=true`). See [Home Assistant](docs/home-assistant.md).
+
+## 0.24.0 — 2026-12-19
+
+### Added
+- **Several models on one plate.** The slice dialog has **Also on this plate**:
+  add other models from the library, each with its own copies, and they're
+  arranged and sliced together into one file. Up to 16 models and 64 objects.
+  A one-color slicer project can share the plate; multi-color projects and
+  vase mode still print one model at a time.
+
 ## 0.23.0 — 2026-12-10
 
 ### Added

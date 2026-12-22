@@ -375,6 +375,50 @@ test('roll dialog waits for Spoolman before offering a roll choice', () => {
   assert.doesNotMatch(html, /name="capacity"/);
 });
 
+test('Home Assistant settings hide the password and lock when set by the container', () => {
+  const settings = { enabled: true, url: 'mqtt://broker:1883', username: 'hub', passwordSet: true, prefix: 'homeassistant', base: 'printer-hub', hubUrl: '', controls: false };
+  const render = (managed, status) => signedIn('admin', () => componentModule.exports.renderHomeAssistant({ managed, settings, status }));
+  const open = render(false, { state: 'error', error: 'The broker did not answer' });
+  assert.match(open, /Not connected/);
+  assert.match(open, /The broker did not answer/);
+  assert.match(open, /placeholder="Saved. Leave blank to keep it"/);
+  assert.match(open, /Test connection/);
+  const locked = render(true, { state: 'connected', error: null });
+  assert.match(locked, /HA_MQTT_URL/);
+  assert.doesNotMatch(locked, /type="submit"/);
+});
+
+test('Home Assistant and shared plate messages from the server are translated', () => {
+  const pt = require('../locales/pt-BR.json'),
+    en = require('../locales/en.json');
+  const source = fs.readFileSync(path.join(__dirname, '../lib/homeassistant-settings.js'), 'utf8');
+  const messages = [...source.matchAll(/(?:fail\(|return )(?:'([^']+ [^']+)'|"([^"]+ [^"]+)")/g)].map((m) => m[1] || m[2]);
+  assert.ok(messages.length >= 14, String(messages.length));
+  for (const text of messages) assert.ok(pt[text] && en[text], text);
+});
+
+test('slicing dialog offers the other models of the library for the same plate', () => {
+  const library = [
+    { id: 'm', name: 'test.stl', kind: 'model' },
+    { id: 'c', name: 'clip.stl', kind: 'model', access: 'use', ownerName: 'ana' },
+    { id: 'g', name: 'clip.gcode', kind: 'print' },
+  ];
+  global.window = {
+    PrinterDashboard: { list: () => [{ id: 'sim', name: 'Simulator', online: true, status: 'idle' }] },
+    LibraryBridge: { snapshot: () => ({ library, slicer: { printers: ['sim'] } }) },
+  };
+  global.localStorage = { getItem: () => null };
+  try {
+    const html = componentModule.exports.renderSliceDialog();
+    assert.match(html, /Also on this plate/);
+    assert.match(html, /<option value="c">clip.stl · ana<\/option>/);
+    assert.doesNotMatch(html, /clip.gcode/);
+  } finally {
+    delete global.window;
+    delete global.localStorage;
+  }
+});
+
 test('slicing dialog presents basic and advanced settings for simulated printer', () => {
   global.window = {
     PrinterDashboard: {

@@ -21,6 +21,7 @@ const views: Record<string, string[]> = {
   users: ['users:manage', 'permissions:manage'],
   storage: ['storage:view'],
   profiles: ['slicer:manage'],
+  'home-assistant': ['homeassistant:manage'],
 };
 export const canOpen = (user: User | null, view: string) => !views[view] || canAny(user, views[view]);
 export const firstView = (user: User | null) => Object.keys(views).find((view) => canOpen(user, view)) || 'account';

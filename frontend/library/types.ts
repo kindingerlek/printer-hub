@@ -45,6 +45,9 @@ export interface LibraryItem {
   sentTo?: string[];
   previousNames?: string[];
   copies?: number;
+  // The models of a print file sliced from several, this one's own first.
+  // Without a modelId, the signed-in user can't open that model.
+  plate?: { modelId?: string; modelVersion?: number; name: string; copies: number }[];
   material?: string;
   grams?: number;
   estimate?: string;

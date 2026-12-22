@@ -15,7 +15,7 @@ const freePort = () =>
   });
 
 // A real server with simulated printers. Pass `dir` to start again on the same data.
-async function startHub({ printers = ['sim'], dir = null } = {}) {
+async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
   const again = !!dir;
   dir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'hub-hard-'));
   fs.writeFileSync(
@@ -30,7 +30,7 @@ async function startHub({ printers = ['sim'], dir = null } = {}) {
     process.execPath,
     [path.join(__dirname, '..', 'server.js'), '--config', path.join(dir, 'config.json')],
     {
-      env: { ...process.env, PORT: String(port), DATA_DIR: path.join(dir, 'data'), SLICER_URL: '' },
+      env: { ...process.env, PORT: String(port), DATA_DIR: path.join(dir, 'data'), SLICER_URL: '', HA_MQTT_URL: '', ...env },
     }
   );
   let log = '';

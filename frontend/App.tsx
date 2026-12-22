@@ -17,6 +17,7 @@ import { PrintDialogHost } from './printing/PrintDialog';
 import { JobLogPage } from './jobs/JobLogPage';
 import { LibraryPage } from './library/LibraryPage';
 import { ControlPage } from './control/ControlPage';
+import { HomeAssistantPage } from './settings/HomeAssistantPage';
 import { PrinterSettings } from './settings/PrinterSettings';
 import { SharedDialogHost } from './dialogs/SharedDialogs';
 import { SliceDialogHost } from './dialogs/SliceDialog';
@@ -51,6 +52,7 @@ const views = [
   'users',
   'storage',
   'profiles',
+  'home-assistant',
   'spools',
   'maintenance',
   'statement',
@@ -59,7 +61,7 @@ const views = [
   'request',
   'queue',
 ];
-const settingsViews = ['settings', 'users', 'storage', 'profiles'];
+const settingsViews = ['settings', 'users', 'storage', 'profiles', 'home-assistant'];
 const currentView = () => {
   const [root, section] = (location.hash.slice(1) || 'printers').split('/');
   if (root === 'settings' && section) {
@@ -293,6 +295,9 @@ export function App() {
       </section>
       <section className="view page narrow" data-view="profiles" hidden={!show('profiles', true)}>
         <div id="fork-profiles">{show('profiles') && <ProfilesPage />}</div>
+      </section>
+      <section className="view page narrow" data-view="home-assistant" hidden={!show('home-assistant', true)}>
+        {show('home-assistant') && <HomeAssistantPage />}
       </section>
       <section className="view page narrow" data-view="users" hidden={!show('users', true)}>
         <div id="fork-users">{show('users') && <UsersPage />}</div>

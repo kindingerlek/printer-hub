@@ -36,6 +36,7 @@ const { describeNotification } = require('./lib/notification-text');
 const { byType, defaultsFor } = require('./lib/notification-catalog');
 const { Notifier } = require('./lib/notifier');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
+const { HomeAssistant } = require('./lib/homeassistant-settings');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -183,7 +184,7 @@ const userName = (id) => auth.getUser(id)?.username || null;
 // A library entry as one user may see it: without their colleagues' folders,
 // sharing and history, or the names of printers they can't see.
 function itemFor(user, item) {
-  const { versions, shares, folder, message, versionBy, restoredFrom, pinned, unpinnedAt, ...shown } = item;
+  const { versions, shares, folder, message, versionBy, restoredFrom, pinned, unpinnedAt, plate, ...shown } = item;
   const share = sharesItem(user, item);
   const own = {
     ...shown,
@@ -197,6 +198,15 @@ function itemFor(user, item) {
     },
     ...(ownsItem(user, item) && folder ? { folder } : {}),
     ...(share && shares ? { shares } : {}),
+    // Models on a shared plate that this user can't open are only named, as in the file name.
+    ...(plate
+      ? {
+          plate: plate.map(({ modelId, ...entry }) => {
+            const model = library.items.find((i) => i.id === modelId);
+            return model && seesItem(user, model) ? { ...entry, modelId } : entry;
+          }),
+        }
+      : {}),
   };
   if (allPrinters(user)) return own;
   const { slicedFor, ...rest } = own;
@@ -236,7 +246,30 @@ const EVENTS = {
   notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
 };
+// Printers as Home Assistant devices (Settings → Home Assistant). Off until set up.
+const homeAssistant = new HomeAssistant(dataDir, {
+  printers: snapshot,
+  // Only reached with the buttons turned on; the same commands as the dashboard's.
+  command: (id, action) => {
+    const p = printers.get(id);
+    if (!p) throw new Error('Printer not found');
+    return ACTIONS[action](p, {});
+  },
+  // The printer's own snapshot URL, when it needs no password, so Home Assistant can show the camera.
+  extras: (id) => {
+    let src = null;
+    try {
+      src = printers.get(id)?.snapshotSource();
+    } catch {
+      /* no camera */
+    }
+    return { snapshot_url: src?.url && !src.headers ? src.url : null };
+  },
+});
 const broadcast = (event, data) => {
+  // Home Assistant gets the same printer updates, also while no browser is open.
+  if (event === 'printer') homeAssistant.update(data);
+  else if (event === 'printers') homeAssistant.sync(data);
   if (!clients.size) return;
   const messages = new Map(); // most people get the same data: write it out once
   for (const [res, client] of clients) {
@@ -664,24 +697,66 @@ const tag = (s) =>
     .replace(/[^A-Za-z0-9.+-]+/g, '_')
     .replace(/^_+|_+$/g, '');
 
+const clampCopies = (n) => Math.max(1, Math.min(64, Math.round(Number(n) || 1)));
+
+// The models on the plate: the one being sliced, then any others from the
+// library added to the same plate (body.extras: [{ id, copies }]). Names and
+// versions are taken now, as a model may change while this runs.
+function plateItems(item, body, user) {
+  const extras = Array.isArray(body.extras) ? body.extras : [];
+  if (extras.length > 15) throw new Error('At most 16 different models fit in one slice.');
+  const entry = (model, copies) => ({ item: model, name: model.name, version: model.version, copies: clampCopies(copies) });
+  const plate = [entry(item, body.copies)];
+  for (const e of extras) {
+    const other = library.get(String(e?.id || ''));
+    // Same answer as for a file that doesn't exist.
+    if (!seesItem(user, other)) throw new Error('Unknown library file');
+    if (other.fileRemovedAt) throw new Error('This file was removed');
+    if (other.kind !== 'model') throw new Error('Only models can be sliced');
+    const same = plate.find((p) => p.item.id === other.id);
+    if (same) same.copies += clampCopies(e.copies);
+    else plate.push(entry(other, e.copies));
+  }
+  const total = plate.reduce((n, p) => n + p.copies, 0);
+  if (total > 64) throw new Error('At most 64 objects fit on one plate.');
+  if (plate.length > 1) {
+    if (body.options?.vase) throw new Error('Vase mode prints one model at a time. Slice the other models separately.');
+    // A one-color project is just a model here; several colors need the plate as saved.
+    if (plate.some((p) => /\.3mf$/i.test(p.name) && projectFilaments(library.filePath(p.item)).length > 1))
+      throw new Error("A multi-color project can't share a plate. Slice it on its own.");
+  }
+  return { plate, total };
+}
+
+// "benchy+cube+clip", or "benchy+cube+3more" for longer plates.
+function plateName(plate) {
+  const names = plate.map((p) => tag(p.name.replace(/\.[^.]+$/, '')));
+  return names.length <= 3 ? names.join('+') : `${names.slice(0, 2).join('+')}+${names.length - 2}more`;
+}
+const plateKey = (plate) => JSON.stringify((plate || []).map((p) => [p.modelId, p.modelVersion, p.copies]));
+
 async function sliceModel(item, printer, body, user) {
-  const { version: modelVersion, name: modelName } = item; // it may get a new version while this runs
+  const { version: modelVersion } = item; // it may get a new version while this runs
   const profile = slicerProfileFor(printer);
   if (!profile) throw new Error(`No slicer profile for ${printer.state.name}`);
-  const copies = Math.max(1, Math.min(64, Math.round(Number(body.copies) || 1)));
+  const { plate, total: copies } = plateItems(item, body, user);
+  const shared =
+    plate.length > 1
+      ? plate.map((p) => ({ modelId: p.item.id, modelVersion: p.version, name: p.name, copies: p.copies }))
+      : undefined;
   const result = await slicerCall(
     '/slice',
     {
-      input: library.filePath(item),
+      inputs: plate.map((p) => ({ input: library.filePath(p.item), copies: p.copies })),
       vendor: profile.vendor,
       machine: profile.machine,
       process: body.process,
       filament: body.filament,
-      copies,
       orient: !!body.orient,
       bedType: body.bedType,
       options: body.options || {},
-      projectFilaments: /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : [],
+      // A shared plate uses the filament picked; a project alone keeps its own.
+      projectFilaments: !shared && /\.3mf$/i.test(item.name) ? projectFilaments(library.filePath(item)) : [],
       paintInfo: printer.cfg.type === 'anycubic',
     },
     25 * 60 * 1000
@@ -692,7 +767,7 @@ async function sliceModel(item, printer, body, user) {
       (/^(\d+\.\d+mm)/.exec(body.process || '') || [])[1] ||
       (result.stats.layerHeight ? `${result.stats.layerHeight.toFixed(2)}mm` : 'custom');
     const material = tag((result.stats.material || 'PLA').split(';')[0]);
-    const base = tag(modelName.replace(/\.[^.]+$/, ''));
+    const base = plateName(plate);
     const name = `${base}_${tag(printer.state.id)}_${layer}_${material}${copies > 1 ? `_x${copies}` : ''}.gcode`;
     return await library.addFromStream(
       name,
@@ -700,6 +775,7 @@ async function sliceModel(item, printer, body, user) {
       {
         modelId: item.id,
         modelVersion,
+        ...(shared ? { plate: shared } : {}),
         ownerId: user.id,
         ...(item.folder && ownsItem(user, item) ? { folder: item.folder } : {}),
         ...(item.tags ? { tags: item.tags } : {}),
@@ -720,7 +796,7 @@ async function sliceModel(item, printer, body, user) {
       },
       {
         newVersion: true,
-        reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion,
+        reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion && plateKey(i.plate) === plateKey(shared),
       }
     );
   } finally {
@@ -1671,6 +1747,21 @@ async function handle(req, res) {
         return res.end(file);
       }
       return json(res, 404, { error: 'Not found' });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+  if (parts[1] === 'home-assistant') {
+    try {
+      if (parts.length === 2 && req.method === 'GET') return json(res, 200, homeAssistant.view());
+      const testing = parts.length === 3 && parts[2] === 'test' && req.method === 'POST';
+      if (!testing && !(parts.length === 2 && req.method === 'PUT')) return json(res, 404, { error: 'Not found' });
+      // Every printer is published, so a user limited to some can't change it.
+      if (!allPrinters(user)) return json(res, 403, { error: 'This needs access to every printer' });
+      const body = await readBody(req);
+      if (testing) return json(res, 200, await homeAssistant.test(body));
+      const mayControl = can(user, 'print:control') && can(user, 'print:cancel');
+      return json(res, 200, await homeAssistant.save(body, { mayControl }));
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
     }
@@ -2642,6 +2733,7 @@ server.listen(port, async () => {
 *** First run: open the hub and create the admin account with setup code ${auth.issueSetupCode()}
 `);
   started = true;
+  homeAssistant.start();
   if (!printers.size) console.log('No printers yet: add them in the hub under Settings → Printers.');
   for (const p of printers.values()) {
     console.log(`  - ${p.state.name} (${p.cfg.type}${p.cfg.host ? ' @ ' + p.cfg.host : ''})`);
@@ -2650,6 +2742,7 @@ server.listen(port, async () => {
 });
 
 process.on('SIGINT', async () => {
+  await homeAssistant.stop().catch(() => {});
   await Promise.all([...printers.values()].map((p) => p.stop()));
   process.exit(0);
 });

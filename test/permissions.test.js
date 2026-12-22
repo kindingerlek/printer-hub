@@ -125,6 +125,7 @@ test('user A sees only assigned printers, everywhere', async () => {
       'permissions',
       'printer-setup',
       'storage',
+      'home-assistant',
       'slicer',
       'spoolman',
     ])

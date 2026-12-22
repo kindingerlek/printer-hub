@@ -146,6 +146,11 @@ export function LibraryRow({
   const day = (time: number) =>
     new Date(time).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' });
   const outdated = !!source && !!item.modelVersion && item.modelVersion !== source.version;
+  const others = (item.plate || []).slice(1);
+  const replaced = others.filter((part) => {
+    const current = part.modelId && items.find((entry) => entry.id === part.modelId);
+    return current && part.modelVersion && current.version !== part.modelVersion;
+  });
   const actions: MenuAction[] = [
     ...(model && window.LibraryBridge?.supportsPreview(item.name)
       ? [{ label: i18n.t('Preview'), run: () => window.LibraryBridge.preview(item) }]
@@ -179,7 +184,12 @@ export function LibraryRow({
             date: day(item.addedAt),
           }),
     item.expiresAt && i18n.t('deleted on {{date}}', { date: day(item.expiresAt) }),
-    !model && item.copies && item.copies > 1 && i18n.t('{{count}} copies', { count: item.copies }),
+    !!others.length && i18n.t('On the same plate: {{names}}', { names: others.map((part) => part.name).join(', ') }),
+    ...replaced.map((part) => i18n.t('{{name}} has a newer version', { name: part.name })),
+    !model &&
+      item.copies &&
+      item.copies > 1 &&
+      i18n.t(others.length ? '{{count}} objects' : '{{count}} copies', { count: item.copies }),
     !model && item.material,
     !model && item.grams && `${Math.round(item.grams)} g`,
     !model && item.estimate,

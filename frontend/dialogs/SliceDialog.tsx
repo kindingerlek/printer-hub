@@ -14,6 +14,10 @@ type Profiles = {
   bedTypes?: { label: string; value: string }[];
 };
 type ProjectColor = { index: number; color: string; type?: string; preset?: string };
+type Extra = { id: string; name: string; copies: number };
+const MAX_MODELS = 16,
+  MAX_OBJECTS = 64;
+const clampCopies = (value: unknown) => Math.max(1, Math.min(MAX_OBJECTS, Math.round(Number(value) || 1)));
 type Result = LibraryItem & { nozzleTemp?: number };
 type Saved = {
   printerId?: string;
@@ -111,6 +115,7 @@ export function SliceDialog({
     [tab, setTab] = useState<keyof typeof groups | 'basics'>('basics'),
     [more, setMore] = useState<Record<string, string>>(saved.more || {}),
     [copies, setCopies] = useState(saved.copies || 1),
+    [extras, setExtras] = useState<Extra[]>([]),
     [infill, setInfill] = useState(saved.infill ?? 15),
     [supports, setSupports] = useState(saved.supports || 'off'),
     [walls, setWalls] = useState(saved.walls || 2),
@@ -156,6 +161,8 @@ export function SliceDialog({
           setProject(colors);
           setCopies(1);
           setVase(false);
+          // Its colors need the plate as it was saved.
+          if (colors.length > 1) setExtras([]);
         }
       })
       .catch(() => {})
@@ -168,6 +175,13 @@ export function SliceDialog({
   }, [model.id, model.name]);
   const printer = printers.find((p) => p.id === printerId),
     canPrint = !!printer?.online && !!printer.capabilities?.files && ['idle', 'completed'].includes(printer.status);
+  // A project on its own prints its plate as saved; a one-color one can share.
+  const keepProject = project.length > 1 || (project.length === 1 && !extras.length),
+    ownCopies = vase || keepProject ? 1 : clampCopies(copies),
+    total = ownCopies + extras.reduce((sum, extra) => sum + clampCopies(extra.copies), 0);
+  const addable = (window.LibraryBridge.snapshot().library || [])
+    .filter((item) => item.kind === 'model' && item.id !== model.id && !extras.some((extra) => extra.id === item.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const setOption = (key: string, value: string) => setMore((old) => ({ ...old, [key]: value }));
   const options = (list: string[]) => {
     const imported = new Set(profiles?.imported || []),
@@ -232,7 +246,8 @@ export function SliceDialog({
       process,
       filament,
       bedType: bedType || undefined,
-      copies: vase ? 1 : Number(copies) || 1,
+      copies: ownCopies,
+      ...(extras.length ? { extras: extras.map((e) => ({ id: e.id, copies: clampCopies(e.copies) })) } : {}),
       orient,
       options: {
         infill: Number(infill),
@@ -323,7 +338,7 @@ export function SliceDialog({
                 </label>
               </div>
               <div className="form-row">
-                <label hidden={!!project.length}>
+                <label hidden={keepProject}>
                   {i18n.t('Filament')}{' '}
                   <select value={filament} onChange={(event) => setFilament(event.target.value)}>
                     {profiles && options(profiles.filaments)}
@@ -340,7 +355,7 @@ export function SliceDialog({
                   </select>
                 </label>
               </div>
-              {!!project.length && (
+              {keepProject && (
                 <div className="sd-project">
                   <p className="pd-section">{i18n.t('Colors from this project')}</p>
                   <div className="sd-project-colors">
@@ -365,8 +380,8 @@ export function SliceDialog({
                     type="number"
                     min="1"
                     max="64"
-                    value={copies}
-                    disabled={vase || !!project.length}
+                    value={keepProject ? 1 : copies}
+                    disabled={vase || keepProject}
                     onChange={(event) => setCopies(Number(event.target.value))}
                   />
                 </label>
@@ -383,6 +398,72 @@ export function SliceDialog({
                   />
                 </label>
               </div>
+              {project.length < 2 && !vase && (
+                <div className="sd-plate">
+                  <p className="pd-section">{i18n.t('Also on this plate')}</p>
+                  {!!extras.length && (
+                    <ul className="sd-plate-list">
+                      {extras.map((extra) => (
+                        <li key={extra.id} className="sd-plate-row">
+                          <span className="sd-plate-name" title={extra.name}>
+                            {extra.name}
+                          </span>
+                          <input
+                            type="number"
+                            min="1"
+                            max={MAX_OBJECTS}
+                            value={extra.copies || ''}
+                            aria-label={i18n.t('Copies of {{name}}', { name: extra.name })}
+                            onChange={(event) => {
+                              const value = Number(event.target.value);
+                              setExtras((old) => old.map((e) => (e.id === extra.id ? { ...e, copies: value } : e)));
+                            }}
+                          />
+                          <Button
+                            size="small"
+                            variant="ghost"
+                            title={i18n.t('Remove from the plate')}
+                            aria-label={i18n.t('Remove {{name}} from the plate', { name: extra.name })}
+                            onClick={() => setExtras((old) => old.filter((e) => e.id !== extra.id))}
+                          >
+                            ✕
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <select
+                    value=""
+                    aria-label={i18n.t('Add another model to the plate')}
+                    disabled={projectLoading || !addable.length || extras.length >= MAX_MODELS - 1}
+                    onChange={(event) => {
+                      const item = addable.find((entry) => entry.id === event.target.value);
+                      if (item) setExtras((old) => [...old, { id: item.id, name: item.name, copies: 1 }]);
+                    }}
+                  >
+                    <option value="">
+                      {addable.length ? i18n.t('Choose from the library…') : i18n.t('No other models in the library')}
+                    </option>
+                    {addable.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.access && item.access !== 'owner' && item.ownerName
+                          ? `${item.name} · ${item.ownerName}`
+                          : item.name}
+                      </option>
+                    ))}
+                  </select>
+                  {!!extras.length && (
+                    <p className={`dlg-hint sd-plate-total${total > MAX_OBJECTS ? ' err' : ''}`} role="status">
+                      {total > MAX_OBJECTS
+                        ? i18n.t('At most 64 objects fit on one plate.')
+                        : i18n.t("{{models}} models, {{total}} objects in all. They're arranged automatically.", {
+                            models: extras.length + 1,
+                            total,
+                          })}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="form-row">
                 <label>
                   {i18n.t('Supports')}{' '}
@@ -425,11 +506,18 @@ export function SliceDialog({
                 {name === 'surface' && (
                   <>
                     <label className="check">
-                      <input type="checkbox" checked={vase} onChange={(event) => setVase(event.target.checked)} />{' '}
+                      <input
+                        type="checkbox"
+                        checked={vase}
+                        disabled={!!extras.length}
+                        onChange={(event) => setVase(event.target.checked)}
+                      />{' '}
                       {i18n.t('Vase mode: one continuous spiral wall, open top')}
                     </label>
                     <p className="dlg-hint">
-                      {i18n.t("Vase mode needs one solid part and one copy. It's off again next time.")}
+                      {extras.length
+                        ? i18n.t('Vase mode prints one model at a time. Slice the other models separately.')
+                        : i18n.t("Vase mode needs one solid part and one copy. It's off again next time.")}
                     </p>
                   </>
                 )}
@@ -454,7 +542,7 @@ export function SliceDialog({
             {[
               result.estimate,
               result.grams && `${Math.round(result.grams)} g`,
-              `${result.copies} ${result.copies === 1 ? 'copy' : 'copies'}`,
+              i18n.t(result.plate ? '{{count}} objects' : '{{count}} copies', { count: result.copies || 1 }),
               result.colors && result.colors.length > 1 && i18n.t('{{count}} colors', { count: result.colors.length }),
             ]
               .filter(Boolean)
@@ -516,7 +604,7 @@ export function SliceDialog({
           {!result && (
             <Button
               variant="primary"
-              disabled={busy || projectLoading || !profiles || !process || !filament}
+              disabled={busy || projectLoading || !profiles || !process || !filament || total > MAX_OBJECTS}
               onClick={() => void slice()}
             >
               {i18n.t('Slice')}

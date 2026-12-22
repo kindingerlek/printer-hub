@@ -6,6 +6,7 @@ const settings = [
   ['users', 'Users'],
   ['storage', 'Storage'],
   ['profiles', 'Slicer profiles'],
+  ['home-assistant', 'Home Assistant'],
 ] as const;
 
 export function SectionTabs<T extends string>({
