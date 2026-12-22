@@ -8,10 +8,12 @@ export interface User {
   id: string;
   role: Role;
   username: string;
+  avatarUrl?: string | null;
   locale: 'en' | 'pt-BR';
 }
 export interface RequestItem {
   id: string;
+  ownerName?: string;
   ownerId: string;
   queued: boolean;
   title: string;
@@ -40,6 +42,8 @@ export interface RequestVersion {
   decisionReason: string | null;
 }
 export interface QueueItem {
+  ownerId?: string;
+  ownerName?: string;
   request?: RequestItem;
   id?: string;
   title?: string;

@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { PurchaseBuyers } from './Purchase';
 import { useState } from 'react';
 import type { User } from '../types';
@@ -70,7 +71,7 @@ function PartnerCosts({ spool, report, users, reload }: ContributionProps) {
               {Array.from(members, ([key, m]) => (
                 <tr key={key}>
                   {[
-                    m.name,
+                    <Person name={m.name} id={key} />,
                     formatMoney(m.paid),
                     number(m.mg / 1000),
                     formatMoney(m.material),

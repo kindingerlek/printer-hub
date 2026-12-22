@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import i18n from '../i18n';
@@ -234,7 +235,9 @@ export function RecordTable({ records, selected, details }: { records: Maintenan
             >
               <td data-label={i18n.t('Printer')}>{r.printerName}</td>
               <td data-label={i18n.t('Date')}>{formatDay(r.doneOn)}</td>
-              <td data-label={i18n.t('By')}>{r.actor}</td>
+              <td data-label={i18n.t('By')}>
+                <Person name={r.actor} id={r.actorId} />
+              </td>
               <td data-label={i18n.t('Cost')}>{r.totalCents ? formatMoney(r.totalCents) : '—'}</td>
               <td data-label={i18n.t('Status')}>
                 <StatusPill status={recordStatus(r)} />

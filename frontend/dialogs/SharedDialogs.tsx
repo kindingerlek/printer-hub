@@ -1,3 +1,4 @@
+import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
@@ -661,16 +662,21 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                         <div className="form-row">
                           <label>
                             {i18n.t('Buyer')}
-                            <select name="buyerId" required defaultValue="">
+                            <PersonSelect name="buyerId" required defaultValue="">
                               <option value="" disabled>
                                 {i18n.t('Select a buyer')}
                               </option>
                               {buyers.map((buyer) => (
-                                <option key={buyer.id} value={buyer.id}>
+                                <option
+                                  data-person-name={buyer.username}
+                                  data-person-id={buyer.id}
+                                  key={buyer.id}
+                                  value={buyer.id}
+                                >
                                   {buyer.username}
                                 </option>
                               ))}
-                            </select>
+                            </PersonSelect>
                           </label>
                           <label>
                             {i18n.t('Price (optional)')}{' '}

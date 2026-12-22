@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -352,14 +354,14 @@ export function ExpenseDialog({
           <div className="spool-fields">
             <label>
               {i18n.t('Paid by')}
-              <select name="paidBy" required defaultValue="">
+              <PersonSelect name="paidBy" required defaultValue="">
                 <option value="">—</option>
                 {options.partners.map((p) => (
-                  <option value={p.id} key={p.id}>
+                  <option data-person-name={p.username} data-person-id={p.id} value={p.id} key={p.id}>
                     {p.username}
                   </option>
                 ))}
-              </select>
+              </PersonSelect>
             </label>
             <label>
               {i18n.t('Total')}
@@ -403,7 +405,9 @@ export function ExpenseDialog({
                 <tbody>
                   {options.partners.map((p) => (
                     <tr key={p.id} onClick={(event) => event.currentTarget.querySelector('input')?.focus()}>
-                      <td>{p.username}</td>
+                      <td>
+                        <Person name={p.username} id={p.id} />
+                      </td>
                       <td className="num">
                         {!invalid && values[p.id] && weightSum
                           ? new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 2 }).format(

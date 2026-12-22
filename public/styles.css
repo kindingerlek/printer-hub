@@ -850,7 +850,7 @@ input[type="color"] { padding: 2px; height: 36px; width: 100%; cursor: pointer; 
   color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600; white-space: nowrap;
 }
 .me:hover, .me[aria-current="page"] { color: var(--text); background: var(--surface-2); }
-.me::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); flex: none; }
+.me .avatar { width: 22px; height: 22px; font-size: 10px; }
 .me-role:not(:empty) { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-2); }
 .page.narrow { max-width: 860px; width: 100%; box-sizing: border-box; }
 .page-h { margin: 0; font-size: 20px; font-weight: 650; }
@@ -1546,7 +1546,7 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .spool-owner { border-top: 1px solid var(--border); }
 .spool-owner input { min-width: 0; font-variant-numeric: tabular-nums; }
 .contributor-name { display: flex; align-items: center; gap: 8px; }
-.contributor-name > span { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 600; }
+.contributor-name .avatar { width: 28px; height: 28px; }
 .contribution-total { background: var(--surface-2); padding: 10px 12px; margin-top: 4px; border-radius: var(--r); }
 .contribution-total strong { font-size: 16px; }
 .inline-contributions .form { margin: 0; }
@@ -1555,7 +1555,7 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 @media (max-width: 700px) {
   .purchase-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .purchase-buyers { grid-column: 1 / -1; }
-  .contributor-name > span { display: none; }
+  .contributor-name .avatar { width: 20px; height: 20px; }
   .contribution-columns, .spool-dialog .form .spool-owner { grid-template-columns: minmax(0,1fr) minmax(62px, 27%) minmax(70px, 30%); gap: 5px; }
   .spool-owner input { padding-inline: 5px; }
   .purchase-summary .filament-actions { left: 0; right: auto; }
@@ -1686,7 +1686,13 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .maintenance-status[data-m="done"] { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
 .maintenance-interval { display: flex; gap: 8px; }
 .finance-dialog-content .form .maintenance-interval input { width: 76px; flex: none; }
-.avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 700; }
+.person-label, .person-select { display: inline-flex; align-items: center; gap: .4em; vertical-align: middle; max-width: 100%; }
+.person-select select { min-width: 0; flex: 1; }
+.person-label .avatar, .person-select .avatar { width: 22px; height: 22px; font-size: 10px; }
+.avatar-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lib-sub > .avatar, .notice strong > .avatar { display: inline-grid; vertical-align: middle; width: 22px; height: 22px; margin-inline-end: .35em; font-size: 10px; }
+.person-label + .person-label { margin-inline-start: .5em; }
+.avatar { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 700; }
 .finance-dialog-content .form .choice { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 10px; min-width: 0; box-sizing: border-box; min-height: 36px; padding: 6px 12px; border: 1px solid var(--accent); border-radius: var(--r); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .12s, filter .12s; }
 .finance-dialog-content .form .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .finance-dialog-content .form .choice:has(input:not(:checked)) { border-color: var(--border); background: var(--surface-2); filter: grayscale(1); opacity: .6; }

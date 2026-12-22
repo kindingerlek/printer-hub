@@ -118,7 +118,7 @@ const expensePrinters = (user) =>
 const filamentAssessment = new FilamentAssessment(expenses.db);
 const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
-const printRequests = new PrintRequests(expenses.db);
+const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username);
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
@@ -933,6 +933,23 @@ async function authRoutes(req, res, url, parts, ctx) {
     tell(() => notifier.accountChanged(ctx.user, ctx.user, ctx.user.id, { password: true }));
     return (json(res, 200, { ok: true }), true);
   }
+  if (url.pathname === '/api/auth/avatar' && req.method === 'PATCH') {
+    const body = await readBody(req);
+    return (json(res, 200, { user: auth.setAvatar(ctx.user.id, body.photo) }), true);
+  }
+  if (parts[1] === 'auth' && parts[2] === 'avatar' && parts.length === 4 && req.method === 'GET') {
+    const photo = auth.getUser(parts[3])?.avatar;
+    // Some records carry only the account ID. Leave their initials visible when no photo exists.
+    if (!photo && url.searchParams.has('optional')) {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, no-cache' });
+      res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
+      return true;
+    }
+    if (!photo) return (json(res, 404, { error: 'Not found' }), true);
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+    res.end(Buffer.from(photo, 'base64'));
+    return true;
+  }
   if (url.pathname === '/api/auth/locale' && req.method === 'PATCH') {
     const body = await readBody(req);
     return (json(res, 200, { user: auth.setLocale(ctx.user.id, body.locale) }), true);
@@ -1165,6 +1182,7 @@ async function versionRoutes(req, res, url, parts, user, item) {
         sha256: v.sha256,
         thumb: !!v.thumb,
         message: v.message || '',
+        byId: v.versionBy,
         by: userName(v.versionBy),
         at: v.versionAt,
         restoredFrom: v.restoredFrom || null,
@@ -1430,6 +1448,8 @@ async function maintenanceRoutes(req, res, url, parts, user) {
   const named = (ids) => ids?.map((uid) => ({ id: uid, username: memberName(uid) }));
   const planFor = (p) => ({
     ...p,
+    recipientIds: p.recipients || expenses.assets.current(p.printer).owners.map((o) => o.id),
+    createdById: p.createdBy,
     createdBy: memberName(p.createdBy),
     recipientNames: named(p.recipients || expenses.assets.current(p.printer).owners.map((o) => o.id)).map((r) => r.username),
   });
@@ -1441,6 +1461,8 @@ async function maintenanceRoutes(req, res, url, parts, user) {
   const recordFor = ({ parts: used, extraCents, totalCents, shared, reversed, files, ...r }) => ({
     ...r,
     canChange: canChange(r),
+    actorId: r.actor,
+    voidedById: r.voidedBy,
     actor: memberName(r.actor),
     voidedBy: r.voidedBy && memberName(r.voidedBy),
     ...(seesCosts(r.printer) ? { parts: used, extraCents, totalCents, shared, reversed, files } : {}),
@@ -1565,7 +1587,7 @@ async function maintenanceRoutes(req, res, url, parts, user) {
   if (area === 'meter' && id && !action) {
     const { id: printer } = printerOf(id);
     if (post) maintenance.adjustMeter(printer, await readBody(req), user.id);
-    const body = { hours: maintenance.meter(printer), entries: maintenance.meterLog(printer).map((e) => ({ ...e, actor: memberName(e.actor) })) };
+    const body = { hours: maintenance.meter(printer), entries: maintenance.meterLog(printer).map((e) => ({ ...e, actorId: e.actor, actor: memberName(e.actor) })) };
     if (get) return json(res, 200, body);
     if (post) return changed(200, body);
   }

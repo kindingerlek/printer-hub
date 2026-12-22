@@ -1,3 +1,4 @@
+import { Avatar } from '../components/Avatar';
 import i18n from '../i18n';
 import { useState } from 'react';
 import { api } from '../api';
@@ -167,7 +168,6 @@ export function LibraryRow({
       : []),
   ];
   const info = [
-    !mine && item.ownerName && i18n.t('From {{name}}', { name: item.ownerName }),
     !folder && item.folder,
     model
       ? i18n.t('Added {{date}}', {
@@ -278,6 +278,12 @@ export function LibraryRow({
               )}
             </span>
             <span className="lib-sub">
+              {!mine && item.ownerName && (
+                <>
+                  <Avatar name={item.ownerName} id={item.ownerId} /> {i18n.t('From {{name}}', { name: item.ownerName })}{' '}
+                  ·{' '}
+                </>
+              )}
               {info}
               <span className="lib-narrow">
                 {['', madeFor, bytes(item.size)].filter((part, index) => !index || part).join(' · ')}

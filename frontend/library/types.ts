@@ -9,6 +9,7 @@ export interface LibraryVersion {
   sha256: string;
   thumb: boolean;
   message: string;
+  byId?: string;
   by: string | null;
   at: number;
   restoredFrom: number | null;

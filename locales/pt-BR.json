@@ -1,4 +1,9 @@
 {
+  "Profile photo": "Foto de perfil",
+  "Choose a JPEG, PNG or WebP up to 8 MB.": "Escolha uma imagem JPEG, PNG ou WebP de até 8 MB.",
+  "Profile photo updated": "Foto de perfil atualizada",
+  "Remove photo": "Remover foto",
+  "Invalid profile photo": "Foto de perfil inválida",
   "Enable sensitive controls": "Habilitar controles sensíveis",
   "Buyer help": "Pessoa que fez a compra na loja online ou física",
   "Purchase contribution help": "Quanto a pessoa ajudou na compra do filamento",

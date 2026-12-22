@@ -320,3 +320,19 @@ test('simulated single filament shortage is blocked and multi-filament shortage 
     assert.equal((await hub.call('/api/printers/sim/print', { body: confirmed })).status, 200);
   } finally { hub.stop(); }
 });
+
+test('an account can upload, retrieve and remove its profile photo', async () => {
+  const hub = await startHub({ printers: [] });
+  try {
+    const change = (photo) => hub.call('/api/auth/avatar', { method: 'PATCH', body: { photo } });
+    assert.equal((await change('invalid')).status, 400);
+    const result = await change(Buffer.from([255, 216, 255, 217]).toString('base64'));
+    assert.equal(result.status, 200);
+    const url = result.data.user.avatarUrl;
+    assert.equal((await hub.call('/api/auth/me')).data.user.avatarUrl, url);
+    assert.equal((await hub.call(url)).status, 200);
+    assert.equal((await hub.call(url, { as: '' })).status, 401);
+    assert.equal((await change(null)).data.user.avatarUrl, null);
+    assert.equal((await hub.call(url)).status, 404);
+  } finally { hub.stop(); }
+});

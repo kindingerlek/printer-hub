@@ -85,7 +85,11 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
           </Panel.Description>
           {queue && (
             <ApprovedQueue
-              items={queue.items.map((entry) => ({ ...entry, request: items.find((item) => item.id === entry.id) }))}
+              items={queue.items.map((entry) => ({
+                ...entry,
+                ...(entry.mine && user ? { ownerId: user.id, ownerName: user.username } : {}),
+                request: items.find((item) => item.id === entry.id),
+              }))}
               notify={notify}
               canReorder={can(user, 'queue:manage')}
               pendingId={pendingId}

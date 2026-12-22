@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import type { Report } from './SpoolsPage';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -362,8 +363,7 @@ export function SpoolDialog({
                 return (
                   <div key={u.id} className="spool-owner">
                     <span className="contributor-name">
-                      <span aria-hidden="true">{u.username.slice(0, 1).toUpperCase()}</span>
-                      {u.username}
+                      <Person name={u.username} id={u.id} />
                     </span>
                     <span className="contributor-balance">
                       {existing
@@ -555,7 +555,10 @@ export function SpoolDialog({
           {preview.map((r) => (
             <div key={r.id} className="finance-debt-row">
               <span>
-                {users.find((u) => u.id === r.id)?.username ?? current.find((o) => o.owner === r.id)?.ownerName}
+                <Person
+                  name={users.find((u) => u.id === r.id)?.username ?? current.find((o) => o.owner === r.id)?.ownerName}
+                  id={r.id}
+                />
               </span>
               <strong>
                 {r.remaining / 1000} g · {money(r.paid)}

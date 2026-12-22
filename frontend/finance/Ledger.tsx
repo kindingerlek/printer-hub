@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import { StatementAmount } from './StatementAmount';
 import { useState, useEffect } from 'react';
 import { api } from '../api';
@@ -138,7 +139,7 @@ export function Ledger({
                   filter(selected.includes(p.id) ? selected.filter((id) => id !== p.id) : [...selected, p.id])
                 }
               >
-                {p.username}
+                <Person name={p.username} id={p.id} />
               </button>
             ))}
           </div>
@@ -154,7 +155,7 @@ export function Ledger({
                 {data.balances.map((b) => (
                   <div key={b.userId}>
                     <dt>
-                      {b.username} · {b.count} {i18n.t('entries')}
+                      <Person name={b.username} id={b.userId} /> · {b.count} {i18n.t('entries')}
                     </dt>
                     <dd>
                       <StatementAmount debtCents={b.cents} />

@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -282,6 +283,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                 <span className="queue-title">
                   {item.title || i18n.t('Another member’s request')}
                   {item.mine && ' (yours)'}
+                  <Person name={item.ownerName || item.request?.ownerName} id={item.ownerId || item.request?.ownerId} />
                   {item.request && (
                     <span className="queue-details">
                       <span>{item.request.fileName}</span>

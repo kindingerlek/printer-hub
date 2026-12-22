@@ -1,4 +1,9 @@
 {
+  "Profile photo": "Profile photo",
+  "Choose a JPEG, PNG or WebP up to 8 MB.": "Choose a JPEG, PNG or WebP up to 8 MB.",
+  "Profile photo updated": "Profile photo updated",
+  "Remove photo": "Remove photo",
+  "Invalid profile photo": "Invalid profile photo",
   "Enable sensitive controls": "Enable sensitive controls",
   "Buyer help": "Person who placed the order online or in the store",
   "Purchase contribution help": "How much this person contributed to the filament purchase",

@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -47,7 +48,13 @@ export function VersionEntry({
           </p>
         )}
         <p className="lib-sub" title={`SHA-256 ${version.sha256}`}>
-          {[date(version.at), version.by, version.name, bytes(version.size)].filter(Boolean).join(' · ')}
+          {date(version.at)} ·{' '}
+          {version.by && (
+            <>
+              <Person name={version.by} id={version.byId} /> ·{' '}
+            </>
+          )}
+          {version.name} · {bytes(version.size)}
         </p>
         {version.removedAt ? (
           <p className="lib-sub">{i18n.t('File removed on {{date}}', { date: date(version.removedAt) })}</p>

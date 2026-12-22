@@ -1,13 +1,16 @@
 export interface Entry {
   userId?: string;
   username?: string;
+  partnerIds?: string;
   partnerNames?: string[];
   detail?:
     | import('./ExpenseHistory').RecordItem
     | { type: 'transfer'; movement: import('./AssetTransfers').Movement }
     | {
         type: 'payment';
+        actorId?: string;
         actor: string;
+        recipientId?: string;
         recipient: string | null;
         number: number | null;
         due: string | null;
@@ -16,12 +19,22 @@ export interface Entry {
         reversedAt: number | null;
         reversal: string | null;
       }
-    | { type: 'reversal'; actor: string; id: string; description: string; created: number; cents: number }
+    | {
+        type: 'reversal';
+        actorId?: string;
+        actor: string;
+        id: string;
+        description: string;
+        created: number;
+        cents: number;
+      }
     | {
         type: 'filament';
+        actorId?: string;
         actor: string;
         job: string;
         spool: number;
+        ownerId?: string;
         owner: string;
         mg: number;
         request: string | null;

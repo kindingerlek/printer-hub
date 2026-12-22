@@ -1,3 +1,5 @@
+import { PersonSelect } from '../components/PersonSelect';
+import { Person } from '../components/Avatar';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
@@ -13,6 +15,9 @@ export type Movement = Omit<Asset, 'owners'> & {
   effective: string;
   created: number;
   mode: Mode;
+  actor?: string;
+  seller?: string;
+  buyer?: string;
   actorName: string;
   sellerName: string;
   buyerName: string;
@@ -24,7 +29,7 @@ export type Movement = Omit<Asset, 'owners'> & {
 type Report = {
   today: string;
   events: Movement[];
-  history: { printer: string; revision: number; actorName: string; created: number; owners: Party[] }[];
+  history: { printer: string; revision: number; actor?: string; actorName: string; created: number; owners: Party[] }[];
 };
 type Props = { admin: boolean; canPay: boolean; users: User[]; revision: number; reload: () => void };
 const modeNames: Record<Mode, string> = {
@@ -38,12 +43,13 @@ const keyOf = (a: Asset) => a.kind + ':' + a.asset;
 const percent = (value: number) => Number(value.toFixed(5)) + '%';
 function shares(owners: Party[]) {
   const sum = owners.reduce((acc, p) => acc + Number(p.weight || 0), 0);
-  return owners
-    .map(
-      (p) =>
-        p.username + ' · ' + (p.mg != null ? p.mg / 1000 + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum))
-    )
-    .join(' / ');
+  return owners.map((p, i) => (
+    <span key={p.id}>
+      {i > 0 && ' / '}
+      <Person name={p.username} id={p.id} /> ·{' '}
+      {p.mg != null ? p.mg / 1000 + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum)}
+    </span>
+  ));
 }
 function TransferForm({
   assets,
@@ -138,7 +144,7 @@ function TransferForm({
             <div className="form-row">
               <label>
                 {i18n.t('Current owner')}
-                <select
+                <PersonSelect
                   required
                   value={seller}
                   onChange={(e) => {
@@ -149,24 +155,24 @@ function TransferForm({
                 >
                   <option value="">—</option>
                   {chosen.owners.map((o) => (
-                    <option key={o.id} value={o.id}>
+                    <option data-person-name={o.username} data-person-id={o.id} key={o.id} value={o.id}>
                       {o.username}
                     </option>
                   ))}
-                </select>
+                </PersonSelect>
               </label>
               <label>
                 {i18n.t('New owner')}
-                <select required value={buyer} onChange={(e) => setBuyer(e.target.value)}>
+                <PersonSelect required value={buyer} onChange={(e) => setBuyer(e.target.value)}>
                   <option value="">—</option>
                   {users
                     .filter((u) => u.id !== seller)
                     .map((u) => (
-                      <option key={u.id} value={u.id}>
+                      <option data-person-name={u.username} data-person-id={u.id} key={u.id} value={u.id}>
                         {u.username}
                       </option>
                     ))}
-                </select>
+                </PersonSelect>
               </label>
             </div>
             {source && (
@@ -187,11 +193,17 @@ function TransferForm({
                 </label>
                 {buyer && Number(quantity) > 0 && (
                   <p className="asset-preview asset-field-wide">
-                    {i18n.t('After transfer')} · <strong>{source.username}</strong>{' '}
+                    {i18n.t('After transfer')} ·{' '}
+                    <strong>
+                      <Person name={source.username} id={source.id} />
+                    </strong>{' '}
                     {spool
                       ? (Number(source.mg) - Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(source.weight)) / total - moved)}{' '}
-                    → <strong>{users.find((u) => u.id === buyer)?.username}</strong>{' '}
+                    →{' '}
+                    <strong>
+                      <Person name={users.find((u) => u.id === buyer)?.username} id={buyer} />
+                    </strong>{' '}
                     {spool
                       ? ((dest?.mg || 0) + Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(dest?.weight || 0)) / total + moved)}
@@ -375,7 +387,8 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
           {report.history.map((h) => (
             <div className="finance-review-row asset-history-row" key={h.printer + ':' + h.revision}>
               <div>
-                {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} · {h.actorName}
+                {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} ·{' '}
+                <Person name={h.actorName} id={h.actor} />
                 <p>{shares(h.owners)}</p>
               </div>
             </div>
@@ -409,7 +422,13 @@ export function TransferDetails({
         <strong className="asset-movement-amount">{money(e.cents)}</strong>
       </header>
       <p className="asset-movement-parties">
-        <strong>{e.sellerName}</strong> → <strong>{e.buyerName}</strong>
+        <strong>
+          <Person name={e.sellerName} id={e.seller} />
+        </strong>{' '}
+        →{' '}
+        <strong>
+          <Person name={e.buyerName} id={e.buyer} />
+        </strong>
         <span>
           {e.kind === 'printer'
             ? percent(e.quantity / 100) + ' ' + i18n.t('of the previous owner’s stake')
@@ -420,7 +439,7 @@ export function TransferDetails({
         {i18n.t('After transfer')} · {shares(e.snapshot)}
       </p>
       <small>
-        {e.actorName} · {new Date(e.created).toLocaleString(i18n.language)}
+        <Person name={e.actorName} id={e.actor} /> · {new Date(e.created).toLocaleString(i18n.language)}
       </small>
       {!!e.installments.length && (
         <details open={embedded}>

@@ -1,3 +1,4 @@
+import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { can } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
@@ -221,6 +222,7 @@ export function RequestCard({
           onClick={toggleDetails}
         >
           <span className="request-title">{item.title}</span>
+          <Person name={item.ownerName} id={item.ownerId} />
           <span className="request-meta">
             <span className="request-status" data-status={item.status}>
               {i18n.t(labels[item.status])}
