@@ -6,6 +6,9 @@ services:
     ports:
       - "127.0.0.1:${HUB_DEMO_PORT:-3001}:3000"
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      HUB_BRANCH: ${HUB_BRANCH:-}
+      HUB_WORKTREE: ${HUB_WORKTREE:-}
       DATA_DIR: /data
       SPOOLMAN_URL: http://spoolman:8000
       TZ: ${TZ:-UTC}

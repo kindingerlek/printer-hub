@@ -1298,6 +1298,20 @@ function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
   req.on('close', () => upstream.destroy());
 }
 
+function developmentFooter() {
+  if (process.env.NODE_ENV !== 'development') return '';
+  const worktree = process.env.HUB_WORKTREE || __dirname;
+  let branch = process.env.HUB_BRANCH;
+  if (!branch) {
+    const git = require('node:child_process').spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: __dirname, encoding: 'utf8' });
+    branch = git.stdout?.trim() || 'unknown branch';
+  }
+  const label = `DEV · ${branch} · v${require('./package.json').version} · ${worktree}`;
+  const escaped = label.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  return `<aside class="development-footer" title="${escaped}">${escaped}</aside>`;
+}
+
+const footer = developmentFooter();
 const STATIC = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
@@ -1677,6 +1691,9 @@ async function handle(req, res) {
     return fs.readFile(path.join(__dirname, file), (err, buf) => {
       if (err) return json(res, 404, { error: 'Not found' });
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+      if (footer && type.startsWith('text/html')) {
+        return res.end(buf.toString().replace('</body>', () => footer + '</body>'));
+      }
       res.end(buf);
     });
   }

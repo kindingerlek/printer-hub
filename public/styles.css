@@ -1831,3 +1831,21 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .home-actions .form-row :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; }
 .home-automation { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
 @media (max-width: 520px) { .home-actions .form-row { grid-template-columns: minmax(0, 1fr); } }
+
+.development-footer {
+  position: fixed;
+  bottom: env(safe-area-inset-bottom, 0px);
+  right: 0;
+  z-index: 100;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 4px 0 0 0;
+  background: var(--bg);
+  color: var(--muted);
+  color: color-mix(in srgb, var(--muted) 75%, var(--bg));
+  font: 11px/1.4 ui-monospace, monospace;
+}
