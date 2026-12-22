@@ -17,6 +17,8 @@ the app's top bar.
   print ends and the nozzle cools. New permissions: turn on, turn off idle, turn
   off during a print (admins only by default) and run automations. See
   [Home Assistant](docs/home-assistant.md#power-and-automation-buttons).
+- **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
+  event, on the bell and in push, and archives the ones already there.
 
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.

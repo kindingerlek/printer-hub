@@ -445,3 +445,9 @@ import type { Pref } from './notifications/NotificationSettings';
 export function renderEvents(prefs: Pref[]) {
   return renderToStaticMarkup(<EventTable prefs={prefs} busy={false} save={() => {}} />);
 }
+
+import { SegmentedControl } from './components/SegmentedControl';
+export function renderSegmented(value: string) {
+  const options = ['a', 'b', 'c'].map((id) => ({ id, label: id.toUpperCase() }));
+  return renderToStaticMarkup(<SegmentedControl label="View" options={options} value={value} onChange={() => {}} />);
+}

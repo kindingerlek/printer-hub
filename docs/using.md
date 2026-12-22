@@ -293,6 +293,9 @@ seen. One that needs action stays unseen on top until you act on it, snooze it o
 archive it, and is listed under **Action needed** until that is done. Once dealt with, it moves to **Archived**. The others
 move there a day after you see them.
 
+**⋯ → Mute ones like this** turns off that kind of event, on the bell and in push, and
+archives the ones you already have. Turn it back on in the settings below.
+
 Choose the events under **Account → Notifications and events**, each for the bell
 and for push. They are grouped by
 subject: open a group to see an example of each. Only the ones your permissions allow are listed, and until you change

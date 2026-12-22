@@ -5,7 +5,9 @@ import { api } from '../api';
 import { describeNotification } from '../../lib/notification-text';
 import { Button } from '../components/Button';
 import { openItem } from '../highlight';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { IconButton } from '../components/Tooltip';
+import { RowMenu } from '../library/RowMenu';
 
 export interface Notice {
   id: number;
@@ -39,6 +41,12 @@ function tomorrow() {
   d.setDate(d.getDate() + 1);
   d.setHours(9, 0, 0, 0);
   return d.getTime();
+}
+
+// Push messages of this type that this browser is still showing.
+async function closePushed(type: string) {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  for (const shown of (await registration?.getNotifications()) || []) if (shown.data?.type === type) shown.close();
 }
 
 export function NoticeRow({
@@ -111,6 +119,10 @@ export function NoticeRow({
         >
           <path d={`M4 4h16v4H4zM5.5 8v12h13V8${n.archived ? 'M12 17v-6m-3 3l3-3 3 3' : 'M10 12h4'}`} />
         </IconButton>
+        <RowMenu
+          label={t('More actions for {{name}}', { name: title })}
+          actions={[{ label: t('Mute ones like this'), run: () => act('mute') }]}
+        />
       </div>
       {snoozing && (
         <div className="notice-snooze">
@@ -177,7 +189,8 @@ export function NotificationBell() {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // An open row menu closes first, by itself.
+      if (event.key !== 'Escape' || root.current?.querySelector(':popover-open')) return;
       setOpen(false);
       button.current?.focus();
     };
@@ -192,9 +205,17 @@ export function NotificationBell() {
     try {
       await api(`/api/notifications/${path}`, 'POST', body);
       load();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
+  };
+  const mute = async (n: Notice) => {
+    if (!(await send(String(n.id), { action: 'mute' }))) return;
+    const message = t('Muted. You can turn it back on in the notification settings.');
+    window.dispatchEvent(new CustomEvent('hub:toast', { detail: { message } }));
+    await closePushed(n.type).catch(() => {});
   };
   // Closing the panel marks what it showed as seen, except what needs an action.
   useEffect(() => {
@@ -235,15 +256,26 @@ export function NotificationBell() {
           <header>
             <h3>{t('Notifications')}</h3>
           </header>
-          <nav className="seg bell-filters" aria-label={t('Filter notifications')}>
-            {filters.map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={id === filter} onClick={() => setFilter(id)}>
-                {t(label)}
-                {id === 'pending' && !!list?.pending && ` (${list.pending})`}
-                {id === 'snoozed' && !!list?.snoozed && ` (${list.snoozed})`}
-              </button>
-            ))}
-          </nav>
+          <SegmentedControl
+            className="bell-filters"
+            label={t('Filter notifications')}
+            value={filter}
+            onChange={setFilter}
+            options={filters.map(([id, label]) => {
+              const count = id === 'pending' || id === 'snoozed' ? list?.[id] : 0;
+              // A no-break space, so the count stays with the last word.
+              const text = count ? (
+                <>
+                  {t(label)}
+                  {'\u00a0'}
+                  <span className="count">{count}</span>
+                </>
+              ) : (
+                t(label)
+              );
+              return { id, label: text };
+            })}
+          />
           {error && (
             <p className="err" role="alert">
               {error}
@@ -256,7 +288,7 @@ export function NotificationBell() {
                 key={n.id}
                 notice={n}
                 today={list.today}
-                act={(action, until) => void send(String(n.id), { action, until })}
+                act={(action, until) => void (action === 'mute' ? mute(n) : send(String(n.id), { action, until }))}
                 follow={() => setOpen(false)}
               />
             ))}
