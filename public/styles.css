@@ -1813,3 +1813,21 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
   .maintenance-fields > div { grid-template-columns: 110px minmax(0, 1fr); }
 }
 .request-target { border-radius: var(--r-lg); }
+
+/* Home Assistant power and automation buttons */
+.power-switch { color: var(--danger); }
+.power-switch svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.power-switch .switch-track { border-color: var(--danger); }
+.power-switch .switch-track::after { background: var(--danger); }
+.power-switch[aria-checked="true"] .switch-track { background: var(--danger); border-color: var(--danger); }
+.power-switch[aria-checked="true"] .switch-track::after { background: #fff; }
+.power-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.power-controls .dlg-hint, .power-controls .err { margin: 0; font-size: 13px; }
+.power-scheduled { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.home-actions fieldset { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
+.home-actions legend { padding: 0 6px; font-weight: 600; }
+.home-actions .form-row, .home-automation { width: 100%; }
+.home-actions .form-row { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+.home-actions .form-row :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; }
+.home-automation { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 520px) { .home-actions .form-row { grid-template-columns: minmax(0, 1fr); } }

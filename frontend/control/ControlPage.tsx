@@ -1,5 +1,5 @@
 import i18n from '../i18n';
-import { may } from '../permissions';
+import { currentUser, may } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -8,6 +8,7 @@ import type { UploadProgressState } from '../components/UploadProgress';
 import { MotionPanel } from './MotionPanel';
 import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
+import { PowerControls } from '../printers/PowerControls';
 import { CameraPanel } from './CameraPanel';
 import { busyStatuses, duration } from './types';
 import type { ControlPrinter, Send, Spool } from './types';
@@ -331,6 +332,7 @@ function ControlView({
               </Button>
             )}
           </div>
+          <PowerControls printer={printer} user={currentUser()} />
           {printer.error && <p className="err">{printer.error}</p>}
           {message && (
             <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>

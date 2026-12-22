@@ -5,6 +5,7 @@ import { allPrinters } from '../../lib/permissions';
 import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
+import { HomeActionsPanel } from './HomeActionsForm';
 import { SettingsTabs } from '../components/SettingsTabs';
 
 type Settings = {
@@ -263,6 +264,7 @@ export function HomeAssistantPage() {
         </p>
       )}
       {info && <HomeAssistantForm info={info} saved={setInfo} />}
+      {allPrinters(currentUser()) && <HomeActionsPanel />}
     </>
   );
 }

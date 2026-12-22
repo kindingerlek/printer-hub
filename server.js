@@ -37,6 +37,7 @@ const { byType, defaultsFor } = require('./lib/notification-catalog');
 const { Notifier } = require('./lib/notifier');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { HomeAssistant } = require('./lib/homeassistant-settings');
+const { HomeActions } = require('./lib/home-actions');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
 // Printer types offered in Settings → Printers, in that order.
@@ -141,7 +142,8 @@ const mediaStreams = new Map(); // open camera response -> session and user
 // Finished jobs cleared from the hub (Clear): printer id -> file. The printer
 // shows as ready until it reports something else (a new job, or idle itself).
 const cleared = new Map();
-function view(state) {
+const view = (state) => homeActions.decorate(withoutCleared(state));
+function withoutCleared(state) {
   const file = cleared.get(state.id);
   if (file === undefined) return state;
   if (state.status !== 'completed' || (state.job?.file || '') !== file) {
@@ -255,6 +257,8 @@ const homeAssistant = new HomeAssistant(dataDir, {
     if (!p) throw new Error('Printer not found');
     return ACTIONS[action](p, {});
   },
+  topics: () => homeActions.topics(),
+  received: (topic, text) => homeActions.message(topic, text),
   // The printer's own snapshot URL, when it needs no password, so Home Assistant can show the camera.
   extras: (id) => {
     let src = null;
@@ -264,6 +268,20 @@ const homeAssistant = new HomeAssistant(dataDir, {
       /* no camera */
     }
     return { snapshot_url: src?.url && !src.headers ? src.url : null };
+  },
+});
+// Power and automation buttons that call Home Assistant.
+const homeActions = new HomeActions(dataDir, {
+  printer: (id) => printers.get(id)?.state,
+  openFile: (id) => jobs.openJob(id)?.file,
+  publish: (topic, payload) => homeAssistant.send(topic, payload),
+  mayPowerOff: (userId, id) => {
+    const user = auth.publicUser(auth.getUser(userId));
+    return !!user && can(user, 'printers:power-off') && canPrinter(user, id);
+  },
+  changed: (id) => {
+    const p = printers.get(id);
+    if (p) broadcast('printer', view(p.state));
   },
 });
 const broadcast = (event, data) => {
@@ -407,6 +425,7 @@ function onPrinterUpdate(state) {
   if (driver) {
     timelapses.observe(driver, state);
     tell(() => notifier.observe(state));
+    tell(() => homeActions.observe(state));
   }
   broadcast('printer', view(state));
 }
@@ -489,6 +508,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
     broadcast('printer', view(running.state));
     return;
   }
+  if (removed) homeActions.forget(removed);
   if (removed || updated) await detach(removed || updated.id);
   if (added || updated) attach(added || updated);
   broadcast('printers', snapshot());
@@ -1664,6 +1684,17 @@ async function handle(req, res) {
   if (parts[0] !== 'api') return json(res, 404, { error: 'Not found' });
   if (url.pathname === '/api/health') return json(res, 200, { ok: true });
 
+  // Home Assistant says whether a printer's plug is on. The secret in the address is the sign-in.
+  if (parts[1] === 'hooks' && parts[2] === 'power' && parts.length === 4) {
+    if (req.method !== 'POST') return json(res, 405, { error: 'Use POST' });
+    try {
+      homeActions.hook(parts[3], await readBody(req));
+      return json(res, 200, { ok: true });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+
   // Everything else under /api needs a signed-in user with a permission that allows it.
   const ctx = auth.resolve(cookies(req)[COOKIE]);
   if (!['GET', 'HEAD'].includes(req.method) && !sameOrigin(req))
@@ -1776,6 +1807,14 @@ async function handle(req, res) {
   if (parts[1] === 'home-assistant') {
     try {
       if (parts.length === 2 && req.method === 'GET') return json(res, 200, homeAssistant.view());
+      if (parts.length === 3 && parts[2] === 'actions' && ['GET', 'PUT'].includes(req.method)) {
+        if (!allPrinters(user)) return json(res, 403, { error: 'This needs access to every printer' });
+        if (req.method === 'GET') return json(res, 200, homeActions.view());
+        const saved = homeActions.configure(await readBody(req));
+        homeAssistant.listen();
+        broadcast('printers', snapshot());
+        return json(res, 200, saved);
+      }
       const testing = parts.length === 3 && parts[2] === 'test' && req.method === 'POST';
       if (!testing && !(parts.length === 2 && req.method === 'PUT')) return json(res, 404, { error: 'Not found' });
       // Every printer is published, so a user limited to some can't change it.
@@ -2670,6 +2709,25 @@ async function handle(req, res) {
       }
       return json(res, 200, { ok: true, file: item.name, libraryId: item.id });
     }
+    if (req.method === 'POST' && resource === 'automation') {
+      await homeActions.automation(printer.state.id, String((await readBody(req)).id), user.username);
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && resource === 'power') {
+      const { action, confirm } = await readBody(req);
+      const { id } = printer.state;
+      const denied = () => json(res, 403, { error: 'Permission denied' });
+      if (!['on', 'off', 'after-print', 'keep-on'].includes(action)) throw new Error('Unknown power action');
+      if (!can(user, action === 'on' ? 'printers:power-on' : 'printers:power-off')) return denied();
+      if (action === 'on') await homeActions.switch(id, true, user.username);
+      else if (action === 'after-print') homeActions.schedule(id, user.id);
+      else if (action === 'keep-on') homeActions.unschedule(id);
+      else {
+        if (homeActions.active(printer.state) && !can(user, 'printers:power-off-active')) return denied();
+        await homeActions.off(id, { confirm, by: user.username });
+      }
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && ACTIONS[resource]) {
       const body = await readBody(req);
       if (resource === 'control') {
@@ -2682,7 +2740,7 @@ async function handle(req, res) {
     }
     json(res, 404, { error: 'Not found' });
   } catch (err) {
-    json(res, 400, { error: err.message });
+    json(res, err.status || 400, { error: err.message });
   }
 }
 

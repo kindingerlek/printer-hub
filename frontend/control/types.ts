@@ -1,3 +1,5 @@
+import type { PowerPrinter } from '../printers/PowerControls';
+
 export interface ControlPrinter {
   id: string;
   name: string;
@@ -30,6 +32,8 @@ export interface ControlPrinter {
   fans?: Record<string, number | null>;
   speed?: { kind: string; value: number; min?: number; max?: number; options?: { label: string; value: number }[] };
   slots?: Slot[];
+  power?: PowerPrinter['power'];
+  automations?: PowerPrinter['automations'];
 }
 export interface Slot {
   index: number;

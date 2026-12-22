@@ -130,7 +130,7 @@ test('user A sees only assigned printers, everywhere', async () => {
       'spoolman',
     ])
       assert.equal((await get(`/api/${url}`)).status, 403, url);
-    for (const action of ['pause', 'resume', 'cancel', 'clear', 'light', 'control', 'slots', 'print', 'upload'])
+    for (const action of ['pause', 'resume', 'cancel', 'clear', 'light', 'control', 'slots', 'print', 'upload', 'power', 'automation'])
       assert.equal(
         (await hub.call(`/api/printers/one/${action}`, { ...a, body: { action: 'home', axes: 'xyz' } })).status,
         403,
