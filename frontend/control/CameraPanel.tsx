@@ -87,7 +87,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
             {i18n.t('Crop')}
           </button>
         )}
-        {!crop && <CameraOverlay printer={printer} />}
+        {!crop && <CameraOverlay printer={printer} inline />}
         {crop && frame && (
           <div
             className="crop-editor"
