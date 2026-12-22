@@ -65,6 +65,15 @@ the app's top bar.
 - Models added to a shared plate must be ones the user can open in the library.
 - Turning Home Assistant's buttons off removes them from Home Assistant.
 
+### Security
+- **The job log's CSV export can't carry spreadsheet formulas.** Text starting
+  with `=`, `+`, `-` or `@` gets a leading apostrophe. Numbers stay as they are.
+- **Printer check codes, API keys, passwords and push keys** are saved readable
+  by the hub's own user only. Files from older versions are tightened when the
+  hub starts.
+- **GitHub Actions are pinned to exact commits,** with Dependabot proposing
+  updates.
+
 ## 0.25.0 — 2026-12-21
 
 ### Added
