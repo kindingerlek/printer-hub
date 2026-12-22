@@ -138,6 +138,14 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   color, and you can change it. Both printers have an auto-level option.
 - **Reprint** in the job log opens the same dialog. If the file is gone from
   the printer but still in the library, it offers to send it again.
+- **Print from the queue:** **Print…** on an approved request sends the exact file
+  that was approved to the printer you choose, then opens the print dialog. The
+  file is sent once more as the print starts. The request leaves the queue when
+  the printer accepts the print. If the start fails, it keeps its place.
+- **One start at a time:** while a print is being started on a printer, nobody
+  else can start one there. If the printer doesn't answer, the hub doesn't try
+  again: it waits until the print shows up, or until someone looks at the printer
+  and answers **Yes, it started** or **No, it didn't start** in the print dialog.
 
 Kobra X uploads and starts follow the format validated on firmware 2.0.2.2
 by [kobra-lan-cli](https://github.com/eduardobittencourt/kobra-lan-cli). The
@@ -360,8 +368,8 @@ Some wait a little, so a short hiccup isn't news:
 | Installment due | From 3 days before |
 | Little disk space left | Below both 10% and 20 GB |
 
-A print counts as being for a request when the request is in the queue and the file
-is the same one, or has the same name if it isn't in the library. Otherwise the
+A print started from the queue is for that request. Any other counts as being for a
+request when the request is in the queue and the file is the same one, or has the same name if it isn't in the library. Otherwise the
 requester is told when the print is assigned to the request under **Spools**.
 
 You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)

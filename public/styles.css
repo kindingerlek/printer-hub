@@ -1737,6 +1737,8 @@ button.lib-mark:hover { color: var(--accent); text-decoration: underline; }
 .filament-assessment-dialog .dlg-actions { margin-top: 4px; }
 .map-note p { margin: 0; }
 .map-note p + p { margin-top: 4px; }
+.start-unconfirmed { margin: 0; padding: 10px 12px; border: 1px solid currentColor; border-radius: var(--r); }
+.start-unconfirmed-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .print-balance-note { margin: 0; line-height: 1.4; font-size: 13px; }
 
 .approved-queue-item .request-thumb { width: 72px; height: 72px; font-size: 10px; letter-spacing: 0; }

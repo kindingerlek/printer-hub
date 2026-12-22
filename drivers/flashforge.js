@@ -5,7 +5,7 @@
 // Fallback (no check code configured): the legacy G-code-over-TCP API on port
 // 8899, which needs no credentials but reports less detail.
 const net = require('node:net');
-const { PrinterDriver, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 
 const HTTP_PORT = 8898;
@@ -86,7 +86,7 @@ class FlashForgeDriver extends PrinterDriver {
       signal: AbortSignal.timeout(5000),
     });
     const body = await res.json();
-    if (body.code !== 0) throw new Error(body.message || `FlashForge ${path} failed (code ${body.code})`);
+    if (body.code !== 0) throw refused(body.message || `FlashForge ${path} failed (code ${body.code})`);
     return body;
   }
 
@@ -277,7 +277,7 @@ class FlashForgeDriver extends PrinterDriver {
   }
 
   async startPrint(fileName, { autoLevel = !!this.cfg.levelBeforePrint } = {}) {
-    if (this.mode !== 'http') throw new Error('Needs serialNumber + checkCode in config to start prints');
+    if (this.mode !== 'http') throw refused('Needs serialNumber + checkCode in config to start prints');
     await this.post('/printGcode', { fileName, levelingBeforePrint: !!autoLevel });
   }
 

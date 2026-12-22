@@ -7,6 +7,7 @@ import { Panel } from './components/Panel';
 import { can } from './permissions';
 import type { Queue, QueueItem, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
+import { PrintRequestButton } from './queue/PrintRequestButton';
 import { WithdrawButton } from './queue/WithdrawButton';
 
 export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 'new' }) {
@@ -109,7 +110,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
         <Panel>
           <Panel.Title>{i18n.t('Approved requests queue')}</Panel.Title>
           <Panel.Description>
-            {i18n.t('The queue shows the planned order; it does not start prints.')}
+            {i18n.t('The queue shows the planned order. Nothing prints until someone starts it.')}
           </Panel.Description>
           {queue && (
             <ApprovedQueue
@@ -120,12 +121,15 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
               }))}
               notify={notify}
               actions={(item) => (
-                <WithdrawButton
-                  item={item}
-                  user={user}
-                  disabled={!!pendingId}
-                  withdraw={(entry) => void withdraw(entry)}
-                />
+                <>
+                  {item.request && <PrintRequestButton request={item.request} disabled={!!pendingId} />}
+                  <WithdrawButton
+                    item={item}
+                    user={user}
+                    disabled={!!pendingId}
+                    withdraw={(entry) => void withdraw(entry)}
+                  />
+                </>
               )}
               canReorder={can(user, 'queue:manage')}
               pendingId={pendingId}

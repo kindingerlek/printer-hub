@@ -30,6 +30,14 @@ the app's top bar.
 - **Add to the home screen.** The hub has an icon and opens as an app of its own
   on phones and tablets. Browsers offer to install it only over HTTPS.
 - **Move up and Move down in the print queue**, besides dragging.
+- **Print from the queue.** **Print…** on an approved request sends exactly the
+  file that was approved to the printer you choose and opens the print dialog.
+  The request leaves the queue when the printer accepts the print, and keeps its
+  place if the start fails.
+- **One start at a time.** Two people, or a double click, can no longer start two
+  prints on the same printer. If the printer doesn't answer, the hub doesn't try
+  again: it waits until the print shows up or someone checks the printer. The
+  print dialog also shows when each roll's balance was read.
 - **Remove from queue.** Take your own request out of the print queue without
   cancelling it: it stays approved and can be added again. Admins can remove
   anyone's, with the new permission **Remove any request from the queue**.

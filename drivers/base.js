@@ -2,6 +2,10 @@ const { EventEmitter } = require('node:events');
 
 // Normalized status values shared by every driver:
 // offline | idle | heating | printing | pausing | paused | cancelling | completed | busy | error
+// An error that proves a command had no effect: it was never sent, or the
+// printer said no. Without this mark the hub can't tell whether a print started.
+const refused = (message, status = 400) => Object.assign(new Error(message), status < 500 ? { notStarted: true } : {});
+
 class PrinterDriver extends EventEmitter {
   constructor(cfg, opts = {}) {
     super();
@@ -55,7 +59,7 @@ class PrinterDriver extends EventEmitter {
   gcodeSource() { return null; }
   // { colors: [{index, color, material, slot}], slots: [{index, color, type, ready}], options: [{key, label, default}] }
   async printOptions() { return { colors: [], slots: [], options: [] }; }
-  async startPrint() { throw new Error('starting prints not supported'); }
+  async startPrint() { throw refused('starting prints not supported'); }
   async upload() { throw new Error('uploading files not supported'); }
 
   // Manual control. `cmd` is one of:
@@ -126,4 +130,4 @@ function baseUrl(host, defaultPort) {
 const HOST_FIELD = { key: 'host', label: 'Address', type: 'text', required: true, placeholder: '192.168.1.50' };
 const CAMERA_FIELD = { key: 'cameraUrl', label: 'Camera stream URL', type: 'text', placeholder: 'Automatic', help: 'An MJPEG stream URL. Leave empty to use the printer’s own camera if it has one.' };
 
-module.exports = { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD };
+module.exports = { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD };
