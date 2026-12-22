@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { Spoolman } = require('../lib/spoolman');
+const { Spoolman, describePurchase } = require('../lib/spoolman');
 
 test('spool creation uses the generated ID and edits preserve concurrent consumption', async () => {
   const writes = [];
@@ -68,20 +68,60 @@ test('manufacturer and article changes target the filament and reject spool data
   assert.deepEqual(changes, [{ vendor_id: 7 }, { article_number: 'P-42' }, { vendor_id: null }]);
 });
 
-test('purchase metadata supports legacy buyers, shared purchases and separate note edits', async () => {
-  const { describePurchase, purchaseNote } = require('../lib/spoolman');
-  const buyers = [{ id: '1', username: 'Alice' }, { id: '2', username: 'Bruno' }];
-  let spool = { id: 8, price: 45, comment: '[Printer Hub] Comprador: Alice (1)\nOld note' };
-  const client = new Spoolman('http://inventory', async (url, init) => {
-    if (init.method === 'PATCH') spool = { ...spool, ...JSON.parse(init.body) };
-    return Response.json(spool);
+// A Spoolman that, like the real one, rejects values for undefined fields.
+function fakeSpoolman(spool) {
+  const fake = { spool, fields: [], definitions: 0 };
+  fake.client = new Spoolman('http://inventory', async (url, init) => {
+    const body = init.body && JSON.parse(init.body);
+    if (url.includes('/field/spool')) {
+      if (init.method === 'POST') {
+        fake.definitions++;
+        fake.fields.push({ key: url.split('/').pop(), ...body });
+      }
+      return Response.json(fake.fields);
+    }
+    if (body) {
+      if (Object.keys(body.extra || {}).some((key) => !fake.fields.some((f) => f.key === key)))
+        return Response.json({ message: 'Unknown extra field' }, { status: 400 });
+      fake.spool = { id: 8, ...fake.spool, ...body, extra: { ...fake.spool.extra, ...body.extra } };
+    }
+    return Response.json(fake.spool);
   });
-  assert.deepEqual(describePurchase(spool).buyers, buyers.slice(0, 1));
-  await client.updateSpoolBuyers(8, buyers);
-  assert.equal(spool.comment, purchaseNote(buyers, 'Old note'));
+  return fake;
+}
+
+test('buyers move from the comment to a custom field and keep other fields and notes', async () => {
+  const buyers = [{ id: '1', username: 'Alice' }, { id: '2', username: 'Bruno' }];
+  const fake = fakeSpoolman({ id: 8, extra: { mine: '"x"' }, comment: '[Printer Hub] Comprador: Alice (1)\nOld note' });
+  assert.deepEqual(describePurchase(fake.spool).buyers, buyers.slice(0, 1));
+  await fake.client.updateSpoolBuyers(8, buyers);
+  assert.deepEqual(fake.spool, { id: 8, comment: 'Old note', extra: { mine: '"x"', printer_hub_buyer: '"Alice (1), Bruno (2)"' } });
+  assert.deepEqual(describePurchase(fake.spool).buyers, buyers);
+  await fake.client.updateSpoolBuyers(8, buyers.slice(1));
+  assert.deepEqual(describePurchase(fake.spool).buyers, buyers.slice(1));
+  assert.equal(fake.definitions, 1);
+  assert.equal(fake.fields[0].field_type, 'text');
+});
+
+test('editing the note of an older spool keeps its buyer', async () => {
+  const fake = fakeSpoolman({ id: 8, comment: '[Printer Hub] Comprador: Alice (1)\nOld note' });
   const original = { filamentId: 2, initialWeight: 1000, remainingWeight: 750, comment: 'Old note' };
-  await client.updateSpool(8, { ...original, original, comment: 'New note' });
-  assert.deepEqual(describePurchase(spool), { id: 8, price: 45, buyers, comment: 'New note' });
-  await client.updateSpoolBuyers(8, []);
-  assert.equal(spool.comment, 'New note');
+  await fake.client.updateSpool(8, { ...original, original, comment: 'New note' });
+  assert.equal(fake.spool.comment, 'New note');
+  assert.deepEqual(describePurchase(fake.spool).buyers, [{ id: '1', username: 'Alice' }]);
+});
+
+test('new spools store the buyer in the custom field and leave the comment alone', async () => {
+  const fake = fakeSpoolman({});
+  await fake.client.createSpool({ filamentId: 2, initialWeight: 1000, remainingWeight: 1000, comment: 'Note' }, [
+    { id: '1', username: 'Alice' },
+  ]);
+  assert.equal(fake.spool.comment, 'Note');
+  assert.equal(fake.spool.extra.printer_hub_buyer, '"Alice (1)"');
+});
+
+test('a buyer typed in Spoolman is shown even without a Hub account', () => {
+  const buyers = (value) => describePurchase({ extra: { printer_hub_buyer: value } }).buyers;
+  assert.deepEqual(buyers('"Carla"'), [{ id: '', username: 'Carla' }]);
+  assert.deepEqual(buyers('""'), []);
 });

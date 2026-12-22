@@ -16,7 +16,7 @@ const { JobLog, planFilamentUse } = require('./lib/jobs');
 const { Library, folderPath, projectFilaments } = require('./lib/library');
 const { checkFile } = require('./lib/compat');
 const { SpoolStore } = require('./lib/spools');
-const { Spoolman, describePurchase, purchaseNote } = require('./lib/spoolman');
+const { Spoolman, describePurchase } = require('./lib/spoolman');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
@@ -1789,10 +1789,8 @@ async function handle(req, res) {
     const body = await readBody(req);
     const buyer = resolveBuyer(body);
     if (!buyer) return json(res, 400, { error: 'Select a buyer' });
-    const note = typeof body.comment === 'string' ? body.comment.trim() : '';
     try {
-      body.comment = purchaseNote([buyer], note);
-      return json(res, 201, await spoolman.createSpool(body));
+      return json(res, 201, await spoolman.createSpool(body, [buyer]));
     } catch (err) {
       if (
         /^(Select a filament|Invalid initial weight|Invalid remaining weight|Invalid price|Invalid location|Invalid spool details)$/.test(
