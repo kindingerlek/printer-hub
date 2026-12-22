@@ -6,6 +6,7 @@ import { api } from '../api';
 import { may } from '../permissions';
 import { thumbUrl } from '../library/types';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
 import type { ControlPrinter, Slot, Spool } from '../control/types';
@@ -177,12 +178,13 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                     ? `${data.get('material') || i18n.t('Unknown')} · ${data.get('brand') || i18n.t('Local roll')}`
                     : `Spoolman #${externalId} · ${external.find((item) => String(item.id) === externalId)?.filament?.name || ''}`;
               if (
-                !confirm(
-                  i18n.t(
+                !(await askConfirm({
+                  message: i18n.t(
                     'Set {{roll}} in {{where}}?\n\nConfirm this matches the roll physically loaded in the machine.',
                     { roll: description, where }
-                  )
-                )
+                  ),
+                  action: i18n.t('Confirm'),
+                }))
               )
                 return;
             }
@@ -778,7 +780,14 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
                 variant="ghost"
                 disabled={busy}
                 onClick={async () => {
-                  if (!confirm(i18n.t('Stop tracking the roll in {{where}}?', { where }))) return;
+                  if (
+                    !(await askConfirm({
+                      message: i18n.t('Stop tracking the roll in {{where}}?', { where }),
+                      action: i18n.t('Remove roll'),
+                      danger: true,
+                    }))
+                  )
+                    return;
                   setBusy(true);
                   try {
                     await api(`/api/spools/${encodeURIComponent(roll.id)}`, 'DELETE');

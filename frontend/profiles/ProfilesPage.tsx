@@ -5,6 +5,7 @@ import { api } from '../api';
 import { can } from '../permissions';
 import type { User } from '../types';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Panel } from '../components/Panel';
 
 interface Printer {
@@ -258,11 +259,13 @@ export function ProfilesPage() {
                         variant="ghost"
                         onClick={async () => {
                           if (
-                            !confirm(
-                              i18n.t('Remove "{{name}}"? Files already sliced with it stay as they are.', {
+                            !(await askConfirm({
+                              message: i18n.t('Remove "{{name}}"? Files already sliced with it stay as they are.', {
                                 name: p.name,
-                              })
-                            )
+                              }),
+                              action: i18n.t('Remove'),
+                              danger: true,
+                            }))
                           )
                             return;
                           try {

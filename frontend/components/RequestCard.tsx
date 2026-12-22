@@ -8,6 +8,7 @@ import type { RequestItem, RequestVersion, User } from '../types';
 import { FileDrop } from './FileDrop';
 import { Card } from './Card';
 import { RequestSubmitButton } from './RequestSubmitButton';
+import { askConfirm } from './ConfirmDialog';
 import type { LibraryItem } from '../library/types';
 import { ApprovalDialog } from '../requests/ApprovalDialog';
 import { RequestTimeline } from '../requests/RequestTimeline';
@@ -469,8 +470,16 @@ export function RequestCard({
                     type="button"
                     className="btn ghost danger request-cancel"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirm(i18n.t('Cancel this request?'))) void action('/cancel', { version: item.version });
+                    onClick={async () => {
+                      if (
+                        await askConfirm({
+                          message: i18n.t('Cancel this request?'),
+                          action: i18n.t('Cancel request'),
+                          dismiss: i18n.t('Back'),
+                          danger: true,
+                        })
+                      )
+                        void action('/cancel', { version: item.version });
                     }}
                   >
                     {i18n.t('Cancel request')}

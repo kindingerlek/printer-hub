@@ -314,6 +314,7 @@
   "Delete": "Delete",
   "Set a new password": "Set a new password",
   "Cancel": "Cancel",
+  "Confirm": "Confirm",
   "Set password": "Set password",
   "Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise it's in the hub's log:": "Welcome! Enter the one-time setup code to create your admin account. The installer showed it; otherwise it's in the hub's log:",
   "On Windows, run": "On Windows, run",

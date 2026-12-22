@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Panel } from '../components/Panel';
 import { covers } from '../../lib/permissions';
 import { can } from '../permissions';
@@ -276,8 +277,14 @@ function DeleteAccount({
       <Button
         className="danger"
         disabled={busy || !files}
-        onClick={() => {
-          if (confirm(i18n.t("Delete {{name}}? They're signed out everywhere.", { name: user.username })))
+        onClick={async () => {
+          if (
+            await askConfirm({
+              message: i18n.t("Delete {{name}}? They're signed out everywhere.", { name: user.username }),
+              action: i18n.t('Delete account'),
+              danger: true,
+            })
+          )
             remove(has ? { library: choice, ...(choice === 'transfer' ? { to } : {}) } : {});
         }}
       >

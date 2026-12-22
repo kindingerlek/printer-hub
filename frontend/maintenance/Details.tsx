@@ -5,6 +5,7 @@ import i18n from '../i18n';
 import { api } from '../api';
 import { formatMoney } from '../currency';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { useInlineFields } from '../spools/useInlineFields';
 import { CostFields, costsBody, costsOf, wrongCosts } from './CostFields';
 import type { Costs } from './CostFields';
@@ -284,8 +285,15 @@ export function RecordDetails({
                     variant="ghost"
                     disabled={busy}
                     aria-label={i18n.t('Remove {{name}}', { name: f.name })}
-                    onClick={() => {
-                      if (!window.confirm(i18n.t('Remove {{name}}', { name: f.name }) + '?')) return;
+                    onClick={async () => {
+                      if (
+                        !(await askConfirm({
+                          message: i18n.t('Remove {{name}}', { name: f.name }) + '?',
+                          action: i18n.t('Remove'),
+                          danger: true,
+                        }))
+                      )
+                        return;
                       void run(async () => {
                         await api(`/api/maintenance/files/${f.id}`, 'DELETE');
                         changed({ ...record, files: record.files?.filter((x) => x.id !== f.id) });

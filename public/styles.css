@@ -444,6 +444,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 .file-list button:hover, .file-list button:focus-visible { background: var(--surface-2); }
 .file-list .empty { padding: 12px; color: var(--muted); }
+.confirm-message { white-space: pre-line; overflow-wrap: anywhere; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .toasts { position: fixed; bottom: calc(16px + max(var(--bottom-h, 0px), env(safe-area-inset-bottom, 0px))); left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; width: min(420px, calc(100vw - 32px)); }

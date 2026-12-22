@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { UploadProgress } from '../components/UploadProgress';
 import type { UploadProgressState } from '../components/UploadProgress';
 import { EditDialog, FolderDialog } from './LibraryDialogs';
@@ -219,7 +220,8 @@ export function LibraryPage() {
   const move = async (ids: string[], destination: string) => {
     const moving = items.filter((item) => ids.includes(item.id));
     const warning = moveWarning(info, moving, items, destination);
-    if (warning && !confirm(`${warning}\n\n${i18n.t('Move anyway?')}`)) return;
+    if (warning && !(await askConfirm({ message: warning, action: i18n.t('Move'), title: i18n.t('Move anyway?') })))
+      return;
     try {
       await moveItems(moving, destination);
       setSelection(new Set());
@@ -232,8 +234,8 @@ export function LibraryPage() {
       parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
     const shared = info.mine.some((share) => share.folder === value);
     if (
-      !confirm(
-        [
+      !(await askConfirm({
+        message: [
           count
             ? i18n.t('Remove the folder {{name}}? Its {{count}} file(s) move to {{parent}}. No files are deleted.', {
                 name: value,
@@ -245,8 +247,10 @@ export function LibraryPage() {
           folderWarning(info, folders, items, value, value.split('/').slice(0, -1).join('/')),
         ]
           .filter(Boolean)
-          .join(' ')
-      )
+          .join(' '),
+        action: i18n.t('Remove folder'),
+        danger: true,
+      }))
     )
       return;
     try {

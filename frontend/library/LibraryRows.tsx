@@ -3,6 +3,7 @@ import { Fragment, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Icon } from './LibrarySidebar';
 import { Popover, RowMenu } from './RowMenu';
 import { canPrint, fit, sendItem, suggested } from './SendDialog';
@@ -143,13 +144,15 @@ export function LibraryRow({
   };
   const remove = async () => {
     if (
-      !confirm(
-        model
+      !(await askConfirm({
+        message: model
           ? i18n.t('Delete {{name}} and all its versions? Its sliced print files stay in the library.', {
               name: item.name,
             })
-          : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name })
-      )
+          : i18n.t('Delete {{name}} from the hub library? Copies already on printers stay there.', { name: item.name }),
+        action: i18n.t('Delete'),
+        danger: true,
+      }))
     )
       return;
     try {

@@ -25,6 +25,7 @@ import { PreviewDialogHost } from './dialogs/PreviewDialog';
 import { can, canOpen, firstView } from './permissions';
 import type { User } from './types';
 import { Avatar } from './components/Avatar';
+import { ConfirmDialogHost } from './components/ConfirmDialog';
 import { MenuBar } from './components/MenuBar';
 import { SettingsTabs, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
@@ -386,6 +387,7 @@ export function App() {
       <PrintDialogHost />
       <SliceDialogHost />
       <PreviewDialogHost />
+      <ConfirmDialogHost />
       <div className="toasts" role="status">
         {notifications.map((item) => (
           <div key={item.id} className={`toast${item.bad ? ' bad' : ''}`}>

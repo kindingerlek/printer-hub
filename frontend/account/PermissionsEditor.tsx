@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Panel } from '../components/Panel';
 import { CLAIMS, GROUPS, PRESETS, effective, grant, revoke, same } from '../../lib/permissions';
 import type { Claim, ClaimGroup, Claims, Permissions, Scope } from '../../lib/permissions';
@@ -245,7 +246,12 @@ export function PermissionsEditor({
     if (
       self &&
       !claims['permissions:manage'] &&
-      !confirm(i18n.t('You will no longer be able to manage permissions. Continue?'))
+      !(await askConfirm({
+        message: i18n.t('You will no longer be able to manage permissions. Continue?'),
+        action: i18n.t('Continue'),
+        title: i18n.t('Permissions'),
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

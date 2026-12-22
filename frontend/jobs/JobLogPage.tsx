@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { useTooltip } from '../components/Tooltip';
 import { PastPrintDialog } from './PastPrintDialog';
@@ -365,7 +366,14 @@ export function JobLogPage() {
     }
   }
   async function remove(job: Job) {
-    if (!confirm(i18n.t('Delete this {{item}} job from the log?', { item: job.item }))) return;
+    if (
+      !(await askConfirm({
+        message: i18n.t('Delete this {{item}} job from the log?', { item: job.item }),
+        action: i18n.t('Delete'),
+        danger: true,
+      }))
+    )
+      return;
     try {
       setError('');
       await api(`/api/jobs/${encodeURIComponent(job.id)}`, 'DELETE');

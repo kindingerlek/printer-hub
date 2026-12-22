@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { moveWarning } from './folders';
 import type { LibraryInfo } from './folders';
@@ -53,12 +54,14 @@ export function BulkBar({
     share = items.every((item) => item.can?.share);
   const remove = async () => {
     if (
-      !confirm(
-        i18n.t(
+      !(await askConfirm({
+        message: i18n.t(
           'Delete {{count}} selected files? Models lose all their versions, but their sliced print files stay unless selected too. Copies on printers stay.',
           { count: items.length }
-        )
-      )
+        ),
+        action: i18n.t('Delete'),
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

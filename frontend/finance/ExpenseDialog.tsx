@@ -3,6 +3,7 @@ import { Person } from '../components/Avatar';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import i18n from '../i18n';
 import { money } from './types';
@@ -53,7 +54,11 @@ function CategoryPicker({
     if (busy || (!item && !search.trim())) return;
     if (
       item &&
-      !window.confirm(i18n.t('Delete {{name}}? Existing entries will keep this category.', { name: item.name }))
+      !(await askConfirm({
+        message: i18n.t('Delete {{name}}? Existing entries will keep this category.', { name: item.name }),
+        action: i18n.t('Delete'),
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

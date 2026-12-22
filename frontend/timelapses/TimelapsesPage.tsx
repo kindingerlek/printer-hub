@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { Panel } from '../components/Panel';
 
@@ -104,7 +105,14 @@ function TimelapseCard({
               variant="ghost"
               className="danger tl-del"
               onClick={async () => {
-                if (!confirm(i18n.t('Delete the timelapse of {{file}}?', { file: item.file }))) return;
+                if (
+                  !(await askConfirm({
+                    message: i18n.t('Delete the timelapse of {{file}}?', { file: item.file }),
+                    action: i18n.t('Delete'),
+                    danger: true,
+                  }))
+                )
+                  return;
                 try {
                   await api(`/api/timelapses/${encodeURIComponent(item.id)}`, 'DELETE');
                   refresh();

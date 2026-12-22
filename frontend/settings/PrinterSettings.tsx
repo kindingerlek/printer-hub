@@ -4,6 +4,7 @@ import { api } from '../api';
 import { allPrinters } from '../../lib/permissions';
 import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
+import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { CurrencySettings } from './CurrencySettings';
 import { EnergyTariffSettings } from './EnergyTariffSettings';
@@ -318,11 +319,13 @@ export function PrinterDialog({
                 disabled={busy}
                 onClick={async () => {
                   if (
-                    !confirm(
-                      i18n.t('Remove {{name}}? Its job history and filament rolls stay in the log.', {
+                    !(await askConfirm({
+                      message: i18n.t('Remove {{name}}? Its job history and filament rolls stay in the log.', {
                         name: printer.name,
-                      })
-                    )
+                      }),
+                      action: i18n.t('Remove'),
+                      danger: true,
+                    }))
                   )
                     return;
                   setBusy(true);
