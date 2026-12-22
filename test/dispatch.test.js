@@ -102,7 +102,7 @@ test('no answer keeps the printer taken until the print is seen or someone check
     assert.equal(hub.requests.get(item.id).queued, false);
 
     // After a cancelled print its owner can queue it again.
-    hub.requests.ofJob(jobOf('j1', { outcome: 'cancelled' }));
+    hub.db.exec("UPDATE print_attempts SET outcome = 'cancelled' WHERE job_id = 'j1'");
     assert.equal(hub.requests.enqueue(item.id, ana, { version: 1 }).queued, true);
 
     await assert.rejects(hub.startRequest(item, { send: async () => lost() }), { status: 504 });

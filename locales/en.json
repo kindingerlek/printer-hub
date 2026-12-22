@@ -1762,5 +1762,18 @@
   "The filament of this print was already charged under Spools, so there is nothing left to close here.": "The filament of this print was already charged under Spools, so there is nothing left to close here.",
   "Unrecorded roll": "Unrecorded roll",
   "Roll without Spoolman": "Roll without Spoolman",
-  "That file is too big once unpacked": "That file is too big once unpacked"
+  "That file is too big once unpacked": "That file is too big once unpacked",
+  "My requests": "My requests",
+  "Back to my requests": "Back to my requests",
+  "Printed": "Printed",
+  "In the queue": "In the queue",
+  "Request again": "Request again",
+  "Same file as before": "Same file as before",
+  "Use another file": "Use another file",
+  "Request sent for review": "Request sent for review",
+  "Everything you asked to print. Approved requests can go to the print queue; printing one again takes a new request.": "Everything you asked to print. Approved requests can go to the print queue; printing one again takes a new request.",
+  "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.": "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.",
+  "The last print didn’t finish. You can add it to the queue again.": "The last print didn’t finish. You can add it to the queue again.",
+  "This request is being printed.": "This request is being printed.",
+  "This request was already printed. Make a new request to print it again.": "This request was already printed. Make a new request to print it again."
 }

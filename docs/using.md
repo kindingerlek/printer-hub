@@ -153,6 +153,8 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   color, and you can change it. Both printers have an auto-level option.
 - **Reprint** in the job log opens the same dialog. If the file is gone from
   the printer but still in the library, it offers to send it again.
+- **Once the print is confirmed,** the hub opens that printer's control page. If the
+  start fails, the dialog stays open with the reason.
 - **Print from the queue:** **Print…** on an approved request sends the exact file
   that was approved to the printer you choose, then opens the print dialog. The
   file is sent once more as the print starts. The request leaves the queue when
@@ -294,6 +296,21 @@ The hub records a timelapse of every print on printers with a camera, and the
 - Frames are taken from the camera's snapshot address, or else grabbed from
   the live stream with FFmpeg (included in the Docker image). Running without
   Docker needs FFmpeg installed for the videos.
+
+## My requests
+
+**Management → My requests** lists everything you asked to print and where it is: in
+review, approved, in the queue, printing or printed. **New request** opens the form.
+
+- **Add to print queue** is there for approved requests that weren't printed, with a
+  G-code or GX file that says its material, time and weight. If the print failed or
+  was cancelled, you can add the request again.
+- **A printed request is closed.** **Request again** makes a new one with the same
+  details and file, or another file, and it needs a new approval.
+- A print counts once it's confirmed as made for the request. One started at the
+  printer may first need confirming in the [job log](#job-log).
+
+**Request review** shows everyone's requests, to those who may see them.
 
 ## Print queue
 

@@ -1306,10 +1306,11 @@ function decodeRequestFile(value) {
   return file;
 }
 
-// A request's file: sent along, or taken from a library version the person can
-// open. The request keeps its own copy, so later versions don't change it.
+// A request's file: sent along, taken from one of the person's own requests, or
+// from a library version they can open. The request keeps its own copy, so later versions don't change it.
 const MAX_REQUEST_BYTES = 100 * 1024 * 1024;
 async function requestFile(user, body) {
+  if (body.requestId !== undefined) return printRequests.copy(String(body.requestId), user, body.requestVersion);
   if (body.libraryId === undefined) return { file: decodeRequestFile(body.fileBase64) };
   const item = library.items.find((i) => i.id === body.libraryId);
   if (!item || !seesItem(user, item)) throw Object.assign(new Error('Unknown library file'), { status: 404 });
@@ -1955,7 +1956,7 @@ async function handle(req, res) {
   if (parts[1] === 'print-requests') {
     try {
       const actor = ctx.user;
-      if (parts.length === 2 && req.method === 'GET') return json(res, 200, printRequests.list(actor));
+      if (parts.length === 2 && req.method === 'GET') return json(res, 200, printRequests.list(actor, { mine: url.searchParams.get('mine') === '1' }));
       if (parts.length === 3 && parts[2] === 'queue' && req.method === 'GET')
         return json(res, 200, printRequests.queue(actor));
       if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT') {

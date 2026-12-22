@@ -410,6 +410,7 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
         ...checks,
       });
       close();
+      location.hash = `#control/${encodeURIComponent(request.printerId)}`; // to follow the print
     } catch (err) {
       setConfirmation(null);
       setAttempts((n) => n + 1);
