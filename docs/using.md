@@ -153,6 +153,8 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   color, and you can change it. Both printers have an auto-level option.
 - **Reprint** in the job log opens the same dialog. If the file is gone from
   the printer but still in the library, it offers to send it again.
+- **Once the print is confirmed,** the hub opens that printer's control page. If the
+  start fails, the dialog stays open with the reason.
 - **Print from the queue:** **Print…** on an approved request sends the exact file
   that was approved to the printer you choose, then opens the print dialog. The
   file is sent once more as the print starts. The request leaves the queue when
