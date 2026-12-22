@@ -15,6 +15,7 @@ const views: Record<string, string[]> = {
   requests: ['requests:view'],
   request: ['requests:view'],
   spools: ['costs:view'],
+  maintenance: ['maintenance:view'],
   statement: ['costs:view'],
   settings: ['printers:manage', 'settings:manage'],
   users: ['users:manage', 'permissions:manage'],

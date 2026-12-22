@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [timelapses](#timelapses) and the [job log](#job-log).
+A tour of each part of the app: [themes](#themes), the [control panel](#control-panel), [filament rolls](#filament-rolls), the [library and starting prints](#files-library-uploads-and-starting-prints), [slicing](#models-and-slicing), [timelapses](#timelapses) the [job log](#job-log), [maintenance](#maintenance) and [notifications](#notifications).
 
 ## Themes
 
@@ -259,3 +259,33 @@ are saved in `data/jobs.json`.
   mid-print, the job is still logged when the print finishes; if the print
   ended while the hub was down, the job shows as **Unknown** and you can set
   its outcome by hand.
+
+## Maintenance
+
+**Management → Maintenance** keeps what each printer needs: what is late, what
+comes next and what was done. A plan comes due on dates (an RRULE), after a
+number of printing hours, or whichever comes first. The next date follows a fixed
+calendar or counts from the day it was done. Completing one can record parts,
+costs, photos and receipts, and share the cost between the printer's owners.
+
+The hour meter adds up the prints the hub watched, also failed and cancelled ones.
+Set the hours the printer already had, or correct them later, under **Entries**.
+Reminders follow the hub's time zone, so set `TZ`.
+
+Click a value in the details of a record to correct it. That needs the **Edit
+maintenance records** permission, except for whoever recorded it, for 2 hours.
+Every change is kept in the hub's database.
+
+## Notifications
+
+Choosing a notification opens its page and highlights the item it is about.
+The bell shows maintenance that is due, requests to review, prints that ended and
+loaded rolls under 10%. Opening and closing it marks the ones that only inform as
+seen. One that needs action stays unseen on top until you act on it, snooze it or
+archive it, and is listed under **Action needed** until that is done. Once dealt with, it moves to **Archived**. The others
+move there a day after you see them.
+
+Choose the events on the **Account** page, where you can also turn on push for that
+browser. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
+with a trusted certificate, and the hub needs to reach the browser's push service
+on the internet. On an iPhone or iPad, add the hub to the Home Screen first.

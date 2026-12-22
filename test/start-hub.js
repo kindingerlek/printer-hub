@@ -22,7 +22,7 @@ async function startHub({ printers = ['sim'], dir = null } = {}) {
     path.join(dir, 'config.json'),
     JSON.stringify({
       pollIntervalMs: 200,
-      printers: printers.map((id) => ({ id, name: id === 'sim' ? 'Sim' : id, type: 'mock' })),
+      printers: printers.map((p) => (typeof p === 'object' ? p : { id: p, name: p === 'sim' ? 'Sim' : p, type: 'mock' })),
     })
   );
   const port = await freePort();

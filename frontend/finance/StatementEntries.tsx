@@ -218,7 +218,7 @@ export function ActivityTable({
                     <td className="finance-description" data-label={i18n.t('Description')}>
                       {row.detail ? (
                         <button type="button" className="finance-toggle" aria-expanded={open}>
-                          <span aria-hidden="true">{open ? '▾' : '▸'}</span> {row.description}
+                          {row.description}
                         </button>
                       ) : (
                         <>

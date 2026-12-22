@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
+import { NotificationSettings } from '../notifications/NotificationSettings';
 import { SessionsTable } from './SessionsTable';
 import type { Session } from './SessionsTable';
 import type { User, Role } from '../types';
@@ -135,6 +136,7 @@ export function AccountPage() {
           </Button>
         </Panel>
       )}
+      <NotificationSettings />
       <Panel>
         <Panel.Header>
           <Panel.Title>{t('Change password')}</Panel.Title>

@@ -51,6 +51,7 @@ export function FilamentPanel({
           return (
             <div
               key={slot.index}
+              data-link={roll && `#control/${encodeURIComponent(printer.id)}/spool/${roll.id}`}
               className={`spool${slot.ready ? '' : ' empty'}${roll?.percent != null && roll.percent < 15 ? ' low' : ''}`}
               title={title}
             >

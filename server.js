@@ -28,6 +28,11 @@ const { SpoolDebits } = require('./lib/spool-debits');
 const { AutoUsage } = require('./lib/auto-usage');
 const { readUsage, stoppedUsage } = require('./lib/gcode-usage');
 const { PermissionAudit } = require('./lib/permission-audit');
+const { Maintenance, MAX_FILE_BYTES } = require('./lib/maintenance');
+const recurrence = require('./lib/recurrence');
+const { Notifications } = require('./lib/notifications');
+const { Push } = require('./lib/push');
+const { describeNotification } = require('./lib/notification-text');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
@@ -114,6 +119,16 @@ const printRequests = new PrintRequests(expenses.db);
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
+const maintenance = new Maintenance(expenses, dataDir, (id) =>
+  jobs.jobs.reduce((sum, j) => (j.printerId === id && !j.manual ? sum + (j.printSeconds || 0) : sum), 0)
+);
+const push = new Push(expenses.db, {
+  sessionAlive: (id, userId) => auth.sessions.some((s) => s.id === id && s.userId === userId && s.expiresAt > Date.now()),
+});
+const notifications = new Notifications(expenses.db, {
+  changed: (users) => broadcast('notifications', users),
+  push: sendPush,
+});
 
 // ---- Live updates (Server-Sent Events) ---------------------------------------
 
@@ -213,6 +228,9 @@ const EVENTS = {
   timelapses: (user, list) => (can(user, 'timelapses:view') ? timelapsesFor(user, list) : undefined),
   'spoolman-change': (user, data) =>
     canAny(user, ['spools:view', 'inventory:manage', 'print:start']) ? data : undefined,
+  // Only says that something changed; the page asks for what it may see.
+  maintenance: (user) => (can(user, 'maintenance:view') ? {} : undefined),
+  notifications: (user, users) => (users.includes(user.id) ? {} : undefined),
   'display-settings': (_user, data) => data,
 };
 const broadcast = (event, data) => {
@@ -240,9 +258,103 @@ function endStreams(matches) {
     }
 }
 // Signing out (or being removed) ends that session's live streams right away.
-auth.on('revoked', (ids) => endStreams((client) => ids.includes(client.sessionId)));
+auth.on('revoked', (ids) => {
+  endStreams((client) => ids.includes(client.sessionId));
+  push.endSessions(ids);
+});
 // After a change of access the browser reconnects and gets only what's allowed now.
 auth.on('change', (userId) => endStreams((client) => client.userId === userId));
+
+// ---- Notifications --------------------------------------------------------------
+
+// Checked when a notification is made, listed and sent, as access can change.
+const NOTIFICATION_ACCESS = {
+  'maintenance.due': 'maintenance:view',
+  'request.review': 'print:review',
+  'print.finished': 'history:view',
+  'spool.low': 'spools:view',
+};
+const seesNotification = (user, n) =>
+  can(user, NOTIFICATION_ACCESS[n.type]) && (!n.printer || canPrinter(user, n.printer));
+const everyone = () => auth.users.map((u) => auth.publicUser(u));
+const idsWhere = (test) => everyone().filter(test).map((u) => u.id);
+
+function sendPush(n) {
+  const user = auth.publicUser(auth.getUser(n.user));
+  if (!user || !seesNotification(user, n) || !notifications.wants(user.id, n.type).push) return;
+  const words = user.locale === 'pt-BR' ? require('./locales/pt-BR.json') : {};
+  const t = (key, values = {}) => (words[key] || key).replace(/{{(\w+)}}/g, (_m, name) => values[name] ?? '');
+  const { title, body } = describeNotification(n, { t, locale: user.locale, today: recurrence.localDay() });
+  void push.notify(user.id, { id: n.id, title, body, link: n.link });
+}
+
+// The owners unless the plan names people; whoever manages it if nobody is left.
+function notifyMaintenance({ plan, stage }) {
+  const sees = (u) => can(u, 'maintenance:view') && canPrinter(u, plan.printer);
+  const chosen = plan.recipients || expenses.assets.current(plan.printer).owners.map((o) => o.id);
+  let users = idsWhere((u) => chosen.includes(u.id) && sees(u));
+  if (!users.length) users = idsWhere((u) => can(u, 'maintenance:manage') && sees(u));
+  const { title, dueDate, dueHours, printer, printerName } = plan;
+  notifications.raise(
+    { key: `maintenance:${plan.id}`, type: 'maintenance.due', stage, printer, action: true,
+      params: { title, printer: printerName, dueDate, dueHours }, link: `#maintenance/plan/${plan.id}` },
+    users
+  );
+}
+function checkMaintenance() {
+  try {
+    for (const reminder of maintenance.takeReminders((id) => printers.has(id))) notifyMaintenance(reminder);
+  } catch (err) {
+    console.error('Could not check maintenance:', err.message);
+  }
+}
+function notifyRequest(item) {
+  if (item.status !== 'pending') return notifications.resolve(`request:${item.id}`);
+  notifications.raise(
+    { key: `request:${item.id}`, type: 'request.review', stage: `v${item.version}`, action: true,
+      params: { title: item.title, version: item.version, owner: userName(item.ownerId) }, link: `#request/${item.id}` },
+    idsWhere((u) => u.id !== item.ownerId && can(u, 'print:review'))
+  );
+}
+const noted = (item) => (notifyRequest(item), item);
+function notifyFinished(job) {
+  if (job.manual || job.outcome === 'printing' || !job.endedAt) return;
+  notifications.raise(
+    { key: `job:${job.id}`, type: 'print.finished', stage: String(job.endedAt), printer: job.printerId,
+      params: { item: job.item, printer: job.printerName, outcome: job.outcome }, link: `#jobs/print/${encodeURIComponent(job.id)}` },
+    idsWhere((u) => jobsFor(u, [job]).length > 0)
+  );
+}
+// Loaded rolls under 10%, once each, and only with a balance to rely on.
+const lowSpools = new Set(notifications.open('spool.low'));
+function checkSpools() {
+  const loaded = spools.list();
+  for (const key of lowSpools)
+    if (!loaded.some((s) => `spool:${s.id}` === key)) {
+      lowSpools.delete(key);
+      notifications.resolve(key);
+    }
+  for (const s of loaded) {
+    if (s.stale || s.spoolmanArchived || !(s.capacityGrams > 0) || !Number.isFinite(s.remainingGrams)) continue;
+    const key = `spool:${s.id}`, low = s.remainingGrams / s.capacityGrams < 0.1;
+    if (low === lowSpools.has(key)) continue;
+    if (!low) {
+      lowSpools.delete(key);
+      notifications.resolve(key);
+      continue;
+    }
+    lowSpools.add(key);
+    notifications.raise(
+      { key, type: 'spool.low', stage: 'low', printer: s.printerId,
+        params: {
+          spool: [s.spoolmanId && `#${s.spoolmanId}`, s.brand, s.material].filter(Boolean).join(' '),
+          printer: printers.get(s.printerId)?.state.name || s.printerId,
+          percent: Math.floor((s.remainingGrams / s.capacityGrams) * 100),
+        }, link: `#control/${encodeURIComponent(s.printerId)}/spool/${s.id}` },
+      idsWhere((u) => can(u, 'spools:view') && canPrinter(u, s.printerId))
+    );
+  }
+}
 
 // "1h 23m 4s" / "1d 2h 3m" (slicer headers) -> seconds.
 function parseDuration(text) {
@@ -383,6 +495,11 @@ const autoUsage =
     : null;
 jobs.on('job', (job) => {
   broadcast('job', job);
+  if (job.endedAt) {
+    notifyFinished(job);
+    checkMaintenance();
+  }
+  checkSpools();
   void autoUsage?.finished(job);
   void measureStop(job);
   // Plan when a job opens; try once more when it ends if no weight was known yet.
@@ -393,7 +510,10 @@ jobs.on('reset', () => {
   broadcast('jobs', jobs.list());
   broadcast('spools', spools.list());
 });
-spools.on('change', () => broadcast('spools', spools.list()));
+spools.on('change', () => {
+  broadcast('spools', spools.list());
+  checkSpools();
+});
 const spoolmanSync = new SpoolmanSync({
   client: spoolman,
   refresh: () => spools.refreshExternal(spoolman),
@@ -814,6 +934,7 @@ async function authRoutes(req, res, url, parts, ctx) {
       }
       auth.deleteUser(target.id, ctx);
       library.leave(target.id, heir?.id);
+      notifications.forget(target.id);
       return (json(res, 200, { ok: true }), true);
     }
   }
@@ -942,7 +1063,7 @@ async function requestFile(user, body) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...report } = await storageReport(dataDir, library, timelapses);
+  const { users, ...report } = await storageReport(dataDir, library, timelapses, maintenance);
   if (!can(user, 'storage:view')) return report;
   const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use }));
   return { ...report, users: list.sort((a, b) => b.bytes - a.bytes) };
@@ -1070,6 +1191,7 @@ const STATIC = {
   '/expense-split.js': ['lib/expense-split.js', 'text/javascript; charset=utf-8'],
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
   '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
+  '/sw.js': ['public/sw.js', 'text/javascript; charset=utf-8'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/vendor/mpegts.js': ['node_modules/mpegts.js/dist/mpegts.js', 'text/javascript; charset=utf-8'],
@@ -1195,6 +1317,209 @@ const ACTIONS = {
   },
 };
 
+// ---- Maintenance and notification routes --------------------------------------
+
+// Reads a small file sent as the request body.
+async function readUpload(req, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(new Error('Attachments can be up to 10 MB'), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function maintenanceRoutes(req, res, url, parts, user) {
+  const [, , area, id, action, fileId] = parts;
+  const get = req.method === 'GET', post = req.method === 'POST';
+  const missing = (message = 'Not found') => json(res, 404, { error: message });
+  const manages = can(user, 'maintenance:manage');
+  const sees = (printer) => canPrinter(user, printer);
+  const edits = can(user, 'maintenance:edit');
+  const seesCosts = (printer) =>
+    manages || edits || seesAllCosts(user) || expenses.assets.current(printer).owners.some((o) => o.id === user.id);
+  const changed = (status, body) => {
+    broadcast('maintenance', {});
+    checkMaintenance();
+    return json(res, status, body);
+  };
+  const named = (ids) => ids?.map((uid) => ({ id: uid, username: memberName(uid) }));
+  const planFor = (p) => ({
+    ...p,
+    createdBy: memberName(p.createdBy),
+    recipientNames: named(p.recipients || expenses.assets.current(p.printer).owners.map((o) => o.id)).map((r) => r.username),
+  });
+  const canChange = (r) => (manages || edits) && maintenance.canChange(r, user.id, edits);
+  const refuseChange = (r) => {
+    if (r.voidedAt) throw Object.assign(new Error('This record was undone, so it can’t be changed'), { status: 409 });
+    if (!canChange(r)) throw Object.assign(new Error('Only its author can change this record, up to 2 hours after recording it'), { status: 403 });
+  };
+  const recordFor = ({ parts: used, extraCents, totalCents, shared, reversed, files, ...r }) => ({
+    ...r,
+    canChange: canChange(r),
+    actor: memberName(r.actor),
+    voidedBy: r.voidedBy && memberName(r.voidedBy),
+    ...(seesCosts(r.printer) ? { parts: used, extraCents, totalCents, shared, reversed, files } : {}),
+  });
+  // A cost shared through the ledger, split by the printer's current shares.
+  const sharing = (cost) => {
+    if (cost == null) return null;
+    if (!can(user, 'costs:expenses')) throw Object.assign(new Error('Permission denied'), { status: 403 });
+    return ({ id: record, title, total, printer }) => {
+      const { revision, owners } = expenses.assets.current(printer);
+      if (!owners.length) throw new Error('Set the printer shares before sharing this cost');
+      return expenses.shared.create(
+        { requestId: `maintenance-${record}`, kind: 'printer', asset: printer, revision, members: owners,
+          categoryId: cost.categoryId, paidBy: cost.paidBy, description: title, totalCents: total },
+        user.id,
+        partners(),
+        expensePrinters(user)
+      ).expense.id;
+    };
+  };
+  const printerOf = (pid) => {
+    const p = typeof pid === 'string' && sees(pid) && printers.get(pid);
+    if (!p) throw Object.assign(new Error('Unknown printer'), { status: 404 });
+    return { id: pid, name: p.state.name };
+  };
+
+  if (!area && get)
+    return json(res, 200, {
+      today: recurrence.localDay(),
+      plans: maintenance.active().filter((p) => sees(p.printer)).map(planFor),
+      printers: [...printers.values()]
+        .filter((p) => sees(p.state.id))
+        .map((p) => ({ id: p.state.id, name: p.state.name, hours: maintenance.meter(p.state.id), shared: expenses.assets.current(p.state.id).owners.length > 0,
+          ...(manages ? { owners: expenses.assets.current(p.state.id).owners.map((o) => o.id) } : {}) })),
+      ...(manages
+        ? {
+            people: auth.users.map(({ id: uid, username }) => ({ id: uid, username })),
+            ...(can(user, 'costs:expenses')
+              ? { partners: partners(), categories: expenses.shared.categories().filter((c) => !c.scopes.length || c.scopes.includes('printer')) }
+              : {}),
+          }
+        : {}),
+    });
+  if (area === 'preview' && post && !id) {
+    const body = await readBody(req);
+    if (!recurrence.isDay(body.date)) throw new Error('Choose the first date');
+    return json(res, 200, { dates: recurrence.preview(body.rrule, body.mode, body.date) });
+  }
+  if (area === 'plans') {
+    if (post && !id) {
+      const body = await readBody(req);
+      return changed(201, planFor(maintenance.create(body, printerOf(body.printer), user.id, (uid) => !!auth.getUser(uid))));
+    }
+    const plan = id && maintenance.get(id);
+    if (!plan || !sees(plan.printer)) return missing('Unknown maintenance');
+    if (get && !action) return json(res, 200, planFor(plan));
+    if (req.method === 'PATCH' && !action) {
+      const result = maintenance.edit(id, await readBody(req), user.id, (uid) => !!auth.getUser(uid));
+      if (result.moved) notifications.resolve(`maintenance:${id}`);
+      return changed(200, planFor(result.plan));
+    }
+    if (post && action === 'archive') {
+      const ended = maintenance.archive(id, (await readBody(req)).revision, user.id);
+      notifications.resolve(`maintenance:${id}`);
+      return changed(200, planFor(ended));
+    }
+    if (post && ['complete', 'skip'].includes(action)) {
+      const body = await readBody(req);
+      const done = action === 'complete';
+      const result = maintenance.record(body, { plan: id, status: done ? 'done' : 'skipped', actor: user.id, share: done ? sharing(body.share) : null });
+      if (result.created) notifications.resolve(`maintenance:${id}`);
+      return changed(result.created ? 201 : 200, recordFor(result.record));
+    }
+  }
+  if (area === 'records') {
+    if (get && !id) {
+      const offset = url.searchParams.get('offset') ?? '0';
+      if (!/^\d{1,9}$/.test(offset)) throw new Error('Invalid pagination');
+      const only = url.searchParams.get('printer');
+      if (only && !sees(only)) return json(res, 200, { records: [], more: false });
+      const allowed = only ? [only] : allPrinters(user) ? null : [...printers.keys()].filter(sees);
+      const rows = maintenance.records({ printers: allowed, plan: url.searchParams.get('plan'), offset: Number(offset), limit: 51 });
+      return json(res, 200, { records: rows.slice(0, 50).map(recordFor), more: rows.length > 50 });
+    }
+    if (post && !id) {
+      const body = await readBody(req);
+      const result = maintenance.record(body, { printer: printerOf(body.printer), actor: user.id, share: sharing(body.share) });
+      return changed(result.created ? 201 : 200, recordFor(result.record));
+    }
+    const record = id && maintenance.getRecord(id);
+    if (!record || !sees(record.printer)) return missing('Unknown maintenance');
+    if (get && !action) return json(res, 200, recordFor(record));
+    refuseChange(record);
+    if (req.method === 'PATCH' && !action) {
+      const result = maintenance.editRecord(id, await readBody(req), user.id);
+      if (result.moved) notifications.resolve(`maintenance:${record.plan}`);
+      return changed(200, recordFor(result.record));
+    }
+    if (post && action === 'void') return changed(200, recordFor(maintenance.void(id, (await readBody(req)).reason, user.id)));
+    if (post && action === 'files' && !fileId)
+      return changed(201, recordFor(maintenance.addFile(id, url.searchParams.get('name'), await readUpload(req, MAX_FILE_BYTES), user.id)));
+  }
+  if (area === 'files' && id && !action) {
+    const file = maintenance.file(id);
+    const record = file && maintenance.getRecord(file.record);
+    if (!record || !sees(record.printer) || !seesCosts(record.printer)) return missing();
+    if (get)
+      return sendFile(req, res, file.path, file.type, {
+        'Cache-Control': 'private, no-store',
+        'Content-Disposition': `${file.type.startsWith('image/') ? 'inline' : 'attachment'}; filename="download"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+      });
+    if (req.method === 'DELETE') {
+      refuseChange(record);
+      maintenance.removeFile(id, user.id);
+      return changed(200, { ok: true });
+    }
+  }
+  if (area === 'meter' && id && !action) {
+    const { id: printer } = printerOf(id);
+    if (post) maintenance.adjustMeter(printer, await readBody(req), user.id);
+    const body = { hours: maintenance.meter(printer), entries: maintenance.meterLog(printer).map((e) => ({ ...e, actor: memberName(e.actor) })) };
+    if (get) return json(res, 200, body);
+    if (post) return changed(200, body);
+  }
+  return missing();
+}
+
+async function notificationRoutes(req, res, url, parts, ctx) {
+  const { user, sessionId } = ctx;
+  const [, , id] = parts;
+  const post = req.method === 'POST';
+  if (parts.length > 3) return json(res, 404, { error: 'Not found' });
+  if (!id && req.method === 'GET')
+    return json(res, 200, {
+      today: recurrence.localDay(),
+      ...notifications.list(user.id, url.searchParams.get('filter') || 'inbox', (n) => seesNotification(user, n)),
+    });
+  if (id === 'settings') {
+    const types = (list) => list.filter((p) => can(user, NOTIFICATION_ACCESS[p.type]));
+    if (req.method === 'GET') return json(res, 200, { publicKey: push.publicKey, types: types(notifications.prefs(user.id)) });
+    if (req.method === 'PUT') return json(res, 200, { types: types(notifications.setPrefs(user.id, (await readBody(req)).types)) });
+  }
+  if (post && id === 'subscribe') {
+    push.subscribe(user.id, sessionId, await readBody(req));
+    return json(res, 200, { ok: true });
+  }
+  if (post && id === 'unsubscribe') {
+    push.unsubscribe(user.id, (await readBody(req)).endpoint);
+    return json(res, 200, { ok: true });
+  }
+  if (post && id === 'seen') {
+    notifications.seen(user.id, (await readBody(req)).items);
+    return json(res, 200, { ok: true });
+  }
+  if (post && /^\d{1,15}$/.test(id || '')) {
+    notifications.act(user.id, Number(id), await readBody(req));
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
 async function handle(req, res) {
   let url;
   try {
@@ -1246,6 +1571,14 @@ async function handle(req, res) {
   const allCosts = seesAllCosts(user);
   const costViewer = allCosts ? null : user.id;
 
+  if (['maintenance', 'notifications'].includes(parts[1])) {
+    try {
+      if (parts[1] === 'maintenance') return await maintenanceRoutes(req, res, url, parts, user);
+      return await notificationRoutes(req, res, url, parts, ctx);
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
   // For Users → Permissions: every printer, and the latest changes.
   if (parts[1] === 'permissions' && parts.length === 2 && req.method === 'GET') {
     return json(res, 200, {
@@ -1272,19 +1605,19 @@ async function handle(req, res) {
         return json(res, 200, printRequests.reorder(actor, await readBody(req)));
       if (parts.length === 2 && req.method === 'POST') {
         const body = await readRequestBody(req);
-        return json(res, 201, printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }));
+        return json(res, 201, noted(printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) })));
       }
       const item = parts[2] && printRequests.get(parts[2]);
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
       if (!canRead) return json(res, 404, { error: 'Not found' });
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
       if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST')
-        return json(res, 200, printRequests.decide(item.id, actor, await readBody(req)));
+        return json(res, 200, noted(printRequests.decide(item.id, actor, await readBody(req))));
       if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
         return json(res, 200, printRequests.enqueue(item.id, actor, await readBody(req)));
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
-        return json(res, 200, printRequests.cancel(item.id, actor, (await readBody(req)).version));
+        return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version)));
       }
       if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET')
         return json(res, 200, printRequests.history(item.id));
@@ -1294,7 +1627,7 @@ async function handle(req, res) {
         return json(
           res,
           200,
-          printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) })
+          noted(printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) }))
         );
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
@@ -1675,6 +2008,8 @@ async function handle(req, res) {
       }
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
+        const gone = jobs.jobs.find((j) => j.id === parts[2]);
+        if (gone) maintenance.keepHours(gone, user.id);
         jobs.remove(parts[2]);
         return json(res, 200, { ok: true });
       }
@@ -2229,6 +2564,20 @@ function purgeLibrary() {
 adoptLibrary();
 purgeLibrary();
 setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
+
+// Requests from before the bell, or for reviewers added since.
+for (const { id } of expenses.db.prepare("SELECT id FROM print_requests WHERE status='pending'").all())
+  notifyRequest(printRequests.get(id));
+checkSpools();
+checkMaintenance();
+notifications.tidy();
+notifications.purge();
+setInterval(() => {
+  notifications.wake();
+  notifications.tidy();
+  checkMaintenance();
+}, 30 * 1000).unref();
+setInterval(() => notifications.purge(), 6 * 3600 * 1000).unref();
 
 server.listen(port, async () => {
   console.log(`Printer Hub running at http://localhost:${port}`);

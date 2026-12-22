@@ -231,7 +231,7 @@ function showView() {
   // The old Totals page is now a tab of the job log.
   if (location.hash === '#totals') { history.replaceState(null, '', '#jobs/items'); window.dispatchEvent(new Event('hashchange')); return; }
   const [view, arg] = (location.hash.slice(1) || 'printers').split('/');
-  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'spools', 'statement', 'requests'].includes(view) ? view : 'printers';
+  const known = ['printers', 'control', 'library', 'jobs', 'timelapses', 'account', 'settings', 'users', 'storage', 'profiles', 'spools', 'maintenance', 'statement', 'requests'].includes(view) ? view : 'printers';
   if (known === 'control') {
     // Printers arrive over SSE; open once the card exists.
     const id = decodeURIComponent(arg || '');
@@ -268,6 +268,10 @@ function connect() {
   es.addEventListener('library', (e) => Files.setLibrary(JSON.parse(e.data)));
   es.addEventListener('folders', (e) => Files.setFolders(JSON.parse(e.data)));
   es.addEventListener('spools', (e) => Control.setSpools(JSON.parse(e.data)));
+  // These only say that something changed; the pages ask again for the details.
+  for (const name of ['maintenance', 'notifications']) es.addEventListener(name, () => window.dispatchEvent(new Event(`hub:${name}`)));
+  // Anything missed while the connection was down.
+  es.addEventListener('snapshot', () => window.dispatchEvent(new Event('hub:notifications')));
   es.addEventListener('spoolman-change', () => window.dispatchEvent(new Event('hub:spoolman-change')));
   es.onerror = async () => {
     window.HubChrome.update({ live: false }); // EventSource reconnects on its own...

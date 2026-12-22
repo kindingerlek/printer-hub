@@ -7,6 +7,7 @@ interface Storage {
   printFiles: { count: number; bytes: number };
   models: { count: number; bytes: number };
   timelapses: { count: number; bytes: number };
+  maintenance?: { count: number; bytes: number };
   other: { bytes: number };
   total: number;
   disk: { size: number; free: number } | null;
@@ -43,6 +44,12 @@ export function StoragePage() {
         { name: 'Print files', href: '#library', count: storage.printFiles.count, size: storage.printFiles.bytes },
         { name: 'Models', href: '#library', count: storage.models.count, size: storage.models.bytes },
         { name: 'Timelapses', href: '#timelapses', count: storage.timelapses.count, size: storage.timelapses.bytes },
+        {
+          name: 'Maintenance attachments',
+          href: '#maintenance',
+          count: storage.maintenance?.count ?? 0,
+          size: storage.maintenance?.bytes ?? 0,
+        },
         { name: 'Everything else (settings, job log)', count: null, size: storage.other.bytes },
         { name: 'Total', count: null, size: storage.total },
       ]

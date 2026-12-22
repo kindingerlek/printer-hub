@@ -749,7 +749,7 @@ test('additional spool contributions are entered inline without repeating the pu
   assert.match(html, /inline-contributions/);
   assert.match(html, /name="paid-a"/);
   assert.match(html, /Preview allocation/);
-  assert.doesNotMatch(html, /<dialog|spool-steps|name="remainingWeight"/);
+  assert.doesNotMatch(html, /<dialog|wizard-steps|name="remainingWeight"/);
 });
 
 test('purchase summary keeps recorded buyers, purchase price and contributions distinct', () => {
@@ -969,4 +969,61 @@ test('share dialog lists everyone and each person with their level', () => {
   assert.equal((html.match(/<select/g) || []).length, 3);
   assert.match(html, /aria-label="Access of ana"[^>]*>.*?<option value="edit" selected="">Collaborate/);
   assert.equal((html.match(/Has no library access yet/g) || []).length, 1);
+});
+
+test('maintenance rules are written, read back and described', () => {
+  const { buildRule, readRule, describeSchedule } = componentModule.exports;
+  const { preview } = require('../lib/recurrence');
+  assert.equal(buildRule('MONTHLY', 3, 'completion', '2027-01-31'), 'FREQ=MONTHLY;INTERVAL=3');
+  const end = buildRule('MONTHLY', 1, 'fixed', '2027-01-30');
+  assert.deepEqual(preview(end, 'fixed', '2027-01-30', 3), ['2027-01-30', '2027-02-28', '2027-03-30']);
+  assert.deepEqual(readRule(end), { frequency: 'MONTHLY', interval: 1 });
+  const leap = buildRule('YEARLY', 1, 'fixed', '2028-02-29');
+  assert.deepEqual(preview(leap, 'fixed', '2028-02-29', 2), ['2028-02-29', '2029-02-28']);
+  assert.deepEqual(readRule(leap), { frequency: 'YEARLY', interval: 1 });
+  assert.equal(readRule('FREQ=WEEKLY;BYDAY=MO').frequency, 'custom');
+  assert.equal(describeSchedule({ rrule: 'FREQ=MONTHLY;INTERVAL=3', hoursEvery: 200 }), 'Every 3 months or every 200 h of printing');
+  assert.equal(describeSchedule({ rrule: null, hoursEvery: null }), 'Once');
+});
+
+test('maintenance table and notifications show their state', async () => {
+  const { renderPlanTable, renderNotice, renderHeader, testI18n } = componentModule.exports;
+  const plan = { id: 'p', title: 'Belts', printerName: 'Kobra', rrule: 'FREQ=MONTHLY', hoursEvery: null, dueDate: '2026-12-01', dueHours: null, daysLeft: -20, hoursLeft: null, missed: 2, status: 'overdue' };
+  const table = renderPlanTable([plan]);
+  for (const text of [/Belts/, /20 days late/, /2 cycles missed/, /Every month/, /data-m="overdue"/]) assert.match(table, text);
+  assert.match(table, /aria-expanded="false"/);
+  assert.doesNotMatch(table, /type="checkbox"|row-actions/); // only for those who manage it
+  const { renderPlanActions } = componentModule.exports;
+  const managed = renderPlanActions([plan]);
+  assert.match(managed, /<tr id="maintenance-p"[^>]*><td class="maintenance-check"[^>]*>.*?type="checkbox"/);
+  for (const label of ['Complete', 'Skip', 'Edit', 'End plan']) assert.match(managed, new RegExp(`aria-label="${label} · Belts"`));
+  assert.match(renderPlanActions([plan], { p: 'checked' }), /type="checkbox"[^>]*disabled=""[^>]*checked=""/);
+  assert.doesNotMatch(renderPlanActions([{ ...plan, status: 'ended' }]), /type="checkbox"|<svg/);
+  assert.doesNotMatch(table, /finance-detail/);
+  assert.match(renderPlanTable([plan, { ...plan, id: 'q' }], 'p', 'Plan details'), /aria-expanded="true".*?<\/tr><tr><td class="finance-detail" colSpan="5">Plan details<\/td><\/tr><tr id="maintenance-q"/);
+  const notice = { id: 1, type: 'maintenance.due', params: { title: 'Belts', printer: 'Kobra', dueDate: '2026-12-01' }, link: '#maintenance/plan/p', at: 0, read: true, pending: true, resolved: false, archived: false, snoozedUntil: null };
+  const html = renderNotice(notice, '2026-12-21');
+  for (const text of [/Overdue since/, />Action needed</, /aria-label="Snooze"/, /aria-label="Archive"/]) assert.match(html, text);
+  assert.doesNotMatch(html, /Not seen|>Seen</);
+  assert.match(renderNotice({ ...notice, read: false }, '2026-12-21'), /class="notice unread".*visually-hidden">Not seen</);
+  assert.doesNotMatch(html, /Mark as/);
+  assert.match(renderNotice({ ...notice, pending: false, resolved: true }, '2026-12-21'), />Resolved</);
+  assert.match(renderHeader('member', 'maintenance'), /Management/);
+  await testI18n.changeLanguage('pt-BR');
+  try {
+    assert.match(renderPlanTable([plan]), /20 dias de atraso.*2 ciclos perdidos/);
+    assert.match(renderNotice(notice, '2026-12-21'), /Ação pendente/);
+  } finally { await testI18n.changeLanguage('en'); }
+});
+
+test('reminders light up the printer owners, or the chosen people', () => {
+  const { initials, renderRecipients } = componentModule.exports;
+  assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'B', 'AS', 'É', '']);
+  const owners = renderRecipients(['0'], null);
+  assert.match(owners, /checked=""\/><span class="avatar" aria-hidden="true">AL<.*bruno/);
+  assert.equal(owners.match(/checked=""/g).length, 1);
+  assert.match(renderRecipients([], null), /no owners set/);
+  const chosen = renderRecipients(['0'], ['1']);
+  assert.equal(chosen.match(/type="checkbox"/g).length, 2);
+  assert.equal(chosen.match(/checked=""/g).length, 1);
 });

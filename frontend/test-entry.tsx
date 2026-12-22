@@ -403,3 +403,25 @@ export function renderInlineContributions(spool: InventorySpool, users: User[]) 
     />
   );
 }
+
+export { buildRule, readRule, describeSchedule } from './maintenance/model';
+import { PlanTable } from './maintenance/MaintenancePage';
+import type { Plan } from './maintenance/model';
+export function renderPlanTable(plans: Plan[], selected?: string, details?: string) {
+  return renderToStaticMarkup(<PlanTable plans={plans} selected={selected} details={details} />);
+}
+export function renderPlanActions(plans: Plan[], completing: Record<string, 'checked' | 'leaving'> = {}) {
+  const actions = { complete: () => {}, act: () => {} };
+  return renderToStaticMarkup(<PlanTable plans={plans} actions={actions} completing={completing} />);
+}
+import { NoticeRow } from './notifications/NotificationBell';
+import type { Notice } from './notifications/NotificationBell';
+export function renderNotice(notice: Notice, today: string) {
+  return renderToStaticMarkup(<NoticeRow notice={notice} today={today} act={() => {}} />);
+}
+import { Recipients } from './maintenance/PlanDialog';
+export { initials } from './components/Avatar';
+export function renderRecipients(owners: string[], recipients: string[] | null) {
+  const people = ['Ana Lima', 'bruno'].map((username, i) => ({ id: String(i), username }));
+  return renderToStaticMarkup(<Recipients people={people} owners={owners} recipients={recipients} change={() => {}} />);
+}

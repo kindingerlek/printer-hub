@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { followPushes } from './highlight';
 import i18n from './i18n';
 import { useEffect, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
@@ -23,6 +24,8 @@ import { PreviewDialogHost } from './dialogs/PreviewDialog';
 import { can, canOpen, firstView } from './permissions';
 import type { User } from './types';
 import { MenuBar } from './components/MenuBar';
+import { MaintenancePage } from './maintenance/MaintenancePage';
+import { NotificationBell } from './notifications/NotificationBell';
 
 type Hub = { version: string; released?: string };
 type ChromeState = {
@@ -49,6 +52,7 @@ const views = [
   'storage',
   'profiles',
   'spools',
+  'maintenance',
   'statement',
   'requests',
   'request-new',
@@ -129,6 +133,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
               { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
               { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
               { id: 'spools', label: t('Spools'), current: view === 'spools' },
+              { id: 'maintenance', label: t('Maintenance'), current: view === 'maintenance' },
               { id: 'statement', label: t('Statement'), current: view === 'statement' },
             ].filter(({ id }) => canOpen(state.user, id)),
           },
@@ -148,6 +153,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
       />
       <p className="summary">{summary}</p>
       <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
+      {state.user && <NotificationBell />}
       <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
         <span className="me-name">{state.user?.username}</span>
         <span className="me-role">
@@ -160,6 +166,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
 export function App() {
   useTranslation();
   const [view, setView] = useState(currentView),
+    [hash, setHash] = useState(() => location.hash),
     [chrome, setChrome] = useState<ChromeState>(() => window.HubChrome.snapshot()),
     [printers, setPrinters] = useState(() => window.PrinterDashboard.list()),
     [notifications, setNotifications] = useState<Notification[]>([]);
@@ -167,7 +174,10 @@ export function App() {
     if (chrome.user?.locale) void i18n.changeLanguage(chrome.user.locale);
   }, [chrome.user?.locale]);
   useEffect(() => {
-    const route = () => setView(currentView());
+    const route = () => {
+      setView(currentView());
+      setHash(location.hash);
+    };
     const updateChrome = () => setChrome(window.HubChrome.snapshot());
     const updatePrinters = (event: Event) => setPrinters((event as CustomEvent<typeof printers>).detail);
     const notify = (event: Event) => {
@@ -190,6 +200,7 @@ export function App() {
       window.removeEventListener('hub:toast', notify);
     };
   }, []);
+  useEffect(followPushes, []);
   // The header stays on top and wraps on small screens; pinned titles go below it.
   useEffect(() => {
     const header = document.querySelector<HTMLElement>('.topbar');
@@ -242,7 +253,7 @@ export function App() {
         <div id="fork-requests">{show('requests') && <RequestsPage />}</div>
       </section>
       <section className="view page narrow" data-view="request" hidden={!show('request', true)}>
-        {show('request') && <RequestDetailPage />}
+        {show('request') && <RequestDetailPage key={hash} />}
       </section>
       <section className="view page narrow" data-view="request-new" hidden={!show('request-new', true)}>
         {show('request-new') && <RequestsPage mode="new" />}
@@ -252,6 +263,9 @@ export function App() {
       </section>
       <section className="view page finance-page" data-view="spools" hidden={!show('spools', true)}>
         {show('spools') && <SpoolsPage />}
+      </section>
+      <section className="view page finance-page" data-view="maintenance" hidden={!show('maintenance', true)}>
+        {show('maintenance') && <MaintenancePage />}
       </section>
       <section className="view page finance-page" data-view="statement" hidden={!show('statement', true)}>
         <div id="fork-statement">{show('statement') && <StatementPage />}</div>

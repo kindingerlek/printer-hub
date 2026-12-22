@@ -4,6 +4,14 @@ import i18n from '../i18n';
 import { Button } from '../components/Button';
 import type { Vendor } from './SpoolDialog';
 
+type InputOptions = {
+  required?: boolean;
+  max?: string;
+  maxLength?: number;
+  inputMode?: 'decimal';
+  pattern?: string;
+};
+
 export function useInlineFields<Field extends string>(
   original: Record<Field, string> & { firstUsed?: string; lastUsed?: string; initialWeight?: string },
   save: (key: Field, value: string) => Promise<void>,
@@ -36,7 +44,7 @@ export function useInlineFields<Field extends string>(
         .finally(() => setBusy(false));
     }
   }
-  function editable(key: Field, label: string, display?: string, type = 'text') {
+  function editable(key: Field, label: string, display?: string, type = 'text', options: InputOptions = {}) {
     const name = i18n.t(label);
     const editing = active === key;
     const measurement = key === 'diameter' || key === 'density';
@@ -96,8 +104,8 @@ export function useInlineFields<Field extends string>(
                 </option>
               ))}
             </select>
-          ) : key === 'comment' ? (
-            <textarea {...props} rows={3} maxLength={1024} onChange={(e) => setDraft(e.target.value)} />
+          ) : key === 'comment' || type === 'textarea' ? (
+            <textarea {...props} rows={3} maxLength={1024} {...options} onChange={(e) => setDraft(e.target.value)} />
           ) : (
             <input
               {...props}
@@ -129,6 +137,7 @@ export function useInlineFields<Field extends string>(
                     : undefined
               }
               step="any"
+              {...options}
               onChange={(e) => setDraft(e.target.value)}
             />
           )}

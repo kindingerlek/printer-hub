@@ -44,7 +44,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
-    "three": "^0.178.0"
+    "rrule": "^2.8.1",
+    "three": "^0.178.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",

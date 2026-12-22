@@ -1,9 +1,9 @@
 import i18n from '../i18n';
-import { useCallback, useEffect, useId, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { useTooltip } from '../components/Tooltip';
 import { PastPrintDialog } from './PastPrintDialog';
 import { FilamentAssessmentDialog } from './FilamentAssessmentDialog';
 import { duration, filterJobs, hours, summarizeJobs } from './model';
@@ -21,8 +21,6 @@ const date = (value: number) =>
   new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) {
-  const tooltipId = useId();
-  const [tooltip, setTooltip] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const printer = printers.find((entry) => entry.id === job.printerId);
   const ready = !!printer && printer.online && ['idle', 'completed'].includes(printer.status);
   const title = !printer
@@ -30,17 +28,7 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
     : ready
       ? i18n.t('Print {{file}} on {{printer}}', { file: job.file, printer: printer.name })
       : `${printer.name} is ${printer.online ? printer.status : 'offline'}`;
-  const showTooltip = (element: HTMLElement) => {
-    if (ready) return;
-    const rect = element.getBoundingClientRect();
-    const below = rect.top < 60;
-    const halfWidth = Math.min(130, (window.innerWidth - 24) / 2);
-    setTooltip({
-      left: Math.max(halfWidth + 12, Math.min(window.innerWidth - halfWidth - 12, rect.left + rect.width / 2)),
-      top: below ? rect.bottom + 8 : rect.top - 8,
-      below,
-    });
-  };
+  const { props, tooltip } = useTooltip(ready ? null : title);
   return (
     <>
       <Button
@@ -50,11 +38,7 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
         aria-disabled={!ready}
         title={ready ? title : undefined}
         aria-label={i18n.t('Reprint')}
-        aria-describedby={tooltip ? tooltipId : undefined}
-        onMouseEnter={(event) => showTooltip(event.currentTarget)}
-        onMouseLeave={() => setTooltip(null)}
-        onFocus={(event) => showTooltip(event.currentTarget)}
-        onBlur={() => setTooltip(null)}
+        {...props}
         onClick={() => {
           if (ready) window.PrinterFilesBridge.openPrint(job.printerId, job.file);
         }}
@@ -63,18 +47,7 @@ function ReprintButton({ job, printers }: { job: Job; printers: JobPrinter[] }) 
           <path d="M6 9V3h12v6M6 18H4V9h16v9h-2M6 14h12v7H6zM17 11h1" />
         </svg>
       </Button>
-      {tooltip &&
-        createPortal(
-          <span
-            id={tooltipId}
-            role="tooltip"
-            className={`job-tooltip${tooltip.below ? ' below' : ''}`}
-            style={{ left: tooltip.left, top: tooltip.top }}
-          >
-            {title}
-          </span>,
-          document.body
-        )}
+      {tooltip}
     </>
   );
 }
@@ -145,7 +118,7 @@ function JobRow({
         ? `~${Math.round(job.filamentPlan.reduce((sum, entry) => sum + entry.grams, 0))} g`
         : '—';
   return (
-    <tr>
+    <tr data-link={`#jobs/print/${encodeURIComponent(job.id)}`}>
       <td className="nowrap">{dateTime(job.startedAt)}</td>
       <td className="nowrap">{job.printerName}</td>
       <td className="item" title={job.file}>
@@ -279,7 +252,14 @@ export function JobLogPage() {
       );
     };
     const updatePrinters = (event: Event) => setPrinters((event as CustomEvent<JobPrinter[]>).detail);
-    const route = () => setItems(location.hash === '#jobs/items');
+    const route = () => {
+      setItems(location.hash === '#jobs/items');
+      // A link to one print shows it whatever was filtered before.
+      if (!location.hash.startsWith('#jobs/print/')) return;
+      setPeriod('all');
+      setPrinter('');
+      setSearch('');
+    };
     window.addEventListener('hub:jobs', all);
     window.addEventListener('hub:job', one);
     window.addEventListener('hub:printers', updatePrinters);
