@@ -53,9 +53,53 @@ export function ForecastDetails({ forecast }: { forecast: Forecast | null }) {
   );
 }
 
+export interface FinalCost {
+  version: number;
+  outcome: string;
+  state: 'pending' | 'waived' | 'closed';
+  sharedCents?: number;
+  sharedGrams?: number;
+  otherCents?: number;
+  forecastCents?: number | null;
+}
+// What each print of the request was charged, next to what was expected.
+export function FinalCosts({ list }: { list: FinalCost[] }) {
+  return (
+    <>
+      {list.map((entry, index) => {
+        const total = (entry.sharedCents || 0) + (entry.otherCents || 0);
+        const parts = [
+          `${i18n.t('Version')} ${entry.version}`,
+          ...(entry.state === 'closed'
+            ? [
+                entry.sharedCents && `${i18n.t('Owed to the owners of the roll')}: ${brlCents(entry.sharedCents)}`,
+                entry.otherCents && `${i18n.t('Energy and other material')}: ${brlCents(entry.otherCents)}`,
+                entry.forecastCents != null && `${i18n.t('Expected cost')}: ${brlCents(entry.forecastCents)}`,
+              ]
+            : []),
+        ].filter(Boolean);
+        return (
+          <p className="cost-total" key={index}>
+            <span>
+              {i18n.t('Charged for the print')}
+              <small>{parts.join(' · ')}</small>
+            </span>
+            <strong>
+              {entry.state === 'closed'
+                ? brlCents(total)
+                : i18n.t(entry.state === 'waived' ? 'Not charged' : 'Awaiting closing')}
+            </strong>
+          </p>
+        );
+      })}
+    </>
+  );
+}
+
 // The forecast as it was approved, for those who may see this request's costs.
 export function RequestForecast({ item, user }: { item: RequestItem; user: User }) {
   const [forecast, setForecast] = useState<Forecast | null | undefined>(undefined),
+    [final, setFinal] = useState<FinalCost[]>([]),
     [error, setError] = useState('');
   const shown =
     isPrintReady(item) &&
@@ -67,8 +111,12 @@ export function RequestForecast({ item, user }: { item: RequestItem; user: User 
     setForecast(undefined);
     setError('');
     if (shown)
-      api<{ forecast: Forecast | null }>(`/api/print-requests/${encodeURIComponent(item.id)}/cost`)
-        .then((result) => active && setForecast(result.forecast))
+      api<{ forecast: Forecast | null; final: FinalCost[] }>(`/api/print-requests/${encodeURIComponent(item.id)}/cost`)
+        .then((result) => {
+          if (!active) return;
+          setForecast(result.forecast);
+          setFinal(result.final);
+        })
         .catch((err: Error) => active && setError(err.message));
     return () => {
       active = false;
@@ -84,6 +132,7 @@ export function RequestForecast({ item, user }: { item: RequestItem; user: User 
         </p>
       )}
       {forecast !== undefined && <ForecastDetails forecast={forecast} />}
+      {forecast !== undefined && <FinalCosts list={final} />}
     </section>
   );
 }

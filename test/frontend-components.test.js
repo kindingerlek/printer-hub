@@ -1259,3 +1259,45 @@ test('segmented control marks the selected option and places the highlight on it
   assert.match(html, /aria-pressed="false">A<.*aria-pressed="false">B<.*aria-pressed="true">C</);
   assert.doesNotMatch(renderSegmented('x'), /segmented-thumb/);
 });
+
+test('cancel is offered on any print or only on the person’s own', () => {
+  const { mayStop } = componentModule.exports;
+  const user = (scope) => ({ id: 'a', role: 'member', permissions: { claims: scope ? { 'print:cancel': scope } : {}, printers: 'all' } });
+  assert.deepEqual(['all', 'own', null].map((scope) => mayStop(user(scope), {})), [true, false, false]);
+  assert.deepEqual(['all', 'own', null].map((scope) => mayStop(user(scope), { ownJob: 'j' })), [true, true, false]);
+});
+
+test('the request timeline names every step in order', () => {
+  const html = componentModule.exports.renderTimeline([
+    { kind: 'submitted', at: 1, version: 1, actor: 'ana', file: 'part.gcode', note: 'Thanks' },
+    { kind: 'moved', at: 2, version: 1, actor: 'op', from: 3, to: 1, note: 'Urgent' },
+    { kind: 'dispatch-sending', at: 3, version: 1, actor: 'op' },
+    { kind: 'print-completed', at: 4, version: 1, actor: null },
+  ]);
+  assert.equal((html.match(/<li>/g) || []).length, 3);
+  assert.ok(html.indexOf('Request submitted') < html.indexOf('Position 3 to 1') && html.indexOf('Urgent') < html.indexOf('Print completed'));
+});
+
+test('closing a print asks for a decision only when it can be closed', () => {
+  const { renderClosing, renderFinalCosts } = componentModule.exports;
+  const roll = { roll: 'spool:1', material: 'PLA', spoolmanId: 1, grams: 10, shared: true, stock: 'missing' };
+  const data = { closed: null, blocks: ['missing'], revision: 1, consumerName: 'ana', rolls: [roll], otherCents: 90, people: [{ id: 'b', username: 'bia' }] };
+  const blocked = renderClosing(data);
+  assert.match(blocked, /Not taken from stock/);
+  assert.doesNotMatch(blocked, /<form/);
+  const ready = renderClosing({ ...data, blocks: [] });
+  assert.match(ready, /value="0,90"/);
+  assert.match(ready, /name="creditor"/);
+  assert.doesNotMatch(ready, /name="reason"/);
+  assert.match(renderClosing({ ...data, blocks: [], decide: true }), /name="reason"/);
+  assert.match(renderFinalCosts([{ version: 1, outcome: 'completed', state: 'pending' }]), /Awaiting closing/);
+});
+
+test('messages about closing and stopping prints are translated', () => {
+  const pt = require('../locales/pt-BR.json'), en = require('../locales/en.json');
+  const source = fs.readFileSync(path.join(__dirname, '../lib/closings.js'), 'utf8');
+  const messages = [...source.matchAll(/fail\('([^']+ [^']+)'/g)].map((m) => m[1]);
+  assert.ok(messages.length >= 8, String(messages.length));
+  for (const text of [...messages, 'You can only stop your own prints', 'Another print is running now. Check it and try again.'])
+    assert.ok(pt[text] && en[text], text);
+});

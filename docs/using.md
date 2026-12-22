@@ -413,3 +413,17 @@ on the internet. On an iPhone or iPad, add the hub to the Home Screen first.
 ### Reviewing a print attempt
 
 In the job log, open **Print attempt** to see the outcome, responsible user and filament usage by roll. A possible match requires confirmation. Choose the approved request version, a user, or **External print**, enter the reason and confirm the assignment. Members with inventory reconciliation permission can review a finished print, enter the grams for each roll and explain adjustments. Leave unused rolls blank. A recorded zero means the roll used zero grams.
+
+### Closing the cost of a print
+
+After the filament is reconciled, people with **Manage ownership** see **Cost closing** in the same window. Nothing is charged until they confirm it.
+
+- **Shared rolls** are charged at what their owners paid, using the confirmed debit in Spoolman. Resolve missing or uncertain debits first.
+- **Energy and other material** use the prices approved with the request. Choose who paid for them. A different amount needs a reason.
+- **Failed and cancelled prints** always need a reason. **Close without charging** still takes the filament off the owners' reserves, without debts.
+
+Each print closes once. To correct the amount for energy and other material, reverse it in the statement.
+
+### Stopping your own print
+
+Members can cancel a print that is confirmed as made for them. The **Cancel** button appears once the print is linked to their request or assigned to them. To let someone stop any print, set **Cancel prints** to **All** under **Settings → Users**.

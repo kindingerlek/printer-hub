@@ -44,7 +44,7 @@ export function HomeAssistantForm({
     setMessage(null);
   };
   const locked = info.managed || !allPrinters(currentUser()),
-    mayControl = may('print:control') && may('print:cancel');
+    mayControl = may('print:control') && may('print:cancel', 'all');
   const run = async (test: boolean) => {
     setBusy(true);
     setMessage(null);

@@ -1,5 +1,5 @@
 import i18n from '../i18n';
-import { can, currentUser } from '../permissions';
+import { can, currentUser, mayStop } from '../permissions';
 import type { User } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -18,6 +18,7 @@ interface Printer {
   type: string;
   status: string;
   online: boolean;
+  ownJob?: string;
   error?: string;
   camera?: string;
   light?: boolean;
@@ -216,14 +217,16 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
               </Button>
             )}
             {online &&
-              can(user, 'print:cancel') &&
+              mayStop(user, printer) &&
               caps.cancel &&
               ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
                 <Button
                   variant="danger"
                   className="act-cancel"
                   disabled={!!busy}
-                  onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
+                  onClick={() =>
+                    window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel', { job: printer.ownJob }))
+                  }
                 >
                   {i18n.t('Cancel')}
                 </Button>

@@ -23,6 +23,7 @@ const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
 const { RequestCosts } = require('./lib/request-costs');
 const { Attempts } = require('./lib/attempts');
+const { Closings } = require('./lib/closings');
 const { Dispatch } = require('./lib/dispatch');
 const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
@@ -141,6 +142,9 @@ const attempts = new Attempts(expenses.db, {
   requests: printRequests, assessment: filamentAssessment, telemetry: filamentTelemetry, debits: spoolDebits,
   name: (id) => auth.getUser(id)?.username,
 });
+const closings = new Closings(expenses, {
+  attempts, costs: requestCosts, debits: spoolDebits, name: (id) => auth.getUser(id)?.username,
+});
 const followJobs = (work) => {
   try {
     work();
@@ -205,7 +209,23 @@ const snapshot = () => [...printers.values()].map((p) => view(p.state));
 // ---- What each user may see ----------------------------------------------------
 
 const printersFor = (user, list = snapshot()) =>
-  can(user, 'printers:view') ? list.filter((p) => canPrinter(user, p.id)) : [];
+  can(user, 'printers:view') ? list.filter((p) => canPrinter(user, p.id)).map((p) => withOwnJob(user, p)) : [];
+// The print running on a printer, when it's confirmed as made for this user.
+function ownJob(user, printerId) {
+  const open = jobs.openJob(printerId);
+  return open && attempts.owner(open.id) === user.id ? open.id : null;
+}
+// Tells those who can only stop their own prints whether this is one of them.
+function withOwnJob(user, state) {
+  if (!can(user, 'print:cancel') || can(user, 'print:cancel', 'all')) return state;
+  const id = ownJob(user, state.id);
+  return id ? { ...state, ownJob: id } : state;
+}
+// Who a print is for decides who may stop it, so their page has to know.
+const ownerNews = (job) => {
+  const printer = job && jobs.openJob(job.printerId)?.id === job.id && printers.get(job.printerId);
+  if (printer) broadcast('printer', view(printer.state));
+};
 // Records tied to a printer. Without a printer (or with one since removed) they
 // are only for people who can see every printer.
 const onVisiblePrinter = (user, record) => allPrinters(user) || (!!record.printerId && canPrinter(user, record.printerId));
@@ -469,6 +489,7 @@ function attemptLinked(job, user, link) {
   const { left, previous } = link();
   if (left) tell(() => notifier.queueChanged(user.id));
   queueNews();
+  ownerNews(job);
   tell(() => notifier.requestAssigned(job, previous));
 }
 async function checkDisk() {
@@ -635,6 +656,7 @@ jobs.on('opened', (job) => {
   // The library only knows the content if it sent that file to this printer.
   const sha256 = sent ? sent.fileSha256 : item?.sentTo?.includes(job.printerId) ? item.sha256 : null;
   followJobs(() => attempts.opened(job, { dispatch: sent, sha256, name: job.file }));
+  ownerNews(job);
   tell(() => notifier.jobOpened(job));
 });
 // SPOOLMAN_AUTO_RECORD=false leaves every print to be recorded by hand.
@@ -1957,7 +1979,7 @@ async function handle(req, res) {
       }
       if (parts.length === 4 && parts[3] === 'cost' && req.method === 'GET') {
         if (!requestCosts.visible(actor, item)) return json(res, 403, { error: 'Permission denied' });
-        return json(res, 200, { forecast: requestCosts.approved(item.id, item.version) });
+        return json(res, 200, { forecast: requestCosts.approved(item.id, item.version), final: closings.ofRequest(item.id) });
       }
       if (parts.length === 4 && parts[3] === 'cost-options' && req.method === 'GET') {
         if (!can(actor, 'print:review')) return json(res, 403, { error: 'Permission denied' });
@@ -1975,6 +1997,8 @@ async function handle(req, res) {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
         return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));
       }
+      if (parts.length === 4 && parts[3] === 'timeline' && req.method === 'GET')
+        return json(res, 200, printRequests.timeline(item, dispatch, attempts));
       if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET')
         return json(res, 200, printRequests.history(item.id));
       if (parts.length === 4 && parts[3] === 'file' && req.method === 'PUT') {
@@ -2035,7 +2059,7 @@ async function handle(req, res) {
       if (!allPrinters(user)) return json(res, 403, { error: 'This needs access to every printer' });
       const body = await readBody(req);
       if (testing) return json(res, 200, await homeAssistant.test(body));
-      const mayControl = can(user, 'print:control') && can(user, 'print:cancel');
+      const mayControl = can(user, 'print:control') && can(user, 'print:cancel', 'all');
       return json(res, 200, await homeAssistant.save(body, { mayControl }));
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
@@ -2361,6 +2385,19 @@ async function handle(req, res) {
       }
     }
   }
+  if (parts[1] === 'closings' && parts.length === 3) {
+    try {
+      const job = jobs.jobs.find((entry) => entry.id === parts[2]);
+      if (!job || !jobsFor(user, [job]).length) return json(res, 404, { error: 'Unknown job' });
+      if (req.method === 'POST') {
+        const { created } = closings.close(job.id, await readBody(req), user.id, isPartner);
+        if (created) broadcast('jobs', jobs.list());
+      } else if (req.method !== 'GET') return json(res, 404, { error: 'Not found' });
+      return json(res, 200, { ...closings.preview(job.id), people: partners() });
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
   if (parts[1] === 'attempts' && parts.length === 2 && req.method === 'GET')
     return json(res, 200, jobsFor(user).map((job) => attempts.summary(job.id, user)).filter(Boolean));
   if (parts[1] === 'jobs') {
@@ -2431,10 +2468,12 @@ async function handle(req, res) {
         const body = await readBody(req);
         if (body.outcome != null && spoolDebits.list(parts[2]).length)
           throw new Error('Cannot change the outcome after preparing a spool debit');
+        if (body.outcome != null && closings.get(parts[2])) throw new Error('This print is already closed');
         return json(res, 200, attempts.by(user.id, () => jobs.edit(parts[2], body)));
       }
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
+        if (closings.get(parts[2])) throw new Error('This print is already closed');
         const gone = jobs.jobs.find((j) => j.id === parts[2]);
         if (gone) maintenance.keepHours(gone, user.id);
         attempts.by(user.id, () => jobs.remove(parts[2]));
@@ -3017,6 +3056,12 @@ async function handle(req, res) {
       if (resource === 'control') {
         const needed = Object.hasOwn(CONTROL_ACTIONS, String(body.action)) && CONTROL_ACTIONS[body.action];
         if (!needed || !can(user, needed)) return json(res, 403, { error: 'Permission denied' });
+      }
+      // Checked after the last wait, against what is on the printer right now.
+      if (resource === 'cancel' && !can(user, 'print:cancel', 'all')) {
+        const own = ownJob(user, printer.state.id);
+        if (!own) return json(res, 403, { error: 'You can only stop your own prints' });
+        if (body.job !== own) return json(res, 409, { error: 'Another print is running now. Check it and try again.' });
       }
       if (['print', 'pause', 'resume'].includes(resource)) notifier.acted(printer.state.id, resource, user.id);
       await ACTIONS[resource](printer, body, user);

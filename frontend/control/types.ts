@@ -5,6 +5,7 @@ export interface ControlPrinter {
   name: string;
   status: string;
   online: boolean;
+  ownJob?: string; // the running print, when only their own can be stopped
   light?: boolean;
   error?: string;
   cameraCrop?: { x: number; y: number; w: number; h: number } | null;

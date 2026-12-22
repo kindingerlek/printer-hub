@@ -547,6 +547,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .request-history summary { cursor: pointer; font-weight: 600; }
 .request-history p { margin: 8px 0; line-height: 1.5; }
 .request-replace, .request-decision { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.request-timeline { margin: 8px 0 0; padding: 0; list-style: none; }
+.request-timeline li { padding: 0 0 12px 14px; border-left: 2px solid var(--border); }
+.request-timeline li:last-child { padding-bottom: 0; }
+.request-timeline strong { color: var(--text); }
+.request-timeline small { display: block; line-height: 1.5; }
+.request-timeline p { margin: 2px 0 0; white-space: pre-wrap; }
 .request-cost { margin-top: 14px; }
 .cost-lines { margin: 6px 0 0; padding: 0; list-style: none; }
 .cost-lines li, .cost-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
@@ -1233,6 +1239,12 @@ body:has(.ctl-printbar) .toasts { bottom: calc(76px + max(var(--bottom-h, 0px), 
 .ps-where, .ps-error { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-error { color: var(--danger); }
 .ps-empty { margin: 0; color: var(--muted); }
+/* Opened from a right-aligned table cell. */
+dialog.attempt-dialog { text-align: left; white-space: normal; font-size: 14px; }
+.attempt-dialog :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.attempt-dialog section { margin-top: 20px; }
+.attempt-dialog .btn { align-self: flex-start; }
+.attempt-dialog small { color: var(--muted); font-weight: 400; }
 dialog.wide { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
 dialog.printer-settings-dialog, dialog.request-create-dialog { max-height: min(600px, 75dvh); overflow: hidden; }
 .printer-settings-content, .request-create-content { max-height: min(598px, calc(75dvh - 2px)); padding: 0; gap: 0; }

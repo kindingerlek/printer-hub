@@ -1,7 +1,7 @@
 import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { SlidingThumb } from '../components/SlidingThumb';
-import { currentUser, may } from '../permissions';
+import { currentUser, may, mayStop } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
@@ -53,6 +53,7 @@ function ControlView({
     [unlocked, setUnlocked] = useState(false);
   const canUpload = may('print:start') && may('library:upload'),
     canControl = may('print:control'),
+    canStop = mayStop(currentUser(), printer),
     ctl = printer.capabilities?.control || {},
     job = printer.job,
     status = printer.status,
@@ -125,10 +126,10 @@ function ControlView({
     phone &&
     printer.online &&
     ((canControl && ['printing', 'heating', 'paused'].includes(status)) ||
-      (may('print:cancel') && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status)));
+      (canStop && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status)));
   const printActions = (
     <>
-      {busy && printer.online && (canControl || may('print:cancel') || may('printers:heat') || canUpload) && (
+      {busy && printer.online && (canControl || canStop || may('printers:heat') || canUpload) && (
         <button
           className="switch"
           type="button"
@@ -150,17 +151,17 @@ function ControlView({
           {i18n.t('Resume')}
         </Button>
       )}
-      {may('print:cancel') &&
-        printer.online &&
-        ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
-          <Button
-            variant="danger"
-            disabled={locked}
-            onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
-          >
-            {i18n.t('Cancel')}
-          </Button>
-        )}
+      {canStop && printer.online && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
+        <Button
+          variant="danger"
+          disabled={locked}
+          onClick={() =>
+            window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel', { job: printer.ownJob }))
+          }
+        >
+          {i18n.t('Cancel')}
+        </Button>
+      )}
     </>
   );
   const notice = message && (

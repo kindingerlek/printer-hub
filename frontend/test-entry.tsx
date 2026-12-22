@@ -1,6 +1,9 @@
 export { default as testI18n } from './i18n';
 export { supportsFilePreview, createFilePreview } from './components/FileDrop';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TimelineList, type TimelineEvent } from './requests/RequestTimeline';
+import { FinalCosts, type FinalCost } from './requests/RequestForecast';
+import { ClosingView, type Closing } from './jobs/ClosingPanel';
 import { RequestCard } from './components/RequestCard';
 import type { RequestItem, User } from './types';
 import { ActivityTable, Pagination, EntryDetails } from './finance/StatementEntries';
@@ -491,3 +494,14 @@ export function renderControlTabs(current: 'move' | 'files') {
 }
 export { accessChange, moveWarning, folderWarning } from './library/folders';
 export { spaceText } from './library/Space';
+
+export { mayStop } from './permissions';
+export function renderTimeline(events: TimelineEvent[]) {
+  return renderToStaticMarkup(<TimelineList events={events} />);
+}
+export function renderClosing(data: Closing) {
+  return renderToStaticMarkup(<ClosingView data={data} save={() => {}} />);
+}
+export function renderFinalCosts(list: FinalCost[]) {
+  return renderToStaticMarkup(<FinalCosts list={list} />);
+}

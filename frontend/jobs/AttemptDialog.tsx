@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
+import { may } from '../permissions';
+import { ClosingPanel } from './ClosingPanel';
+import { Button } from '../components/Button';
+import { rollName } from './rollName';
 import { Modal } from '../components/Modal';
 
 interface Detail {
@@ -65,22 +69,25 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
     ...new Set([...(data?.options || []).map((r) => r.roll), ...(data?.rolls || []).map((r) => r.roll), 'unknown']),
   ];
   return (
-    <Modal titleId="attempt-title" onClose={close} closeOnBackdrop>
+    <Modal titleId="attempt-title" onClose={close} closeOnBackdrop full className="wide attempt-dialog">
       <Modal.Body className="form">
-        <Modal.Header>
+        <Modal.Header className="finance-dialog-head">
           <h2 id="attempt-title">{t('Print attempt')}</h2>
-          <button onClick={close}>{t('Close')}</button>
+          <Button size="small" onClick={close}>
+            {t('Close')}
+          </Button>
         </Modal.Header>
         {error && <p role="alert">{error}</p>}
         {!data && !error && t('Loading…')}
         {data && (
-          <div key={data.revision}>
+          <div key={data.revision} className="form">
             <p>
-              {t(data.certainty)} · {t(data.outcome)} · {data.owner || t('Unassigned')}{' '}
-              {data.request && data.request.title + ' · v' + data.request.version}
+              {t(data.certainty)} · {t(data.outcome)} · {data.owner || t('Unassigned')}
+              {data.request && ' · ' + data.request.title + ' · v' + data.request.version}
             </p>
             {data.may.link && (
               <form
+                className="form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
@@ -104,13 +111,16 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
                   {t('Reason')}
                   <input required minLength={3} maxLength={500} name="reason" />
                 </label>
-                <button disabled={busy}>{t('Confirm assignment')}</button>
+                <Button type="submit" disabled={busy}>
+                  {t('Confirm assignment')}
+                </Button>
               </form>
             )}
             <h3>{t(data.reconciled ? 'Reconciled usage' : 'Estimated usage')}</h3>
             {data.rolls.map((r) => (
               <p key={r.roll}>
-                {r.roll} · {r.grams ?? '—'} g · {t(r.source)} {r.reason}
+                {rollName(r.roll)} · {r.grams ?? '—'} g · {t(r.source)}
+                {r.reason && ` · ${r.reason}`}
               </p>
             ))}
             {data.unassigned.map((r, i) => (
@@ -123,6 +133,7 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
             ))}
             {data.may.reconcile && (
               <form
+                className="form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
@@ -134,7 +145,7 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
               >
                 {rolls.map((r) => (
                   <label key={r}>
-                    {r} (g)
+                    {rollName(r)} (g)
                     <input
                       name={r}
                       type="number"
@@ -149,10 +160,19 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
                   {t('Reason')}
                   <input name="reason" maxLength={500} />
                 </label>
-                <button disabled={busy}>{t('Reconcile usage')}</button>
+                <Button type="submit" disabled={busy}>
+                  {t('Reconcile usage')}
+                </Button>
               </form>
             )}
           </div>
+        )}
+        {data && data.outcome !== 'printing' && may('costs:assets') && (
+          <ClosingPanel
+            id={id}
+            revision={data.revision}
+            closed={() => void api<Detail>(path).then(setData, (e: Error) => setError(e.message))}
+          />
         )}
       </Modal.Body>
     </Modal>
