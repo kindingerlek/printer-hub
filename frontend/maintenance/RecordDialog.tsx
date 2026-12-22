@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import { PersonSelect } from '../components/PersonSelect';
 import { useRef, useState } from 'react';
 import i18n from '../i18n';
@@ -196,16 +197,15 @@ export function RecordDialog({
               </div>
             )}
           </fieldset>
-          <label>
-            {i18n.t('Photos and receipts')}
-            <input
-              type="file"
-              multiple
-              accept={ACCEPT}
-              onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, 10))}
-            />
-            <span className="finance-caption">{i18n.t('Up to 10 images or PDFs, 10 MB each.')}</span>
-          </label>
+          <FileDrop
+            multiple
+            limit={10}
+            hint={i18n.t('Photos and receipts') + ' · ' + i18n.t('Up to 10 images or PDFs, 10 MB each.')}
+            accept={ACCEPT}
+            previewModel={false}
+            disabled={busy}
+            onChange={setFiles}
+          />
           {error && (
             <p className="err" role="alert">
               {error}

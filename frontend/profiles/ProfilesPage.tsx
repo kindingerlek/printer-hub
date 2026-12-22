@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -54,6 +55,7 @@ export function ProfilesPage() {
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [revision, setRevision] = useState(0);
+  const [file, setFile] = useState<File | null>(null);
   const [authorized, setAuthorized] = useState(false);
   useEffect(() => {
     let active = true;
@@ -141,8 +143,7 @@ export function ProfilesPage() {
             className="form sp-import"
             onSubmit={async (event) => {
               event.preventDefault();
-              const form = event.currentTarget,
-                file = (form.elements.namedItem('file') as HTMLInputElement).files?.[0];
+
               if (!file || !printerId) return;
               setBusy(true);
               try {
@@ -158,7 +159,7 @@ export function ProfilesPage() {
                 if (!response.ok)
                   throw new Error(body.error || i18n.t('Import failed ({{status}})', { status: response.status }));
                 setResult(body);
-                form.reset();
+                setFile(null);
                 setRevision((n) => n + 1);
               } catch (e) {
                 setResult({ imported: [], skipped: [{ name: file.name, reason: (e as Error).message }] });
@@ -167,17 +168,21 @@ export function ProfilesPage() {
               }
             }}
           >
-            <label className="ps-field">
-              {i18n.t('Preset file')}{' '}
-              <input type="file" name="file" accept=".json,.3mf,.zip,.orca_printer,.orca_filament" required />
-            </label>
+            <FileDrop
+              key={revision}
+              hint={i18n.t('Preset file')}
+              accept=".json,.3mf,.zip,.orca_printer,.orca_filament"
+              disabled={busy}
+              previewModel={false}
+              onChange={setFile}
+            />
             <p className="dlg-hint">
               {i18n.t(
                 'Import an OrcaSlicer preset, preset bundle, or 3MF project. Printer settings and post-processing scripts are never imported.'
               )}
             </p>
             <div>
-              <Button variant="primary" type="submit" disabled={busy}>
+              <Button variant="primary" type="submit" disabled={busy || !file}>
                 {busy ? i18n.t('Importing…') : i18n.t('Import')}
               </Button>
             </div>

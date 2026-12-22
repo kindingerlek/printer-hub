@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { may } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
@@ -38,7 +39,6 @@ function ControlView({
     [progress, setProgress] = useState<UploadProgressState>(null),
     [uploadMode, setUploadMode] = useState<'upload' | 'print'>('upload'),
     [uploading, setUploading] = useState(false),
-    [over, setOver] = useState(false),
     [message, setMessage] = useState(''),
     [bad, setBad] = useState(false),
     [lightBusy, setLightBusy] = useState(false),
@@ -147,37 +147,15 @@ function ControlView({
                   </button>
                 ))}
               </div>
-              <label
-                className={`dropzone small${over ? ' over' : ''}`}
+              <FileDrop
                 id="ctl-drop"
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setOver(true);
+                hint={i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}
+                accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
+                disabled={uploading || (locked && uploadMode === 'print')}
+                onChange={(file) => {
+                  if (file) void upload(file);
                 }}
-                onDragLeave={(event) => {
-                  event.preventDefault();
-                  setOver(false);
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setOver(false);
-                  void upload(event.dataTransfer.files[0]);
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-                  hidden
-                  disabled={uploading || (locked && uploadMode === 'print')}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = '';
-                    void upload(file);
-                  }}
-                />
-                <strong>{i18n.t('Drop a file')}</strong> {i18n.t('or click to choose')}{' '}
-                <span className="dlg-hint">{i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}</span>
-              </label>
+              />
               <UploadProgress id="ctl-progress" value={progress} />
             </>
           )}

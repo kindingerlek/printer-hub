@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -85,29 +86,23 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
         </h3>
         {may('print:start') && may('library:upload') && (
           <div className="upload-row">
-            <label className="btn primary file-pick">
-              {i18n.t('Upload from computer…')}{' '}
-              <input
-                type="file"
-                accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-                hidden
-                disabled={busy}
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (!file) return;
-                  setBusy(true);
-                  try {
-                    await window.PrinterFilesBridge.uploadToPrinter(file, request.printerId, {
-                      print: printAfter,
-                      onProgress: setProgress,
-                    });
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-            </label>
+            <FileDrop
+              hint={i18n.t('Upload from computer…')}
+              accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
+              disabled={busy}
+              onChange={async (file) => {
+                if (!file) return;
+                setBusy(true);
+                try {
+                  await window.PrinterFilesBridge.uploadToPrinter(file, request.printerId, {
+                    print: printAfter,
+                    onProgress: setProgress,
+                  });
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
             <label className="check">
               <input
                 type="checkbox"

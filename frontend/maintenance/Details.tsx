@@ -1,3 +1,4 @@
+import { FileDrop } from '../components/FileDrop';
 import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -305,19 +306,15 @@ export function RecordDetails({
             ))}
           </ul>
           {canChange && record.files.length < 10 && (
-            <label className="btn small maintenance-attach">
-              {i18n.t('Attach a file')}
-              <input
-                type="file"
-                accept={ACCEPT}
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void run(async () => changed(await uploadFile(record.id, file)));
-                }}
-              />
-            </label>
+            <FileDrop
+              hint={i18n.t('Attach a file')}
+              accept={ACCEPT}
+              previewModel={false}
+              disabled={busy}
+              onChange={(file) => {
+                if (file) void run(async () => changed(await uploadFile(record.id, file)));
+              }}
+            />
           )}
         </>
       )}
