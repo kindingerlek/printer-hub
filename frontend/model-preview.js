@@ -1,4 +1,5 @@
 // 3D model preview (STL / OBJ / 3MF) in a dialog, using three.js.
+// Bundled with the G-code viewer so the page loads a single copy of three.js.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -25,7 +26,9 @@ async function load(item, color = css('--accent')) {
   }
   if (ext === 'obj') {
     const obj = new OBJLoader().parse(new TextDecoder().decode(buf));
-    obj.traverse((c) => { if (c.isMesh) c.material = material; });
+    obj.traverse((c) => {
+      if (c.isMesh) c.material = material;
+    });
     return obj;
   }
   if (ext === '3mf') return new ThreeMFLoader().parse(buf);
@@ -34,11 +37,16 @@ async function load(item, color = css('--accent')) {
 
 // The React dialog owns its lifecycle; Three.js owns the canvas and scene.
 function mount(item, canvas, callbacks) {
-  let renderer, controls, scene, frame, closed = false;
+  let renderer,
+    controls,
+    scene,
+    frame,
+    closed = false;
   async function start() {
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-      const w = canvas.clientWidth || 640, h = canvas.clientHeight || 420;
+      const w = canvas.clientWidth || 640,
+        h = canvas.clientHeight || 420;
       renderer.setPixelRatio(Math.min(2, devicePixelRatio));
       renderer.setSize(w, h, false);
       scene = new THREE.Scene();
@@ -50,28 +58,54 @@ function mount(item, canvas, callbacks) {
       controls = new OrbitControls(camera, canvas);
       controls.enableDamping = true;
       const obj = await load(item);
-      if (closed) { obj.traverse((c) => { c.geometry?.dispose?.(); }); return; }
+      if (closed) {
+        obj.traverse((c) => {
+          c.geometry?.dispose?.();
+        });
+        return;
+      }
       obj.rotation.x = -Math.PI / 2;
       scene.add(obj);
-      const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+      const box = new THREE.Box3().setFromObject(obj),
+        size = box.getSize(new THREE.Vector3()),
+        center = box.getCenter(new THREE.Vector3());
       obj.position.sub(new THREE.Vector3(center.x, box.min.y, center.z));
       const radius = Math.max(size.x, size.y, size.z) || 1;
-      scene.add(new THREE.GridHelper(Math.ceil(radius * 1.6 / 10) * 10, 10, css('--border'), css('--border')));
+      scene.add(new THREE.GridHelper(Math.ceil((radius * 1.6) / 10) * 10, 10, css('--border'), css('--border')));
       camera.position.set(radius * 1.6, radius * 1.3, radius * 2.0);
-      controls.target.set(0, size.y / 2, 0); controls.update();
-      callbacks.ready( `${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} mm (W × D × H)`);
-      const tick = () => { controls.update(); renderer.render(scene, camera); frame = requestAnimationFrame(tick); };
+      controls.target.set(0, size.y / 2, 0);
+      controls.update();
+      callbacks.ready(`${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} mm (W × D × H)`);
+      const tick = () => {
+        controls.update();
+        renderer.render(scene, camera);
+        frame = requestAnimationFrame(tick);
+      };
       tick();
     } catch {
       if (closed) return;
-      if (item.thumb) { callbacks.fallback(); return; }
+      if (item.thumb) {
+        callbacks.fallback();
+        return;
+      }
       callbacks.error('This file can’t be shown in 3D. It can still be sliced.');
     }
   }
   start();
-  return () => { closed = true; cancelAnimationFrame(frame); controls?.dispose(); scene?.traverse((c) => { c.geometry?.dispose?.(); }); renderer?.dispose(); renderer?.forceContextLoss(); };
+  return () => {
+    closed = true;
+    cancelAnimationFrame(frame);
+    controls?.dispose();
+    scene?.traverse((c) => {
+      c.geometry?.dispose?.();
+    });
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+  };
 }
-function open(item) { window.dispatchEvent(new CustomEvent('hub:preview', { detail: item })); }
+function open(item) {
+  window.dispatchEvent(new CustomEvent('hub:preview', { detail: item }));
+}
 
 // A small picture of a model for the library, as a PNG blob.
 async function thumbnail(item) {
@@ -95,8 +129,12 @@ async function thumbnail(item) {
     camera.position.copy(sphere.center).addScaledVector(view, (sphere.radius * 1.05) / Math.sin((30 * Math.PI) / 360));
     camera.lookAt(sphere.center);
     r.render(scene, camera);
-    const blob = await new Promise((resolve) => { r.domElement.toBlob(resolve, 'image/png'); });
-    scene.traverse((c) => { c.geometry?.dispose?.(); });
+    const blob = await new Promise((resolve) => {
+      r.domElement.toBlob(resolve, 'image/png');
+    });
+    scene.traverse((c) => {
+      c.geometry?.dispose?.();
+    });
     if (!blob) throw new Error('Could not draw the model');
     return blob;
   } finally {

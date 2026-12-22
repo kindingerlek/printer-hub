@@ -47,6 +47,23 @@ test('the G-code parser worker is served as JavaScript', async () => {
   }
 });
 
+test('the page loads a single copy of three.js', () => {
+  const root = path.join(__dirname, '..');
+  const { metafile } = require('esbuild').buildSync({
+    absWorkingDir: root,
+    entryPoints: ['frontend/index.tsx'],
+    bundle: true,
+    write: false,
+    metafile: true,
+    outfile: 'fork.js',
+    logLevel: 'silent',
+  });
+  const copies = Object.keys(metafile.inputs).filter((file) => /three\/build\/three\.(core|cjs)/.test(file));
+  assert.equal(copies.length, 1, copies.join(', '));
+  assert.ok(metafile.inputs['frontend/model-preview.js'], 'the model preview shares the bundle');
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8'), /importmap|vendor\/three/);
+});
+
 test('a file missing from disk is a 404, not a crash', async () => {
   const hub = await startHub();
   try {

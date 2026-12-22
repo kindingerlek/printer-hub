@@ -1353,7 +1353,6 @@ const STATIC = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
   '/files.js': ['public/files.js', 'text/javascript; charset=utf-8'],
-  '/preview.js': ['public/preview.js', 'text/javascript; charset=utf-8'],
   '/control.js': ['public/control.js', 'text/javascript; charset=utf-8'],
   '/account.js': ['public/account.js', 'text/javascript; charset=utf-8'],
   '/theme.js': ['public/theme.js', 'text/javascript; charset=utf-8'],
@@ -1707,21 +1706,6 @@ async function handle(req, res) {
     return json(res, 400, { error: 'Bad request' });
   }
   const parts = url.pathname.split('/').filter(Boolean);
-
-  // three.js for the model preview: /vendor/three/three.module.js and /vendor/three/addons/...
-  if (req.method === 'GET' && url.pathname.startsWith('/vendor/three/')) {
-    const rel = url.pathname.slice('/vendor/three/'.length);
-    const root = rel.startsWith('addons/')
-      ? path.join(__dirname, 'node_modules/three/examples/jsm')
-      : path.join(__dirname, 'node_modules/three/build');
-    const file = path.resolve(root, rel.replace(/^addons\//, ''));
-    if (!file.startsWith(root + path.sep) || !file.endsWith('.js')) return json(res, 404, { error: 'Not found' });
-    return fs.readFile(file, (err, buf) => {
-      if (err) return json(res, 404, { error: 'Not found' });
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400' });
-      res.end(buf);
-    });
-  }
 
   if (req.method === 'GET' && STATIC[url.pathname]) {
     const [file, type] = STATIC[url.pathname];
