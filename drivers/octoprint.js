@@ -1,7 +1,7 @@
 // Any printer connected to OctoPrint (Creality Ender/CR, Prusa MK3, Anycubic
 // i3, Artillery and most other Marlin printers on a Raspberry Pi).
 // Docs: https://docs.octoprint.org/en/master/api/
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 
 class OctoPrintDriver extends PrinterDriver {
@@ -33,8 +33,8 @@ class OctoPrintDriver extends PrinterDriver {
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (allow.includes(res.status)) return { status: res.status };
-    if (res.status === 403 || res.status === 401) throw new Error('OctoPrint refused the API key');
-    if (!res.ok) throw new Error(`OctoPrint ${path.split('?')[0]}: ${(await res.text()).slice(0, 120) || `HTTP ${res.status}`}`);
+    if (res.status === 403 || res.status === 401) throw refused('OctoPrint refused the API key');
+    if (!res.ok) throw refused(`OctoPrint ${path.split('?')[0]}: ${(await res.text()).slice(0, 120) || `HTTP ${res.status}`}`, res.status);
     return res.status === 204 ? {} : res.json().catch(() => ({}));
   }
 

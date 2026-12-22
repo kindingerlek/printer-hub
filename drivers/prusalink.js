@@ -2,7 +2,7 @@
 // Docs: https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml
 // Recent firmware uses HTTP Digest auth (user "maker"); older builds an API key.
 const crypto = require('node:crypto');
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 
 const STATUS = {
   IDLE: 'idle', READY: 'idle', BUSY: 'busy', PRINTING: 'printing', PAUSED: 'paused',
@@ -64,12 +64,12 @@ class PrusaLinkDriver extends PrinterDriver {
         this.digest = { realm: kv.realm, nonce: kv.nonce, qop: /auth/.test(kv.qop || '') ? 'auth' : null, opaque: kv.opaque, nc: 0 };
         continue;
       }
-      if (res.status === 401) throw new Error('PrusaLink refused the password');
+      if (res.status === 401) throw refused('PrusaLink refused the password');
       if (res.status === 204) return null;
-      if (!res.ok) throw new Error(`PrusaLink ${path}: HTTP ${res.status}`);
+      if (!res.ok) throw refused(`PrusaLink ${path}: HTTP ${res.status}`, res.status);
       return raw ? res : res.json().catch(() => ({}));
     }
-    throw new Error('PrusaLink refused the password');
+    throw refused('PrusaLink refused the password');
   }
 
   async start() {

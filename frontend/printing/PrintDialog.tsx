@@ -5,6 +5,7 @@ import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { SpoolSelect } from '../components/SpoolSelect';
+import { UnconfirmedStart } from './UnconfirmedStart';
 
 interface Color {
   index: number;
@@ -25,6 +26,7 @@ interface Slot {
     spoolmanMissing?: boolean;
     spoolmanArchived?: boolean;
     remainingGrams: number | null;
+    spoolmanUpdatedAt?: number;
   } | null;
   type: string;
   ready: boolean;
@@ -45,11 +47,13 @@ interface Options {
   options: { key: string; label: string; default: boolean }[];
   unknownPrinter?: boolean;
 }
-interface Request {
+export interface PrintTarget {
   printerId: string;
   printerName: string;
   file: string;
   libraryItem: { id: string; name: string } | null;
+  // Starting a request from the queue: its approved file goes to the printer first.
+  queued?: { id: string; version: number; title: string };
 }
 const rgb = (color?: number[] | null) => (color ? `rgb(${color.slice(0, 3).join(',')})` : 'transparent');
 
@@ -191,7 +195,7 @@ export function SlotRow({
   );
 }
 
-function Dialog({ request, close }: { request: Request; close: () => void }) {
+function Dialog({ request, close }: { request: PrintTarget; close: () => void }) {
   const [options, setOptions] = useState<Options | null>(null),
     [mapping, setMapping] = useState<Record<number, string>>({}),
     [checks, setChecks] = useState<Record<string, boolean>>({});
@@ -208,17 +212,35 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
     latestOptions.current = options;
   }, [options]);
   const [fileName, setFileName] = useState(request.file);
+  const [readAt, setReadAt] = useState(0),
+    [unconfirmed, setUnconfirmed] = useState(false),
+    [attempts, setAttempts] = useState(0);
+  const fileSent = useRef(false);
   const [confirmation, setConfirmation] = useState<'rolls' | 'print' | null>(null);
   useEffect(() => {
     let active = true;
     setOptions(null);
     setError('');
-    api<Options>(
-      `/api/printers/${encodeURIComponent(request.printerId)}/print-options?file=${encodeURIComponent(fileName)}`
-    )
+    const base = `/api/printers/${encodeURIComponent(request.printerId)}`,
+      queued = request.queued;
+    const load = async () => {
+      if (queued && !fileSent.current) {
+        await api(`${base}/request-file`, 'POST', { id: queued.id, version: queued.version });
+        fileSent.current = true;
+      }
+      return api<Options>(
+        `${base}/print-options?${
+          queued
+            ? `request=${encodeURIComponent(queued.id)}&version=${queued.version}`
+            : `file=${encodeURIComponent(fileName)}`
+        }`
+      );
+    };
+    load()
       .then((value) => {
         if (!active) return;
         setOptions(value);
+        setReadAt(Date.now());
         setMapping(
           Object.fromEntries(value.colors.map((color) => [color.index, color.slot == null ? '' : String(color.slot)]))
         );
@@ -268,6 +290,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
       const next = { ...previous, slots };
       latestOptions.current = next;
       setOptions(next);
+      setReadAt(Date.now());
       setConfirmation(null);
       setConfirmed(false);
       if (identityChanged && editingRolls) {
@@ -334,6 +357,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
     ) &&
     (options.colors.length <= 1 || confirmed) &&
     !editingRolls &&
+    !unconfirmed &&
     !duplicateLoadedRolls &&
     !singleShortage;
   const saveRolls = async () => {
@@ -372,7 +396,9 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
     setError('');
     try {
       await api(`/api/printers/${encodeURIComponent(request.printerId)}/print`, 'POST', {
-        file: fileName,
+        ...(request.queued
+          ? { request: { id: request.queued.id, version: request.queued.version } }
+          : { file: fileName }),
         confirmedShortages: shortages,
         confirmedRolls: Object.fromEntries(
           options.colors.map((color) => [
@@ -386,6 +412,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
       close();
     } catch (err) {
       setConfirmation(null);
+      setAttempts((n) => n + 1);
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -435,14 +462,34 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
         <h3 id="print-confirm-title">
           {i18n.t('Print on')} {request.printerName}
         </h3>
+        {request.queued && <p className="dlg-hint">{request.queued.title}</p>}
         <p className="pd-file">{fileName}</p>
         <div className="pd-body">
-          {!options && !error && <p className="dlg-hint">{i18n.t('Loading print options…')}</p>}
+          <UnconfirmedStart
+            printerId={request.printerId}
+            check={attempts}
+            changed={setUnconfirmed}
+            settled={(started) => {
+              if (started) {
+                close();
+              } else setRevision((n) => n + 1);
+            }}
+          />
+          {!options && !error && (
+            <p className="dlg-hint" role="status">
+              {i18n.t(request.queued ? 'Sending the approved file to the printer…' : 'Loading print options…')}
+            </p>
+          )}
           {error && (
             <>
               <p className="err" role="alert">
                 {error}
               </p>
+              {request.queued && !options && (
+                <Button disabled={busy} onClick={() => setRevision((n) => n + 1)}>
+                  {i18n.t('Try again')}
+                </Button>
+              )}
               {request.libraryItem && (
                 <Button
                   disabled={busy}
@@ -577,7 +624,16 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
                             )}
                           </span>
                           {slot.roll?.remainingGrams != null && (
-                            <span className="roll-result-meta">{slot.roll.remainingGrams} g</span>
+                            <span className="roll-result-meta">
+                              {slot.roll.remainingGrams} g
+                              <small>
+                                {i18n.t('read at {{time}}', {
+                                  time: new Date(
+                                    (slot.roll.spoolmanId && slot.roll.spoolmanUpdatedAt) || readAt
+                                  ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                                })}
+                              </small>
+                            </span>
                           )}
                         </div>
                       </div>
@@ -747,11 +803,11 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
 }
 
 export function PrintDialogHost() {
-  const [request, setRequest] = useState<Request | null>(null),
+  const [request, setRequest] = useState<PrintTarget | null>(null),
     [key, setKey] = useState(0);
   useEffect(() => {
     const open = (event: Event) => {
-      setRequest((event as CustomEvent<Request>).detail);
+      setRequest((event as CustomEvent<PrintTarget>).detail);
       setKey((value) => value + 1);
     };
     window.addEventListener('hub:open-print', open);

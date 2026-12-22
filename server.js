@@ -21,6 +21,7 @@ const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
+const { Dispatch } = require('./lib/dispatch');
 const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
 const { FilamentTelemetry } = require('./lib/filament-telemetry');
@@ -120,13 +121,23 @@ const expensePrinters = (user) =>
 const filamentAssessment = new FilamentAssessment(expenses.db);
 const filamentTelemetry = new FilamentTelemetry(expenses.db);
 const spoolDebits = new SpoolDebits(expenses.db, spoolman);
-const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username);
+const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username, {
+  dispatching: (id) => !!dispatch.activeForRequest(id),
+});
+const dispatch = new Dispatch(expenses.db, printRequests, {
+  dequeued: (row) => {
+    tell(() => notifier.queueChanged(row.actorId));
+    queueNews();
+  },
+});
+jobs.startedAnew = (printerId, file, since) => (dispatch.waiting(printerId, file, Date.now())?.sentAt || 0) > since;
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
 const printers = new Map(); // id -> running driver
 // The library's copy of the file a job prints, in the version it started with.
 function jobFile(job) {
   const ref = job.libraryFile;
+  if (ref === null) return null; // a request's own file, not the library's with the same name
   const item = ref ? library.at(library.get(ref.id), ref.version) : library.findByName(job.file);
   return item && item.kind !== 'model' ? item : null;
 }
@@ -440,6 +451,11 @@ function onPrinterUpdate(state) {
   const previousJob = jobs.openJob(state.id);
   jobs.observe(state);
   const observedJob = jobs.openJob(state.id) || previousJob;
+  try {
+    dispatch.observe(state, jobs.openJob(state.id));
+  } catch (err) {
+    console.error('Could not follow the start of a print:', err.message);
+  }
   if (state.online && observedJob && state.job?.file === observedJob.file && state.job.filamentTelemetry) {
     try {
       filamentTelemetry.observe(observedJob, state.job.filamentTelemetry, spools.list());
@@ -541,6 +557,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
     return;
   }
   if (removed) homeActions.forget(removed);
+  if (removed) dispatch.printerRemoved(removed);
   if (removed) layerPreviews.drop(removed);
   if (removed || updated) await detach(removed || updated.id);
   if (added || updated) attach(added || updated);
@@ -550,8 +567,17 @@ timelapses.on('change', (list) => broadcast('timelapses', list));
 timelapses.on('done', (item) => tell(() => notifier.timelapseDone(item)));
 jobs.on('opened', (job) => {
   // The version being printed, as the file may be replaced later.
-  const item = library.findByName(job.file);
+  let sent = null;
+  try {
+    sent = dispatch.opened(job);
+  } catch (err) {
+    console.error('Could not tie a print to its start:', err.message);
+  }
+  const item = sent?.requestId
+    ? library.items.find((i) => i.kind === 'print' && i.sha256 === sent.fileSha256 && !i.fileRemovedAt)
+    : library.findByName(job.file);
   if (item) job.libraryFile = { id: item.id, version: item.version };
+  else if (sent?.requestId) job.libraryFile = null;
   try {
     filamentAssessment.observe(job, spools.list());
   } catch (err) {
@@ -603,8 +629,8 @@ const spoolmanSync = new SpoolmanSync({
 spoolmanSync.start();
 
 // Printers may report 0 g per color; a file the hub sliced knows the real figures.
-function withLibraryGrams(file, colors) {
-  const known = library.findByName(file)?.colors;
+function withLibraryGrams(file, colors, item = library.findByName(file)) {
+  const known = item?.colors;
   if (!known || !colors) return colors;
   return colors.map((c) => ({ ...c, grams: c.grams || known.find((k) => k.index === c.index)?.grams || 0 }));
 }
@@ -716,7 +742,7 @@ async function sendToPrinter(item, printer) {
   if (item.kind === 'model') throw new Error(`${item.name} is a model; slice it first`);
   const data = library.read(item.id);
   assertFits(item, printer);
-  await printer.upload(item.name, data);
+  await dispatch.uploading(printer.state.id, () => printer.upload(item.name, data));
   library.markSent(item.id, printer.state.id);
 }
 
@@ -1387,9 +1413,8 @@ const STATIC = {
 };
 
 // Combine the file's slicer metadata with the current printer and Hub slots.
-async function printOptionsWithRolls(printer, filename) {
+async function printOptionsWithRolls(printer, filename, known = library.findByName(filename)) {
   const result = await printer.printOptions(filename);
-  const known = library.findByName(filename);
   let colors = result.colors || [];
   if (!colors.length && known?.colors?.length) {
     colors = known.colors.map((c) => ({
@@ -1403,7 +1428,7 @@ async function printOptionsWithRolls(printer, filename) {
   } else if (!colors.length && known?.material && !/[;,]/.test(known.material)) {
     colors = [{ index: 0, material: known.material, color: null, slot: 0 }];
   }
-  colors = withLibraryGrams(filename, colors);
+  colors = withLibraryGrams(filename, colors, known);
   const multi = !!printer.state.slots?.length || !!result.slots?.length;
   const sourceSlots = result.slots?.length
     ? result.slots
@@ -1415,6 +1440,120 @@ async function printOptionsWithRolls(printer, filename) {
   // Shown before printing: nothing in the file says it suits this printer.
   const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
   return { ...result, colors, slots, unknownPrinter };
+}
+
+// A queued request's approved file, for someone who may see the request.
+function requestToPrint(user, { id, version }) {
+  const item = printRequests.get(String(id));
+  if (!item || (item.ownerId !== user.id && !can(user, 'requests:view', 'all')))
+    throw Object.assign(new Error('Not found'), { status: 404 });
+  const asked = dispatch.approved(item.id, version);
+  // Slices made here also know their printer and colors.
+  const own = library.items.find((i) => i.kind === 'print' && i.sha256 === asked.sha256);
+  if (own) Object.assign(asked.known, { slicedFor: own.slicedFor, ...(own.colors?.length ? { colors: own.colors } : {}) });
+  return asked;
+}
+async function sendRequestFile(asked, printer, run = (work) => work()) {
+  assertFits(asked.known, printer);
+  await run(() => {
+    library.overwritten(asked.name, printer.state.id, asked.sha256);
+    return printer.upload(asked.name, asked.data);
+  });
+}
+
+function assertReadyToStart(p) {
+  if (printers.get(p.state.id) !== p || !p.state.online || !['idle', 'completed'].includes(view(p.state).status))
+    throw new Error('Printer is not ready to start');
+}
+
+// Checks the file, the slots and the rolls as they are now. Returns the print
+// options and which roll each color uses, with its balance when it was read.
+async function checkStart(p, file, body, known) {
+  // Files the library knows are checked here; drivers check what the printer
+  // itself reports (e.g. the Kobra X's per-file printer_model).
+  if (known && known.kind !== 'model') assertFits(known, p);
+  const opts = await printOptionsWithRolls(p, file, known);
+  validatePrint(opts, body.mapping);
+  for (const color of opts.colors) {
+    const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[color.index]));
+    if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id)
+      throw new Error('Rolls changed. Review and confirm them again.');
+  }
+  // Read balances directly at dispatch; a delayed cache must not permit an
+  // overdraw or reuse a confirmation for an outdated Spoolman balance.
+  const selected = new Set(opts.colors.map((color) => Number(body.mapping[color.index])));
+  const readAt = Date.now();
+  await Promise.all(
+    opts.slots
+      .filter((slot) => selected.has(slot.index) && slot.roll?.spoolmanId)
+      .map(async (slot) => {
+        let latest;
+        try {
+          latest = await spoolman.spool(slot.roll.spoolmanId);
+        } catch {
+          throw new Error('Could not verify the current Spoolman roll balance.');
+        }
+        if (latest.id !== slot.roll.spoolmanId || latest.archived)
+          throw new Error('The selected Spoolman roll is no longer available. Choose another roll.');
+        slot.balanceAt = Date.now();
+        slot.roll = {
+          ...slot.roll,
+          material: latest.filament?.material || latest.filament?.name || null,
+          remainingGrams: Number.isFinite(latest.remaining_weight) ? latest.remaining_weight : null,
+        };
+      })
+  );
+  assertReadyToStart(p);
+  for (const slot of opts.slots.filter((entry) => selected.has(entry.index))) {
+    if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id)
+      throw new Error('Rolls changed. Review and confirm them again.');
+  }
+  validatePrint(opts, body.mapping);
+  try {
+    validateBalance(opts, body.mapping, body.confirmedShortages);
+  } catch (err) {
+    spools.refreshExternal(spoolman).catch(() => {});
+    throw err;
+  }
+  const plan = opts.colors.map((c) => {
+    const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[c.index]));
+    return {
+      color: c.index, rgb: c.color || null, slot: slot.index, rollId: slot.roll.id, spoolmanId: slot.roll.spoolmanId || null,
+      material: c.material, grams: c.grams || null, balanceGrams: slot.roll.remainingGrams ?? null, balanceAt: slot.balanceAt || readAt,
+    };
+  });
+  return { opts, plan };
+}
+
+// Every start goes through here: the print dialog, printer files, reprints and
+// queued requests, which also name the request and the version approved.
+async function startPrint(p, body, user) {
+  const asked = body.request ? requestToPrint(user, body.request) : null;
+  if (!asked && !body.file) throw new Error('file is required');
+  const file = asked ? asked.name : String(body.file);
+  const { id } = p.state;
+  const known = asked ? asked.known : library.findByName(file);
+  await dispatch.start(
+    {
+      printerId: id, actorId: user.id, fileName: file, request: body.request,
+      // Only when the copy on the printer is the library's.
+      sha256: asked ? asked.sha256 : known?.sentTo?.includes(id) ? known.sha256 : null,
+    },
+    {
+      prepare: async () => {
+        assertReadyToStart(p);
+        // Sent again even if the dialog did: another file may have taken its name.
+        if (asked) await sendRequestFile(asked, p);
+        const { opts, plan } = await checkStart(p, file, body, known);
+        // Remember grams per slot for this start so the job can charge the right rolls.
+        p.hubStart = { file, at: Date.now(), perSlot: withLibraryGrams(file, opts.colors, known).map((c) => ({
+          index: c.index, slot: Number(body.mapping[c.index]), grams: c.grams || 0,
+        })) };
+        return plan;
+      },
+      send: () => p.startPrint(file, { mapping: body.mapping, autoLevel: body.autoLevel }),
+    }
+  );
 }
 
 function assertJobFinishedForDebit(job) {
@@ -1444,68 +1583,7 @@ const ACTIONS = {
   light: (p, body) => p.setLight(!!body.on),
   control: (p, body) => p.control(body),
   slots: (p) => (p.refreshSlots ? p.refreshSlots() : p.state.slots),
-  print: (p, body) => {
-    if (!body.file) throw new Error('file is required');
-    // Files the library knows are checked here; drivers check what the printer
-    // itself reports (e.g. the Kobra X's per-file printer_model).
-    const known = library.findByName(String(body.file));
-    if (known && known.kind !== 'model') assertFits(known, p);
-    return (async () => {
-      // Remember grams per slot for this start so the job can charge the right rolls.
-      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status))
-        throw new Error('Printer is not ready to start');
-      const opts = await printOptionsWithRolls(p, String(body.file));
-      validatePrint(opts, body.mapping);
-      for (const color of opts.colors) {
-        const slot = opts.slots.find((entry) => entry.index === Number(body.mapping[color.index]));
-        if (!slot?.roll?.id || body.confirmedRolls?.[color.index] !== slot.roll.id)
-          throw new Error('Rolls changed. Review and confirm them again.');
-      }
-      // Read balances directly at dispatch; a delayed cache must not permit an
-      // overdraw or reuse a confirmation for an outdated Spoolman balance.
-      const selected = new Set(opts.colors.map((color) => Number(body.mapping[color.index])));
-      await Promise.all(
-        opts.slots
-          .filter((slot) => selected.has(slot.index) && slot.roll?.spoolmanId)
-          .map(async (slot) => {
-            let latest;
-            try {
-              latest = await spoolman.spool(slot.roll.spoolmanId);
-            } catch {
-              throw new Error('Could not verify the current Spoolman roll balance.');
-            }
-            if (latest.id !== slot.roll.spoolmanId || latest.archived)
-              throw new Error('The selected Spoolman roll is no longer available. Choose another roll.');
-            slot.roll = {
-              ...slot.roll,
-              material: latest.filament?.material || latest.filament?.name || null,
-              remainingGrams: Number.isFinite(latest.remaining_weight) ? latest.remaining_weight : null,
-            };
-          })
-      );
-      if (!p.state.online || !['idle', 'completed'].includes(view(p.state).status))
-        throw new Error('Printer is not ready to start');
-      for (const slot of opts.slots.filter((entry) => selected.has(entry.index))) {
-        if (spools.current(p.state.id, slot.index)?.id !== slot.roll?.id)
-          throw new Error('Rolls changed. Review and confirm them again.');
-      }
-      validatePrint(opts, body.mapping);
-      try {
-        validateBalance(opts, body.mapping, body.confirmedShortages);
-      } catch (err) {
-        spools.refreshExternal(spoolman).catch(() => {});
-        throw err;
-      }
-      const perSlot =
-        withLibraryGrams(String(body.file), opts?.colors)?.map((c) => ({
-          index: c.index,
-          slot: body.mapping?.[c.index] != null ? Number(body.mapping[c.index]) : c.slot,
-          grams: c.grams || 0,
-        })) ?? null;
-      p.hubStart = { file: String(body.file), at: Date.now(), perSlot };
-      return p.startPrint(String(body.file), { mapping: body.mapping, autoLevel: body.autoLevel });
-    })();
-  },
+  print: startPrint,
 };
 
 // ---- Maintenance and notification routes --------------------------------------
@@ -2763,8 +2841,20 @@ async function handle(req, res) {
       }
       if (resource === 'layers') return json(res, 200, layersOf(printer));
       if (resource === 'files') return json(res, 200, await printer.listFiles());
-      if (resource === 'print-options')
-        return json(res, 200, await printOptionsWithRolls(printer, String(url.searchParams.get('file') || '')));
+      if (resource === 'print-options') {
+        const request = url.searchParams.get('request');
+        const { name, known } = request
+          ? requestToPrint(user, { id: request, version: Number(url.searchParams.get('version')) })
+          : { name: String(url.searchParams.get('file') || '') };
+        return json(res, 200, await printOptionsWithRolls(printer, name, known));
+      }
+      // The last start, while it's unclear whether it went through.
+      if (resource === 'dispatch') {
+        const row = dispatch.active(printer.state.id);
+        return json(res, 200, row?.state === 'uncertain'
+          ? { id: row.id, state: row.state, fileName: row.fileName, by: userName(row.actorId), at: row.sentAt ?? row.createdAt }
+          : null);
+      }
     }
     // Upload from the browser: kept in the library, then sent to the printer.
     if (req.method === 'POST' && resource === 'upload') {
@@ -2782,6 +2872,17 @@ async function handle(req, res) {
         throw new Error(`Saved to the library, but the printer didn't take it: ${err.message}`);
       }
       return json(res, 200, { ok: true, file: item.name, libraryId: item.id });
+    }
+    // Puts a queued request's file on the printer, for the print dialog to read.
+    if (req.method === 'POST' && resource === 'request-file') {
+      const asked = requestToPrint(user, await readBody(req));
+      await sendRequestFile(asked, printer, (work) => dispatch.uploading(printer.state.id, work));
+      return json(res, 200, { ok: true, file: asked.name });
+    }
+    if (req.method === 'POST' && resource === 'dispatch') {
+      const { id, started: running } = await readBody(req);
+      dispatch.resolve(String(id), printer.state.id, user.id, running);
+      return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && resource === 'automation') {
       await homeActions.automation(printer.state.id, String((await readBody(req)).id), user.username);
@@ -2809,7 +2910,7 @@ async function handle(req, res) {
         if (!needed || !can(user, needed)) return json(res, 403, { error: 'Permission denied' });
       }
       if (['print', 'pause', 'resume'].includes(resource)) notifier.acted(printer.state.id, resource, user.id);
-      await ACTIONS[resource](printer, body);
+      await ACTIONS[resource](printer, body, user);
       return json(res, 200, { ok: true });
     }
     json(res, 404, { error: 'Not found' });

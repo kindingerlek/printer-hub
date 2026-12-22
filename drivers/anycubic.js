@@ -6,7 +6,7 @@
 // Protocol reference: https://github.com/rvanderp3/kobra-connect
 const crypto = require('node:crypto');
 const mqtt = require('mqtt');
-const { PrinterDriver, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 const { matcherFor } = require('../lib/compat');
 
@@ -195,7 +195,7 @@ class AnycubicDriver extends PrinterDriver {
   }
 
   publish(channel, type, action, data) {
-    if (!this.client?.connected) throw new Error('Printer not connected');
+    if (!this.client?.connected) throw refused('Printer not connected');
     const msgid = crypto.randomUUID();
     const topic = `${PREFIX}/${channel}/printer/${this.hs.modelId}/${this.hs.deviceId}/${type}`;
     this.client.publish(topic, JSON.stringify({ type, action, timestamp: Date.now(), msgid, data }));
@@ -325,7 +325,7 @@ class AnycubicDriver extends PrinterDriver {
       const timer = setTimeout(() => { this.pending.delete(key); reject(new Error('Printer did not respond')); }, timeoutMs);
       this.pending.set(key, (msg) => {
         clearTimeout(timer);
-        if (msg.state === 'failed' || (msg.code && msg.code !== 200)) reject(new Error(`Printer refused ${action} (code ${msg.code}${msg.msg ? `: ${msg.msg}` : ''})`));
+        if (msg.state === 'failed' || (msg.code && msg.code !== 200)) reject(refused(`Printer refused ${action} (code ${msg.code}${msg.msg ? `: ${msg.msg}` : ''})`));
         else resolve(msg);
       });
       try { this.publish(channel, type, action, data); } catch (err) { clearTimeout(timer); this.pending.delete(key); reject(err); }
@@ -475,24 +475,29 @@ class AnycubicDriver extends PrinterDriver {
 
   // Payload validated on Kobra X FW 2.0.2.2 (see eduardobittencourt/kobra-lan-cli).
   async startPrint(filename, { mapping, autoLevel = true } = {}) {
-    const rec = await this.fileRecord(filename);
-    const opts = await this.printOptions(filename);
-    const slotFor = (paint) => {
-      const chosen = mapping && mapping[paint.index] != null ? Number(mapping[paint.index]) : paint.slot;
-      const slot = opts.slots.find((s) => s.index === chosen);
-      if (!slot) throw new Error(`Pick a filament slot for color ${paint.index + 1}`);
-      return slot;
-    };
-    const ams = opts.colors.map((p) => {
-      const slot = slotFor(p);
-      return {
-        paint_index: p.index,
-        ams_index: slot.index,
-        paint_color: [...p.color, 255],
-        ams_color: [...slot.color, 255],
-        material_type: slot.type,
+    let rec, ams;
+    try {
+      rec = await this.fileRecord(filename);
+      const opts = await this.printOptions(filename);
+      const slotFor = (paint) => {
+        const chosen = mapping && mapping[paint.index] != null ? Number(mapping[paint.index]) : paint.slot;
+        const slot = opts.slots.find((s) => s.index === chosen);
+        if (!slot) throw new Error(`Pick a filament slot for color ${paint.index + 1}`);
+        return slot;
       };
-    });
+      ams = opts.colors.map((p) => {
+        const slot = slotFor(p);
+        return {
+          paint_index: p.index,
+          ams_index: slot.index,
+          paint_color: [...p.color, 255],
+          ams_color: [...slot.color, 255],
+          material_type: slot.type,
+        };
+      });
+    } catch (err) {
+      throw Object.assign(err, { notStarted: true }); // nothing was sent yet
+    }
     await this.request('print', 'start', {
       taskid: '-1',
       url: '',

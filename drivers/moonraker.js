@@ -1,7 +1,7 @@
 // Klipper printers through Moonraker's HTTP API (Voron, Creality K1 / Sonic
 // Pad, Elegoo Neptune 4, Sovol, Qidi, RatRig and other Klipper machines).
 // Docs: https://moonraker.readthedocs.io/en/latest/web_api/
-const { PrinterDriver, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
+const { PrinterDriver, refused, baseUrl, HOST_FIELD, CAMERA_FIELD } = require('./base');
 const { postMultipart } = require('../lib/multipart');
 
 const OBJECTS = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'fan', 'gcode_move'];
@@ -36,7 +36,7 @@ class MoonrakerDriver extends PrinterDriver {
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error?.message || `Moonraker ${path.split('?')[0]}: HTTP ${res.status}`);
+    if (!res.ok) throw refused(body.error?.message || `Moonraker ${path.split('?')[0]}: HTTP ${res.status}`, res.status);
     return body.result;
   }
 
