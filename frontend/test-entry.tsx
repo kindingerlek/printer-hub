@@ -59,6 +59,11 @@ import { ApprovedQueue } from './queue/ApprovedQueue';
 import type { QueueItem } from './types';
 import { NewRequestDialog } from './requests/NewRequestDialog';
 
+import { RequestList } from './requests/RequestList';
+export function renderRequestList(items: RequestItem[], user: User) {
+  return renderToStaticMarkup(<RequestList items={items} user={user} refresh={async () => {}} notify={() => {}} />);
+}
+
 export function renderRequest(item: RequestItem, user: User) {
   return renderToStaticMarkup(<RequestCard item={item} user={user} refresh={async () => {}} notify={() => {}} />);
 }

@@ -15,13 +15,22 @@ import { NewRequestDialog } from '../requests/NewRequestDialog';
 import { RequestTimeline } from '../requests/RequestTimeline';
 import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
 
-const labels = { pending: 'In review', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
+export const stageLabels = {
+  pending: 'In review',
+  approved: 'Approved',
+  queued: 'In the queue',
+  printing: 'Printing',
+  printed: 'Printed',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+};
+export type StageId = keyof typeof stageLabels;
 // Where a request is now: once approved, that's the queue and then the print.
-function stage(item: RequestItem): [id: string, label: string] {
-  if (item.status !== 'approved') return [item.status, labels[item.status]];
-  if (item.printOutcome === 'completed') return ['printed', 'Printed'];
-  if (item.printOutcome === 'printing') return ['printing', 'Printing'];
-  return item.queued ? ['queued', 'In the queue'] : ['approved', labels.approved];
+export function stage(item: RequestItem): StageId {
+  if (item.status !== 'approved') return item.status;
+  if (item.printOutcome === 'completed') return 'printed';
+  if (item.printOutcome === 'printing') return 'printing';
+  return item.queued ? 'queued' : 'approved';
 }
 declare global {
   interface Window {
@@ -207,7 +216,7 @@ export function RequestCard({
   const canReview = item.status === 'pending' && can(user, 'print:review');
   const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
   const canSubmit = item.ownerId === user.id && can(user, 'print:submit');
-  const [stageId, stageLabel] = stage(item);
+  const stageId = stage(item);
   const printed = stageId === 'printed',
     waiting = canSubmit && stageId === 'approved';
   const canOwnerQueue = waiting && isPrintReady(item);
@@ -259,7 +268,7 @@ export function RequestCard({
           <Person name={item.ownerName} id={item.ownerId} />
           <span className="request-meta">
             <span className="request-status" data-status={stageId}>
-              {i18n.t(stageLabel)}
+              {i18n.t(stageLabels[stageId])}
             </span>
             <span>
               {i18n.t('Version')} {item.version}
@@ -420,7 +429,7 @@ export function RequestCard({
             {versions?.map((version) => (
               <p key={version.version}>
                 {i18n.t('Version')} {version.version} · {version.fileName} ·{' '}
-                {version.decision ? labels[version.decision] : i18n.t('No decision')}
+                {version.decision ? stageLabels[version.decision] : i18n.t('No decision')}
                 {version.decisionReason && ` · ${version.decisionReason}`} {version.message && ` · ${version.message}`}{' '}
                 · SHA-256 {version.fileSha256}
               </p>

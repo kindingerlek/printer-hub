@@ -1,13 +1,13 @@
 import i18n from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
 import { can } from './permissions';
 import type { Queue, QueueItem, RequestItem, User } from './types';
 import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
 import { PrintRequestButton } from './queue/PrintRequestButton';
 import { WithdrawButton } from './queue/WithdrawButton';
+import { RequestList } from './requests/RequestList';
 
 export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' }) {
   const [items, setItems] = useState<RequestItem[]>([]),
@@ -146,13 +146,7 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' })
       {mode === 'review' && (
         <Panel>
           <Panel.Title>{i18n.t('Requests')}</Panel.Title>
-          <div id="request-list" aria-live="polite">
-            {user && !items.length && <p>{i18n.t('No requests yet.')}</p>}
-            {user &&
-              items.map((item) => (
-                <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} />
-              ))}
-          </div>
+          {user && <RequestList items={items} user={user} refresh={refresh} notify={notify} />}
         </Panel>
       )}
     </>

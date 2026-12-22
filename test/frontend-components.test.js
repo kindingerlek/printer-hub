@@ -136,6 +136,20 @@ test('statement rows expand to read-only payment and purchase details', () => {
   assert.match(transferPanel, />Pending</);
 });
 
+test('the request list counts each status and shows ten per page', () => {
+  const user = { id: 'u', username: 'u', role: 'admin' };
+  const request = (n, extra) => ({ id: `r${n}`, ownerId: 'o', ownerName: 'Ana', title: `Part ${n}`, notes: '', status: 'pending',
+    fileName: 'a.stl', version: 1, createdAt: 0, decisionReason: null, queued: false, ...extra });
+  const items = Array.from({ length: 12 }, (_, n) => request(n, n < 9 ? {} : { status: 'approved', queued: n < 11, printOutcome: n === 11 ? 'completed' : null }));
+  const html = componentModule.exports.renderRequestList(items, user);
+  assert.equal(html.match(/class="card request-card"|request-card"/g).length, 10);
+  assert.match(html, /All requests <span>12<.*In review <span>9<.*In the queue <span>2<.*Printed <span>1</);
+  assert.doesNotMatch(html, /Rejected <span>/);
+  assert.match(html, /aria-label="Request pages"/);
+  assert.doesNotMatch(componentModule.exports.renderRequestList(items.slice(0, 10), user), /aria-label="Request pages"/);
+  assert.match(componentModule.exports.renderRequestList([], user), /No requests yet/);
+});
+
 test('statement components render escaped entries and pagination controls', () => {
   const html = renderActivity(
     [{ id: 'entry-1', kind: 'payment', description: '<unsafe>', cents: -100, createdAt: 0 }],

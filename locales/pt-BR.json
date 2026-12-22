@@ -2044,5 +2044,9 @@
   "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.": "Não pode ir para a fila: é preciso um arquivo G-code ou GX com material, tempo e peso. Envie uma versão fatiada.",
   "The last print didn’t finish. You can add it to the queue again.": "A última impressão não terminou. Você pode adicionar à fila de novo.",
   "This request is being printed.": "Esta solicitação está sendo impressa.",
-  "This request was already printed. Make a new request to print it again.": "Esta solicitação já foi impressa. Crie uma nova solicitação para imprimir de novo."
+  "This request was already printed. Make a new request to print it again.": "Esta solicitação já foi impressa. Crie uma nova solicitação para imprimir de novo.",
+  "Filter by status": "Filtrar por situação",
+  "All requests": "Todas",
+  "No requests with this status.": "Nenhuma solicitação nesta situação.",
+  "Request pages": "Páginas de solicitações"
 }

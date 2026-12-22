@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { Button } from '../components/Button';
-import { RequestCard } from '../components/RequestCard';
 import { can } from '../permissions';
 import type { RequestItem, User } from '../types';
 import { NewRequestDialog } from './NewRequestDialog';
+import { RequestList } from './RequestList';
 
 const asksForNew = () => location.hash === '#request-new';
 
@@ -71,13 +71,16 @@ export function MyRequestsPage() {
           {message}
         </p>
       )}
-      <div id="my-request-list">
-        {items && !items.length && <p>{i18n.t('No requests yet.')}</p>}
-        {user &&
-          items?.map((item) => (
-            <RequestCard key={item.id} item={item} user={user} refresh={refresh} notify={notify} repeated={created} />
-          ))}
-      </div>
+      {user && items && (
+        <RequestList
+          id="my-request-list"
+          items={items}
+          user={user}
+          refresh={refresh}
+          notify={notify}
+          repeated={created}
+        />
+      )}
       {creating && maySubmit && <NewRequestDialog close={close} created={created} />}
     </>
   );

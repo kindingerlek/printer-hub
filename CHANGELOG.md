@@ -21,6 +21,8 @@ the app's top bar.
   A printed request can't go to the queue again: **Request again** makes a new one
   with the same file or another. **Request review** is now only for those who can
   see everyone's requests.
+- **Filter requests by status.** **Request review** and **My requests** have a
+  button for each status, with how many there are, and show ten requests per page.
 - **Follow a print from the start.** Confirming a print opens the control page of
   the printer it was sent to.
 - **Request timeline.** Reviews, queue changes, starts and prints of a request, in
