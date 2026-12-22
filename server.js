@@ -22,6 +22,7 @@ const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
 const { RequestCosts } = require('./lib/request-costs');
+const { Attempts } = require('./lib/attempts');
 const { Dispatch } = require('./lib/dispatch');
 const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
@@ -136,6 +137,18 @@ const dispatch = new Dispatch(expenses.db, printRequests, {
     queueNews();
   },
 });
+const attempts = new Attempts(expenses.db, {
+  requests: printRequests, assessment: filamentAssessment, telemetry: filamentTelemetry, debits: spoolDebits,
+  name: (id) => auth.getUser(id)?.username,
+});
+const followJobs = (work) => {
+  try {
+    work();
+  } catch (err) {
+    console.error('Could not keep the record of a print:', err.message);
+  }
+};
+followJobs(() => attempts.follow(jobs.jobs));
 jobs.startedAnew = (printerId, file, since) => (dispatch.waiting(printerId, file, Date.now())?.sentAt || 0) > since;
 const printerStore = new PrinterStore(dataDir, DRIVERS, config.printers || []);
 const timelapses = new Timelapses(dataDir);
@@ -199,7 +212,7 @@ const onVisiblePrinter = (user, record) => allPrinters(user) || (!!record.printe
 function jobsFor(user, list = jobs.list()) {
   if (!can(user, 'history:view')) return [];
   if (can(user, 'history:view', 'all')) return allPrinters(user) ? list : list.filter((j) => onVisiblePrinter(user, j));
-  const own = expenses.spools.jobsOf(user.id);
+  const own = attempts.jobsOf(user.id); // confirmed as theirs
   return list.filter((j) => own.has(j.id) && onVisiblePrinter(user, j));
 }
 // Library files are private to their owner, who can share them.
@@ -451,6 +464,13 @@ const noted = (item, actor) => {
   queueNews();
   return item;
 };
+// Someone said who a print was for: its request may leave the queue.
+function attemptLinked(job, user, link) {
+  const { left, previous } = link();
+  if (left) tell(() => notifier.queueChanged(user.id));
+  queueNews();
+  tell(() => notifier.requestAssigned(job, previous));
+}
 async function checkDisk() {
   try {
     const { bavail, blocks, bsize } = await fs.promises.statfs(dataDir);
@@ -612,9 +632,10 @@ jobs.on('opened', (job) => {
   } catch (err) {
     console.error('Could not record filament snapshot:', err.message);
   }
-  // A file the library doesn't have can only be told by its name.
-  const file = item ? { sha256: item.sha256 } : { name: path.basename(job.file) };
-  tell(() => notifier.jobOpened(job, file));
+  // The library only knows the content if it sent that file to this printer.
+  const sha256 = sent ? sent.fileSha256 : item?.sentTo?.includes(job.printerId) ? item.sha256 : null;
+  followJobs(() => attempts.opened(job, { dispatch: sent, sha256, name: job.file }));
+  tell(() => notifier.jobOpened(job));
 });
 // SPOOLMAN_AUTO_RECORD=false leaves every print to be recorded by hand.
 const autoUsage =
@@ -629,6 +650,7 @@ const autoUsage =
       })
     : null;
 jobs.on('job', (job) => {
+  followJobs(() => attempts.sync(job));
   broadcast('job', job);
   tell(() => notifier.jobChanged(job, () => idsWhere((u) => jobsFor(u, [job]).length > 0)));
   if (job.endedAt) checkMaintenance();
@@ -640,6 +662,7 @@ jobs.on('job', (job) => {
   if (job.filament) broadcast('spools', spools.list()); // a finished job changes roll estimates
 });
 jobs.on('reset', () => {
+  followJobs(() => attempts.follow(jobs.jobs));
   broadcast('jobs', jobs.list());
   broadcast('spools', spools.list());
 });
@@ -2137,8 +2160,8 @@ async function handle(req, res) {
       try {
         const body = await readBody(req);
         const result = expenses.spools.save(body, ctx.user.id, isPartner);
-        if (body.action === 'close' && typeof body.request === 'string')
-          tell(() => notifier.requestAssigned(body.request, jobs.jobs.find((j) => j.id === body.job)));
+        if (body.action === 'close')
+          attemptLinked(jobs.jobs.find((j) => j.id === body.job), ctx.user, () => ({ left: attempts.assigned(body.job, ctx.user.id) }));
         broadcast('jobs', jobs.list()); // an assigned print enters that person's own history
         return json(res, 200, result ?? { ok: true });
       } catch (err) {
@@ -2338,6 +2361,8 @@ async function handle(req, res) {
       }
     }
   }
+  if (parts[1] === 'attempts' && parts.length === 2 && req.method === 'GET')
+    return json(res, 200, jobsFor(user).map((job) => attempts.summary(job.id, user)).filter(Boolean));
   if (parts[1] === 'jobs') {
     try {
       if (!parts[2] && req.method === 'GET') return json(res, 200, jobsFor(user));
@@ -2372,6 +2397,23 @@ async function handle(req, res) {
         }
         return json(res, 404, { error: 'Not found' });
       }
+      if (parts[2] && parts[3] === 'attempt') {
+        const job = jobs.jobs.find((entry) => entry.id === parts[2]);
+        const people = () => (can(user, 'history:manage') ? auth.listUsers().map(({ id, username }) => ({ id, username })) : []);
+        const answer = () => json(res, 200, attempts.detail(job, user, people()));
+        await measureStop(job);
+        if (parts.length === 4 && req.method === 'GET') return answer();
+        if (parts.length !== 5 || req.method !== 'POST' || !['link', 'reconcile'].includes(parts[4]))
+          return json(res, 404, { error: 'Not found' });
+        const body = await readBody(req);
+        if (parts[4] === 'reconcile') attempts.reconcile(job, body, user.id);
+        else {
+          if (body.to === 'request' && !can(user, 'requests:view', 'all')) return json(res, 403, { error: 'Permission denied' });
+          attemptLinked(job, user, () => attempts.link(job, body, user.id, (id) => !!auth.getUser(id)));
+        }
+        broadcast('jobs', jobs.list()); // it may enter or leave someone's own history
+        return answer();
+      }
       if (parts.length === 4 && parts[3] === 'filament-assessment' && req.method === 'GET') {
         const job = jobs.jobs.find((entry) => entry.id === parts[2]);
         if (!job) return json(res, 404, { error: 'Unknown job' });
@@ -2389,13 +2431,13 @@ async function handle(req, res) {
         const body = await readBody(req);
         if (body.outcome != null && spoolDebits.list(parts[2]).length)
           throw new Error('Cannot change the outcome after preparing a spool debit');
-        return json(res, 200, jobs.edit(parts[2], body));
+        return json(res, 200, attempts.by(user.id, () => jobs.edit(parts[2], body)));
       }
       if (parts[2] && req.method === 'DELETE') {
         if (spoolDebits.list(parts[2]).length) throw new Error('Cannot delete a job with spool debits');
         const gone = jobs.jobs.find((j) => j.id === parts[2]);
         if (gone) maintenance.keepHours(gone, user.id);
-        jobs.remove(parts[2]);
+        attempts.by(user.id, () => jobs.remove(parts[2]));
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'Not found' });

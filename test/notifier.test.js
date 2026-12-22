@@ -1,10 +1,15 @@
 // Which events make a notification, for whom, and when they are over.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { ExpenseStore } = require('../lib/expenses');
+const { Attempts } = require('../lib/attempts');
+const { FilamentAssessment } = require('../lib/filament-assessment');
+const { FilamentTelemetry } = require('../lib/filament-telemetry');
+const { SpoolDebits } = require('../lib/spool-debits');
 const { Notifications } = require('../lib/notifications');
 const { Notifier } = require('../lib/notifier');
 const { PrintRequests } = require('../lib/print-requests');
@@ -31,7 +36,10 @@ function setup({ rolls = [] } = {}) {
   const requests = new PrintRequests(expenses.db);
   const hub = { expenses, people, printer, jobs, requests, rolls, ...build() };
   hub.restart = () => Object.assign(hub, build());
-  jobs.on('opened', (job) => hub.notifier.jobOpened(job, { name: job.file }));
+  const { db } = expenses;
+  const attempts = new Attempts(db, { requests, assessment: new FilamentAssessment(db), telemetry: new FilamentTelemetry(db), debits: new SpoolDebits(db, {}) });
+  jobs.on('opened', (job) => { attempts.opened(job, { sha256: hub.printed }); hub.notifier.jobOpened(job); });
+  jobs.on('job', (job) => attempts.sync(job));
   jobs.on('job', (job) => hub.notifier.jobChanged(job, () => ['admin', 'operator', 'viewer']));
   hub.update = (patch, now) => {
     Object.assign(printer, patch);
@@ -232,7 +240,8 @@ test('requests: the answer, the queue and the print reach their author', () => {
     hub.notifier.queueChanged(operator.id);
     assert.deepEqual([hub.types('member'), hub.types('admin').includes('queue.moved')], [['queue.next'], true]);
 
-    hub.update(printing(5)); // part.gcode
+    hub.printed = crypto.createHash('sha256').update(sliced).digest('hex');
+    hub.update(printing(5)); // the very file that was approved
     assert.equal(hub.find('member', 'request.print').params.outcome, 'printing');
     hub.update({ status: 'completed' });
     assert.equal(hub.find('member', 'request.print').params.outcome, 'completed');

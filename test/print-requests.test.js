@@ -7,7 +7,7 @@ const { ExpenseStore } = require('../lib/expenses');
 const { PrintRequests } = require('../lib/print-requests');
 
 // Tables newer than the versions these tests go back to.
-const undoRecent = ['cost_settings', 'request_forecasts', 'print_dispatch_events', 'print_dispatches', 'request_queue_log', 'request_jobs', 'maintenance_audit', 'maintenance_files', 'maintenance_records', 'maintenance_plans', 'printer_meter', 'notifications', 'notification_prefs', 'push_keys', 'push_subscriptions']
+const undoRecent = ['cost_settings', 'request_forecasts', 'print_attempt_events', 'print_attempts', 'print_dispatch_events', 'print_dispatches', 'request_queue_log', 'maintenance_audit', 'maintenance_files', 'maintenance_records', 'maintenance_plans', 'printer_meter', 'notifications', 'notification_prefs', 'push_keys', 'push_subscriptions']
   .map((table) => `DROP TABLE ${table};`).join(' ');
 
 test('migration preserves existing request and its approval as version history', () => {
