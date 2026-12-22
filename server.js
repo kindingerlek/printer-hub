@@ -21,6 +21,7 @@ const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
 const { PrintRequests } = require('./lib/print-requests');
+const { RequestCosts } = require('./lib/request-costs');
 const { Dispatch } = require('./lib/dispatch');
 const { FilamentAssessment } = require('./lib/filament-assessment');
 const { validatePrint, validateBalance } = require('./lib/print-validation');
@@ -128,6 +129,7 @@ const spoolDebits = new SpoolDebits(expenses.db, spoolman);
 const printRequests = new PrintRequests(expenses.db, (id) => auth.getUser(id)?.username, {
   dispatching: (id) => !!dispatch.activeForRequest(id),
 });
+const requestCosts = new RequestCosts(expenses.db, printRequests, spoolman);
 const dispatch = new Dispatch(expenses.db, printRequests, {
   dequeued: (row) => {
     tell(() => notifier.queueChanged(row.actorId));
@@ -278,6 +280,9 @@ function libraryInfo(user) {
 }
 const spoolsFor = (user, list = spools.list()) =>
   can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))) : [];
+// Rolls in printer slots this user may see, saying where each one is.
+const loadedRolls = (user) =>
+  spoolsFor(user).map((s) => ({ ...s, printerName: printers.get(s.printerId)?.state.name || s.printerId }));
 const timelapsesFor = (user, list = timelapses.list()) =>
   can(user, 'timelapses:view') ? (allPrinters(user) ? list : list.filter((t) => onVisiblePrinter(user, t))) : [];
 
@@ -1922,8 +1927,19 @@ async function handle(req, res) {
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
       if (!canRead) return json(res, 404, { error: 'Not found' });
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
-      if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST')
-        return json(res, 200, noted(printRequests.decide(item.id, actor, await readBody(req)), actor.id));
+      if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST') {
+        const body = await readBody(req);
+        const saveCost = await requestCosts.prepare(item.id, body, loadedRolls(actor));
+        return json(res, 200, noted(printRequests.decide(item.id, actor, body, saveCost), actor.id));
+      }
+      if (parts.length === 4 && parts[3] === 'cost' && req.method === 'GET') {
+        if (!requestCosts.visible(actor, item)) return json(res, 403, { error: 'Permission denied' });
+        return json(res, 200, { forecast: requestCosts.approved(item.id, item.version) });
+      }
+      if (parts.length === 4 && parts[3] === 'cost-options' && req.method === 'GET') {
+        if (!can(actor, 'print:review')) return json(res, 403, { error: 'Permission denied' });
+        return json(res, 200, await requestCosts.options(item, loadedRolls(actor)));
+      }
       if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
         return json(res, 200, noted(printRequests.enqueue(item.id, actor, await readBody(req)), actor.id));
       if (parts.length === 4 && parts[3] === 'withdraw' && req.method === 'POST') {
@@ -1998,6 +2014,15 @@ async function handle(req, res) {
       if (testing) return json(res, 200, await homeAssistant.test(body));
       const mayControl = can(user, 'print:control') && can(user, 'print:cancel');
       return json(res, 200, await homeAssistant.save(body, { mayControl }));
+    } catch (err) {
+      return json(res, err.status || 400, { error: err.message });
+    }
+  }
+  if (parts[1] === 'cost-settings' && parts.length === 2) {
+    try {
+      if (req.method === 'GET') return json(res, 200, requestCosts.settings());
+      if (req.method === 'PATCH') return json(res, 200, requestCosts.configure(user, await readBody(req)));
+      return json(res, 404, { error: 'Not found' });
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
     }

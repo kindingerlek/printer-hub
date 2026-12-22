@@ -177,11 +177,11 @@ test('a database at version 22 keeps its queue and gets its earlier moves', () =
     };
     const [a, b, c] = ['A', 'B', 'C'].map(make);
     requests.reorder(operator, { revision: 3, order: [b, a, c], reason: 'Rush' });
-    store.db.exec('DROP TABLE request_queue_log; PRAGMA user_version = 22;');
+    store.db.exec('DROP TABLE request_forecasts; DROP TABLE cost_settings; DROP TABLE request_queue_log; PRAGMA user_version = 22;');
     store.db.close();
     store = new ExpenseStore(dir);
     requests = new PrintRequests(store.db);
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 24);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 26);
     assert.deepEqual(requests.queue(admin).items.map((item) => item.id), [b, a, c]);
     assert.equal(requests.queueRevision(), 4);
     const [move, ...rest] = requests.queueHistory(a);
@@ -222,7 +222,7 @@ test('over the API: order, privacy in answers and events, and withdrawal by each
       const { data } = await hub.call('/api/print-requests', { cookie: user.cookie, body });
       const decided = await hub.call(`/api/print-requests/${data.id}/decision`, {
         cookie: hub.admin,
-        body: { decision: 'approved', reason: '', version: 1, enqueue: true },
+        body: { decision: 'approved', reason: '', version: 1, enqueue: true, cost: { pending: true } },
       });
       assert.equal(decided.status, 200);
       return data;

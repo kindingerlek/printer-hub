@@ -329,7 +329,7 @@ test('print requests keep files private and decisions bind to the submitted vers
       (
         await hub.call(`${url}/decision`, {
           cookie: hub.admin,
-          body: { decision: 'approved', reason: '', version: 1, enqueue: true },
+          body: { decision: 'approved', reason: '', version: 1, enqueue: true, cost: { pending: true } },
         })
       ).data.status,
       'approved'

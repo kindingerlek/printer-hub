@@ -227,7 +227,7 @@ test('version 22, and a 24 that missed this table, both reach the current schema
     assert.ok(latest >= 24);
     const { id } = new PrintRequests(store.db).create(ana, { title: 'Kept', fileName: 'part.gcode', file: gcode() });
     const drop = 'DROP TABLE print_dispatch_events; DROP TABLE print_dispatches;';
-    for (const undo of [`${drop} DROP TABLE request_queue_log; PRAGMA user_version = 22;`, drop]) {
+    for (const undo of [`${drop} DROP TABLE request_forecasts; DROP TABLE cost_settings; DROP TABLE request_queue_log; PRAGMA user_version = 22;`, drop]) {
       store.db.exec(undo);
       store.db.close();
       store = new ExpenseStore(dir);
@@ -278,7 +278,7 @@ async function hubWithQueue() {
   const roll = (await boss('/api/spools', { body: { printerId: 'voron', slot: 0, material: 'PLA' } })).data;
   const ask = async (title, file) => {
     const { data } = await people.ana('/api/print-requests', { body: { title, notes: '', fileName: 'part.gcode', fileBase64: file.toString('base64') } });
-    const done = await people.oper(`/api/print-requests/${data.id}/decision`, { body: { decision: 'approved', reason: '', version: 1, enqueue: true } });
+    const done = await people.oper(`/api/print-requests/${data.id}/decision`, { body: { decision: 'approved', reason: '', version: 1, enqueue: true, cost: { pending: true } } });
     assert.equal(done.data.queued, true, JSON.stringify([data, done.data]));
     return data.id;
   };
