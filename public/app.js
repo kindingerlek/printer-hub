@@ -246,6 +246,7 @@ function connect() {
   es.addEventListener('job', (e) => window.dispatchEvent(new CustomEvent('hub:job', { detail: JSON.parse(e.data) })));
   es.addEventListener('library', (e) => Files.setLibrary(JSON.parse(e.data)));
   es.addEventListener('folders', (e) => Files.setFolders(JSON.parse(e.data)));
+  es.addEventListener('library-info', (e) => Files.setInfo(JSON.parse(e.data)));
   es.addEventListener('spools', (e) => Control.setSpools(JSON.parse(e.data)));
   // These only say that something changed; the pages ask again for the details.
   for (const name of ['maintenance', 'notifications', 'queue']) es.addEventListener(name, () => window.dispatchEvent(new Event(`hub:${name}`)));

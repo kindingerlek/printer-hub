@@ -197,7 +197,8 @@ export { changeTags } from './library/BulkActions';
 export const renderSend = (props: Pick<Parameters<typeof SendDialog>[0], 'item' | 'printers'>) =>
   renderToStaticMarkup(<SendDialog {...props} close={() => {}} sent={() => {}} />);
 export const renderSidebar = (
-  props: Pick<Parameters<typeof LibrarySidebar>[0], 'items' | 'folders' | 'scope' | 'folder' | 'canFolder'>
+  props: Pick<Parameters<typeof LibrarySidebar>[0], 'items' | 'folders' | 'scope' | 'folder' | 'canFolder'> &
+    Partial<Pick<Parameters<typeof LibrarySidebar>[0], 'info' | 'share'>>
 ) =>
   renderToStaticMarkup(
     <LibrarySidebar
@@ -488,3 +489,4 @@ export function renderControlTabs(current: 'move' | 'files') {
   ];
   return renderToStaticMarkup(<ControlTabs sections={sections} current={current} onSelect={() => {}} />);
 }
+export { accessChange, moveWarning, folderWarning } from './library/folders';

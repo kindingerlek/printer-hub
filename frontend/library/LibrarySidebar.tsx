@@ -3,6 +3,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/Button';
 import { RowMenu } from './RowMenu';
+import { noInfo } from './folders';
+import type { LibraryInfo } from './folders';
 import { inScope, noFolder, within } from './types';
 import type { LibraryItem, LibraryScope } from './types';
 
@@ -30,10 +32,12 @@ export function LibrarySidebar({
   open,
   items,
   folders,
+  info = noInfo,
   scope,
   folder,
   seesAll,
   canFolder,
+  share,
   go,
   move,
   create,
@@ -44,10 +48,13 @@ export function LibrarySidebar({
   open: boolean;
   items: LibraryItem[];
   folders: string[];
+  info?: LibraryInfo;
   scope: LibraryScope;
   folder: string;
   seesAll: boolean;
   canFolder: boolean;
+  // Only for those who may share.
+  share?: (folder: string) => void;
   go: (scope: LibraryScope, folder: string) => void;
   move: (ids: string[], folder: string) => void;
   create: () => void;
@@ -55,7 +62,8 @@ export function LibrarySidebar({
   remove: (folder: string) => void;
 }) {
   const [closed, setClosed] = useState(new Set<string>());
-  const mine = items.filter((item) => inScope(item, 'mine'));
+  const mine = items.filter((item) => inScope(item, 'mine')),
+    shared = items.filter((item) => inScope(item, 'shared'));
   const entry = (
     to: LibraryScope,
     value: string,
@@ -63,7 +71,8 @@ export function LibrarySidebar({
     count: number,
     icon: ReactNode,
     depth = 0,
-    parent = false
+    parent = false,
+    name = value
   ) => {
     const target = to === 'mine' && canFolder,
       isFolder = !!value && value !== noFolder,
@@ -75,7 +84,7 @@ export function LibrarySidebar({
             type="button"
             className="lib-twist"
             aria-expanded={expanded}
-            aria-label={i18n.t('Subfolders of {{name}}', { name: value })}
+            aria-label={i18n.t('Subfolders of {{name}}', { name })}
             onClick={() =>
               setClosed((previous) => {
                 const next = new Set(previous);
@@ -92,7 +101,7 @@ export function LibrarySidebar({
         <button
           type="button"
           className="lib-folder"
-          title={isFolder ? value : label}
+          title={isFolder ? name : label}
           aria-current={scope === to && folder === value ? 'true' : undefined}
           onClick={() => go(to, value)}
           onDragOver={(event) => {
@@ -112,23 +121,33 @@ export function LibrarySidebar({
         >
           {icon}
           <span className="lib-folder-name">{label}</span>
+          {to === 'mine' && info.mine.some((entry) => entry.folder === value) && (
+            <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
+              <Icon name="people" />
+            </span>
+          )}
           <span className="count">{count || ''}</span>
         </button>
-        {canFolder && isFolder && (
+        {to === 'mine' && (canFolder || share) && isFolder && (
           <RowMenu
             label={i18n.t('Actions for folder {{name}}', { name: value })}
             actions={[
-              { label: i18n.t('Rename folder…'), run: () => rename(value) },
-              { label: i18n.t('Remove folder…'), run: () => remove(value), danger: true },
+              ...(share ? [{ label: i18n.t('Share folder…'), run: () => share(value) }] : []),
+              ...(canFolder
+                ? [
+                    { label: i18n.t('Rename folder…'), run: () => rename(value) },
+                    { label: i18n.t('Remove folder…'), run: () => remove(value), danger: true },
+                  ]
+                : []),
             ]}
           />
         )}
       </li>
     );
   };
-  const visible = folders.filter((value) =>
-    value.split('/').every((_, index, parts) => !index || !closed.has(parts.slice(0, index).join('/')))
-  );
+  const unfolded = (value: string) =>
+    value.split('/').every((_, index, parts) => !index || !closed.has(parts.slice(0, index).join('/')));
+  const visible = folders.filter(unfolded);
   return (
     <nav id={id} className={`lib-folders${open ? ' open' : ''}`} aria-label={i18n.t('Library')}>
       <ul>
@@ -161,12 +180,23 @@ export function LibrarySidebar({
         </Button>
       )}
       <ul className="lib-scopes">
-        {entry(
-          'shared',
-          '',
-          i18n.t('Shared with me'),
-          items.filter((item) => inScope(item, 'shared')).length,
-          <Icon name="people" />
+        {entry('shared', '', i18n.t('Shared with me'), shared.length, <Icon name="people" />)}
+        {info.shared.flatMap((root) =>
+          ['', ...root.folders]
+            .map((path) => ({ path, value: [root.id, path].filter(Boolean).join('/') }))
+            .filter(({ value }) => unfolded(value))
+            .map(({ path, value }) =>
+              entry(
+                'shared',
+                value,
+                path.split('/').pop() || root.name,
+                shared.filter((item) => within(item, value)).length,
+                <Icon name="folder" />,
+                value.split('/').length,
+                root.folders.some((other) => (path ? other.startsWith(`${path}/`) : true)),
+                [root.name, path].filter(Boolean).join('/') + (root.ownerName ? ` (${root.ownerName})` : '')
+              )
+            )
         )}
         {seesAll &&
           entry(

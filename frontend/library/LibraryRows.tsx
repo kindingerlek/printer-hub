@@ -7,7 +7,7 @@ import { Icon } from './LibrarySidebar';
 import { Popover, RowMenu } from './RowMenu';
 import { canPrint, fit, sendItem, suggested } from './SendDialog';
 import type { MenuAction } from './RowMenu';
-import { bytes, sliceSummary, thumbUrl } from './types';
+import { bytes, folderName, sliceSummary, thumbUrl } from './types';
 import type { LibraryItem, Printer, Slicer } from './types';
 
 type Props = {
@@ -182,7 +182,7 @@ export function LibraryRow({
       : []),
   ];
   const info = [
-    !folder && item.folder,
+    !folder && folderName(item),
     model
       ? i18n.t('Added {{date}}', {
           date: day(item.addedAt),
@@ -256,7 +256,7 @@ export function LibraryRow({
         .filter(Boolean)
         .join(' · ');
   const where = [
-    !folder && item.folder,
+    !folder && folderName(item),
     item.expiresAt ? i18n.t('deleted on {{date}}', { date: shortDay(item.expiresAt) }) : shortDay(item.addedAt),
   ]
     .filter(Boolean)
@@ -324,7 +324,7 @@ export function LibraryRow({
                     {version}
                   </span>
                 ))}
-              {item.shares && (
+              {(item.shares || item.viaFolder) && (
                 <span className="lib-mark" role="img" title={i18n.t('Shared')} aria-label={i18n.t('Shared')}>
                   <Icon name="people" />
                 </span>
