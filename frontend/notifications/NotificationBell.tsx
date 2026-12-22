@@ -254,7 +254,14 @@ export function NotificationBell() {
             ))}
           </ul>
           <footer>
-            <a href="#account" onClick={() => setOpen(false)}>
+            <a
+              href="#account/notifications"
+              onClick={(event) => {
+                event.preventDefault();
+                setOpen(false);
+                openItem('#account/notifications');
+              }}
+            >
               {t('Notification settings')}
             </a>
           </footer>

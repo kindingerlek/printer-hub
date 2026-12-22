@@ -279,13 +279,36 @@ Every change is kept in the hub's database.
 ## Notifications
 
 Choosing a notification opens its page and highlights the item it is about.
-The bell shows maintenance that is due, requests to review, prints that ended and
-loaded rolls under 10%. Opening and closing it marks the ones that only inform as
+The bell covers prints, printers, requests and the queue, filament, costs, the
+library and your account. Opening and closing it marks the ones that only inform as
 seen. One that needs action stays unseen on top until you act on it, snooze it or
 archive it, and is listed under **Action needed** until that is done. Once dealt with, it moves to **Archived**. The others
 move there a day after you see them.
 
-Choose the events on the **Account** page, where you can also turn on push for that
-browser. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
+Choose the events under **Account → Notifications and events**, each for the bell
+and for push. They are grouped by
+subject: open a group to see an example of each. Only the ones your permissions allow are listed, and until you change
+one it follows your role: operators hear about the printers and filament, members
+about their own requests and costs, and admins also about changed printers and disk
+space. You aren't told about what you did yourself in the hub, except when a print ends
+or your password changes. A notification about something that lasts, such as a paused
+print or a printer offline, is archived once that is over.
+
+Some wait a little, so a short hiccup isn't news:
+
+| Event | After |
+| --- | --- |
+| Printer offline during a print | 2 minutes |
+| Print possibly stuck | 30 minutes without progress, longer on very long prints |
+| Heaters left on with nothing printing | 15 minutes |
+| Printer back online | 5 minutes or more offline |
+| Installment due | From 3 days before |
+| Little disk space left | Below both 10% and 20 GB |
+
+A print counts as being for a request when the request is in the queue and the file
+is the same one, or has the same name if it isn't in the library. Otherwise the
+requester is told when the print is assigned to the request under **Spools**.
+
+You can also turn on push on that page for the browser you are using. Push needs the hub [over HTTPS](installation.md#https-and-remote-access)
 with a trusted certificate, and the hub needs to reach the browser's push service
 on the internet. On an iPhone or iPad, add the hub to the Home Screen first.

@@ -1016,6 +1016,25 @@ test('maintenance table and notifications show their state', async () => {
   } finally { await testI18n.changeLanguage('en'); }
 });
 
+test('the event settings list what the account can get, by subject', () => {
+  const { NOTIFICATION_GROUPS, defaultsFor } = require('../lib/notification-catalog');
+  const pref = (type, own = {}) => ({ type, ...defaultsFor('operator', type), standard: defaultsFor('operator', type), ...own });
+  const html = componentModule.exports.renderEvents([pref('print.paused'), pref('print.started'), pref('storage.low')]);
+  for (const text of [/scope="rowgroup"><button.*?<span>Prints</, /Print paused/, /Account and system/]) assert.match(html, text);
+  assert.doesNotMatch(html, /Your requests|Print resumed/); // nothing of theirs there
+  const box = (label) => new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`).exec(html)[0];
+  assert.match(box('Print paused · Push'), /checked=""/);
+  assert.doesNotMatch(box('Print started · Push'), /checked|disabled/);
+  assert.match(box('Little disk space left · Push'), /disabled=""/); // no bell, no push
+  // Closed to begin with, with an example in the words of a real one.
+  assert.equal((html.match(/aria-expanded="false"/g) || []).length, 2);
+  assert.equal((html.match(/<tr hidden=""/g) || []).length, 3);
+  assert.match(html, /1 of 1 on|2 of 2 on/);
+  assert.match(html, /<strong>Print paused<\/strong><span>Phone stand · Kobra X</);
+  const every = NOTIFICATION_GROUPS.flatMap((group) => group.types.map(({ type }) => pref(type)));
+  assert.doesNotMatch(componentModule.exports.renderEvents(every), /undefined|NaN|Invalid Date|<span><\/span>/);
+});
+
 test('reminders light up the printer owners, or the chosen people', () => {
   const { initials, renderRecipients } = componentModule.exports;
   assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'B', 'AS', 'É', '']);

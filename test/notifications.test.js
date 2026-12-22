@@ -203,8 +203,10 @@ test('over the API: maintenance and requests reach the right people and settle',
     // Losing access hides it, getting it back shows it again.
     const allow = (claims) => hub.call(`/api/users/${owner.id}`, { cookie, method: 'PATCH', body: { permissions: { claims, printers: 'all' } } });
     await allow({ 'printers:view': 'all' });
-    assert.deepEqual([(await inbox(owner.cookie)).items.length, (await inbox(owner.cookie)).unread], [0, 0]);
+    // What's left is being told about the change of access itself.
+    assert.deepEqual([(await inbox(owner.cookie)).items.map((n) => n.type), (await inbox(owner.cookie)).unread], [['account.access'], 1]);
     await allow(sees);
+    assert.ok((await inbox(owner.cookie)).items.some((n) => n.id === note.id));
     assert.equal((await hub.call(`/api/notifications/${note.id}`, { cookie: author.cookie, body: { action: 'archive' } })).status, 404);
 
     // Choosing other people moves it to them.
@@ -232,7 +234,8 @@ test('over the API: maintenance and requests reach the right people and settle',
     assert.deepEqual((await inbox(cookie, 'pending')).items.map((n) => n.type), ['request.review']);
 
     const settings = (await hub.call('/api/notifications/settings', { cookie: author.cookie })).data;
-    assert.deepEqual(settings.types, []); // nothing this account could be told about
+    // Only what this account could be told about: its own requests and access.
+    assert.deepEqual(settings.types.map((p) => p.type), ['request.decided', 'request.enqueue', 'queue.moved', 'queue.next', 'request.print', 'account.login', 'account.access']);
     assert.equal((await hub.call('/api/notifications/subscribe', { cookie, body: { endpoint: 'https://127.0.0.1/x', keys: {} } })).status, 400);
   } finally { await hub.stop(); }
 });

@@ -1768,7 +1768,23 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .notice-snooze { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .notice-snooze form { display: flex; gap: 6px; }
 .notice-snooze input { min-width: 0; font-size: 13px; }
-.notification-settings :is(th, td):not(:first-child) { width: 60px; text-align: center; }
+.notification-settings { table-layout: fixed; width: 100%; min-width: 0; }
+.notification-settings :is(th, td):first-child { width: auto; overflow-wrap: anywhere; }
+.notification-settings :is(th, td):not(:first-child) { width: 60px; box-sizing: border-box; padding-inline: 4px; text-align: center; }
+.notification-settings tbody + tbody::before { content: ''; display: table-row; height: 10px; }
+.notification-settings .notification-group :is(th, td) { background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.notification-settings .notification-group th { text-align: left; }
+.notification-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.notification-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.notification-toggle svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s; }
+.notification-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.notification-toggle small { color: var(--muted); font-size: 12px; font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .notification-toggle svg { transition: none; } }
+.notice-example { display: grid; gap: 1px; margin-top: 5px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); font-size: 12px; }
+.notice-example strong { font-weight: 600; }
+.notification-defaults { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.notification-defaults .dlg-hint { flex: 1 1 240px; margin: 0; }
+.notification-defaults .btn { flex: none; }
 @media (max-width: 600px) {
   .bell { position: static; }
   .bell-panel { left: 12px; right: 12px; width: auto; }

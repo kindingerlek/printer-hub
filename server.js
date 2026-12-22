@@ -33,6 +33,8 @@ const recurrence = require('./lib/recurrence');
 const { Notifications } = require('./lib/notifications');
 const { Push } = require('./lib/push');
 const { describeNotification } = require('./lib/notification-text');
+const { byType, defaultsFor } = require('./lib/notification-catalog');
+const { Notifier } = require('./lib/notifier');
 const { can, canAny, allPrinters, canPrinter, covers, CONTROL_ACTIONS } = require('./lib/permissions');
 const { version: HUB_VERSION, released: HUB_RELEASED } = require('./package.json');
 
@@ -128,6 +130,7 @@ const push = new Push(expenses.db, {
 const notifications = new Notifications(expenses.db, {
   changed: (users) => broadcast('notifications', users),
   push: sendPush,
+  defaults: (user, type) => defaultsFor(auth.getUser(user)?.role, type),
 });
 
 // ---- Live updates (Server-Sent Events) ---------------------------------------
@@ -267,15 +270,16 @@ auth.on('change', (userId) => endStreams((client) => client.userId === userId));
 
 // ---- Notifications --------------------------------------------------------------
 
-// Checked when a notification is made, listed and sent, as access can change.
-const NOTIFICATION_ACCESS = {
-  'maintenance.due': 'maintenance:view',
-  'request.review': 'print:review',
-  'print.finished': 'history:view',
-  'spool.low': 'spools:view',
+// Checked when a notification is listed and sent, as access can change.
+const seesNotification = (user, { type, printer, params }) => {
+  const access = byType.get(type)?.access;
+  if (access && !can(user, access)) return false;
+  if (printer && !canPrinter(user, printer)) return false;
+  // A file that was deleted, or is no longer shared with them.
+  if (!params.libraryId) return true;
+  const item = library.items.find((i) => i.id === params.libraryId);
+  return !!item && seesItem(user, item);
 };
-const seesNotification = (user, n) =>
-  can(user, NOTIFICATION_ACCESS[n.type]) && (!n.printer || canPrinter(user, n.printer));
 const everyone = () => auth.users.map((u) => auth.publicUser(u));
 const idsWhere = (test) => everyone().filter(test).map((u) => u.id);
 
@@ -308,51 +312,34 @@ function checkMaintenance() {
     console.error('Could not check maintenance:', err.message);
   }
 }
-function notifyRequest(item) {
-  if (item.status !== 'pending') return notifications.resolve(`request:${item.id}`);
-  notifications.raise(
-    { key: `request:${item.id}`, type: 'request.review', stage: `v${item.version}`, action: true,
-      params: { title: item.title, version: item.version, owner: userName(item.ownerId) }, link: `#request/${item.id}` },
-    idsWhere((u) => u.id !== item.ownerId && can(u, 'print:review'))
-  );
-}
-const noted = (item) => (notifyRequest(item), item);
-function notifyFinished(job) {
-  if (job.manual || job.outcome === 'printing' || !job.endedAt) return;
-  notifications.raise(
-    { key: `job:${job.id}`, type: 'print.finished', stage: String(job.endedAt), printer: job.printerId,
-      params: { item: job.item, printer: job.printerName, outcome: job.outcome }, link: `#jobs/print/${encodeURIComponent(job.id)}` },
-    idsWhere((u) => jobsFor(u, [job]).length > 0)
-  );
-}
-// Loaded rolls under 10%, once each, and only with a balance to rely on.
-const lowSpools = new Set(notifications.open('spool.low'));
-function checkSpools() {
-  const loaded = spools.list();
-  for (const key of lowSpools)
-    if (!loaded.some((s) => `spool:${s.id}` === key)) {
-      lowSpools.delete(key);
-      notifications.resolve(key);
-    }
-  for (const s of loaded) {
-    if (s.stale || s.spoolmanArchived || !(s.capacityGrams > 0) || !Number.isFinite(s.remainingGrams)) continue;
-    const key = `spool:${s.id}`, low = s.remainingGrams / s.capacityGrams < 0.1;
-    if (low === lowSpools.has(key)) continue;
-    if (!low) {
-      lowSpools.delete(key);
-      notifications.resolve(key);
-      continue;
-    }
-    lowSpools.add(key);
-    notifications.raise(
-      { key, type: 'spool.low', stage: 'low', printer: s.printerId,
-        params: {
-          spool: [s.spoolmanId && `#${s.spoolmanId}`, s.brand, s.material].filter(Boolean).join(' '),
-          printer: printers.get(s.printerId)?.state.name || s.printerId,
-          percent: Math.floor((s.remainingGrams / s.capacityGrams) * 100),
-        }, link: `#control/${encodeURIComponent(s.printerId)}/spool/${s.id}` },
-      idsWhere((u) => can(u, 'spools:view') && canPrinter(u, s.printerId))
-    );
+const notifier = new Notifier({
+  notifications,
+  users: everyone,
+  printers: () => [...printers.values()].map((p) => p.state),
+  rolls: () => spools.list(),
+  jobs,
+  requests: printRequests,
+  library,
+  expenses,
+});
+// Telling people about something must never get in the way of doing it.
+const tell = (work) => {
+  try {
+    work();
+  } catch (err) {
+    console.error('Could not make a notification:', err.message);
+  }
+};
+const noted = (item, actor) => {
+  tell(() => notifier.requestChanged(item, actor));
+  return item;
+};
+async function checkDisk() {
+  try {
+    const { bavail, blocks, bsize } = await fs.promises.statfs(dataDir);
+    tell(() => notifier.checkDisk({ free: bavail * bsize, size: blocks * bsize }));
+  } catch {
+    /* not available on this system */
   }
 }
 
@@ -384,7 +371,10 @@ function onPrinterUpdate(state) {
     }
   }
   const driver = printers.get(state.id);
-  if (driver) timelapses.observe(driver, state);
+  if (driver) {
+    timelapses.observe(driver, state);
+    tell(() => notifier.observe(state));
+  }
   broadcast('printer', view(state));
 }
 
@@ -471,6 +461,7 @@ printerStore.on('change', async ({ added, updated, removed, previous }) => {
   broadcast('printers', snapshot());
 });
 timelapses.on('change', (list) => broadcast('timelapses', list));
+timelapses.on('done', (item) => tell(() => notifier.timelapseDone(item)));
 jobs.on('opened', (job) => {
   // The version being printed, as the file may be replaced later.
   const item = library.findByName(job.file);
@@ -480,6 +471,9 @@ jobs.on('opened', (job) => {
   } catch (err) {
     console.error('Could not record filament snapshot:', err.message);
   }
+  // A file the library doesn't have can only be told by its name.
+  const file = item ? { sha256: item.sha256 } : { name: path.basename(job.file) };
+  tell(() => notifier.jobOpened(job, file));
 });
 // SPOOLMAN_AUTO_RECORD=false leaves every print to be recorded by hand.
 const autoUsage =
@@ -495,12 +489,10 @@ const autoUsage =
     : null;
 jobs.on('job', (job) => {
   broadcast('job', job);
-  if (job.endedAt) {
-    notifyFinished(job);
-    checkMaintenance();
-  }
-  checkSpools();
-  void autoUsage?.finished(job);
+  tell(() => notifier.jobChanged(job, () => idsWhere((u) => jobsFor(u, [job]).length > 0)));
+  if (job.endedAt) checkMaintenance();
+  tell(() => notifier.checkRolls());
+  void autoUsage?.finished(job).then(() => tell(() => notifier.checkUsage()));
   void measureStop(job);
   // Plan when a job opens; try once more when it ends if no weight was known yet.
   if (!job.filamentPlan && !job.manual) planFilament(job, job.outcome === 'printing' ? 'start' : 'end');
@@ -512,7 +504,7 @@ jobs.on('reset', () => {
 });
 spools.on('change', () => {
   broadcast('spools', spools.list());
-  checkSpools();
+  tell(() => notifier.checkRolls());
 });
 const spoolmanSync = new SpoolmanSync({
   client: spoolman,
@@ -589,7 +581,10 @@ async function planFilament(job, phase) {
   const plan = planFilamentUse(colors, library.findByName(job.file)?.grams ?? p.state.job?.grams, multi);
   if (plan) jobs.setFilamentPlan(job.id, plan, slotsKnown);
 }
-jobs.on('progress', () => broadcast('spools', spools.list()));
+jobs.on('progress', () => {
+  broadcast('spools', spools.list());
+  tell(() => notifier.checkRolls());
+});
 library.on('change', () => {
   broadcast('library', libraryView());
   broadcast('folders', null);
@@ -830,7 +825,11 @@ async function authRoutes(req, res, url, parts, ctx) {
   if (url.pathname === '/api/auth/login' && req.method === 'POST') {
     const body = await readBody(req);
     try {
-      const { token, maxAge, session } = await auth.login(body, { ip, userAgent: req.headers['user-agent'] });
+      const { token, maxAge, session, first } = await auth.login(body, { ip, userAgent: req.headers['user-agent'] });
+      const known = auth.sessions.some(
+        (s) => s !== session && s.userId === session.userId && s.ip === session.ip && s.userAgent === session.userAgent
+      );
+      if (!first && !known) tell(() => notifier.signedIn(session.userId, session));
       return (
         json(
           res,
@@ -855,6 +854,7 @@ async function authRoutes(req, res, url, parts, ctx) {
   if (url.pathname === '/api/auth/password' && req.method === 'POST') {
     const body = await readBody(req);
     await auth.changeOwnPassword(ctx, body.current, body.password);
+    tell(() => notifier.accountChanged(ctx.user, ctx.user, ctx.user.id, { password: true }));
     return (json(res, 200, { ok: true }), true);
   }
   if (url.pathname === '/api/auth/locale' && req.method === 'PATCH') {
@@ -919,7 +919,9 @@ async function authRoutes(req, res, url, parts, ctx) {
       )
         return (json(res, 409, { error: 'Transfer ownership before removing partner status' }), true);
       if (patch) {
+        const before = auth.publicUser(target);
         const updated = await auth.updateUser(target.id, patch, ctx);
+        tell(() => notifier.accountChanged(before, updated, ctx.user.id, { password: patch.password != null }));
         if (patch.username !== undefined) library.emit('change'); // shown as the owner
         return (json(res, 200, updated), true);
       }
@@ -1106,6 +1108,7 @@ async function versionRoutes(req, res, url, parts, user, item) {
       message: url.searchParams.get('message') || '',
       base: Number(url.searchParams.get('base')),
     });
+    tell(() => notifier.versionAdded(added, user.id));
     return json(res, 200, itemFor(user, added));
   }
   const version = library.at(item, Number(parts[4]));
@@ -1120,7 +1123,9 @@ async function versionRoutes(req, res, url, parts, user, item) {
   if (action === 'restore' && req.method === 'POST') {
     if (!addsVersions(user, item)) return json(res, 403, { error: 'Permission denied' });
     const { base } = await readBody(req);
-    return json(res, 200, itemFor(user, await library.restore(item.id, version.version, { by: user.id, base })));
+    const restored = await library.restore(item.id, version.version, { by: user.id, base });
+    tell(() => notifier.versionAdded(restored, user.id));
+    return json(res, 200, itemFor(user, restored));
   }
   if (action === 'pin' && req.method === 'PUT') {
     if (!managesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
@@ -1341,6 +1346,7 @@ async function maintenanceRoutes(req, res, url, parts, user) {
   const seesCosts = (printer) =>
     manages || edits || seesAllCosts(user) || expenses.assets.current(printer).owners.some((o) => o.id === user.id);
   const changed = (status, body) => {
+    if (shared) tell(() => notifier.expenseShared(shared, user.id));
     broadcast('maintenance', {});
     checkMaintenance();
     return json(res, status, body);
@@ -1364,19 +1370,23 @@ async function maintenanceRoutes(req, res, url, parts, user) {
     ...(seesCosts(r.printer) ? { parts: used, extraCents, totalCents, shared, reversed, files } : {}),
   });
   // A cost shared through the ledger, split by the printer's current shares.
+  // People are told once the whole record is saved.
+  let shared = null;
   const sharing = (cost) => {
     if (cost == null) return null;
     if (!can(user, 'costs:expenses')) throw Object.assign(new Error('Permission denied'), { status: 403 });
     return ({ id: record, title, total, printer }) => {
       const { revision, owners } = expenses.assets.current(printer);
       if (!owners.length) throw new Error('Set the printer shares before sharing this cost');
-      return expenses.shared.create(
+      const { expense, created } = expenses.shared.create(
         { requestId: `maintenance-${record}`, kind: 'printer', asset: printer, revision, members: owners,
           categoryId: cost.categoryId, paidBy: cost.paidBy, description: title, totalCents: total },
         user.id,
         partners(),
         expensePrinters(user)
-      ).expense.id;
+      );
+      if (created) shared = expense;
+      return expense.id;
     };
   };
   const printerOf = (pid) => {
@@ -1497,7 +1507,7 @@ async function notificationRoutes(req, res, url, parts, ctx) {
       ...notifications.list(user.id, url.searchParams.get('filter') || 'inbox', (n) => seesNotification(user, n)),
     });
   if (id === 'settings') {
-    const types = (list) => list.filter((p) => can(user, NOTIFICATION_ACCESS[p.type]));
+    const types = (list) => list.filter(({ type }) => !byType.get(type).access || can(user, byType.get(type).access));
     if (req.method === 'GET') return json(res, 200, { publicKey: push.publicKey, types: types(notifications.prefs(user.id)) });
     if (req.method === 'PUT') return json(res, 200, { types: types(notifications.setPrefs(user.id, (await readBody(req)).types)) });
   }
@@ -1601,23 +1611,26 @@ async function handle(req, res) {
       if (parts.length === 2 && req.method === 'GET') return json(res, 200, printRequests.list(actor));
       if (parts.length === 3 && parts[2] === 'queue' && req.method === 'GET')
         return json(res, 200, printRequests.queue(actor));
-      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT')
-        return json(res, 200, printRequests.reorder(actor, await readBody(req)));
+      if (parts.length === 3 && parts[2] === 'queue' && req.method === 'PUT') {
+        const queue = printRequests.reorder(actor, await readBody(req));
+        tell(() => notifier.queueChanged(actor.id));
+        return json(res, 200, queue);
+      }
       if (parts.length === 2 && req.method === 'POST') {
         const body = await readRequestBody(req);
-        return json(res, 201, noted(printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) })));
+        return json(res, 201, noted(printRequests.create(actor, { ...body, ...(await requestFile(actor, body)) }), actor.id));
       }
       const item = parts[2] && printRequests.get(parts[2]);
       const canRead = item && (item.ownerId === actor.id || can(actor, 'requests:view', 'all'));
       if (!canRead) return json(res, 404, { error: 'Not found' });
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, item);
       if (parts.length === 4 && parts[3] === 'decision' && req.method === 'POST')
-        return json(res, 200, noted(printRequests.decide(item.id, actor, await readBody(req))));
+        return json(res, 200, noted(printRequests.decide(item.id, actor, await readBody(req)), actor.id));
       if (parts.length === 4 && parts[3] === 'enqueue' && req.method === 'POST')
-        return json(res, 200, printRequests.enqueue(item.id, actor, await readBody(req)));
+        return json(res, 200, noted(printRequests.enqueue(item.id, actor, await readBody(req)), actor.id));
       if (parts.length === 4 && parts[3] === 'cancel' && req.method === 'POST') {
         if (item.ownerId !== actor.id) return json(res, 403, { error: 'Only the owner can cancel this request' });
-        return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version)));
+        return json(res, 200, noted(printRequests.cancel(item.id, actor, (await readBody(req)).version), actor.id));
       }
       if (parts.length === 4 && parts[3] === 'history' && req.method === 'GET')
         return json(res, 200, printRequests.history(item.id));
@@ -1627,7 +1640,7 @@ async function handle(req, res) {
         return json(
           res,
           200,
-          noted(printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) }))
+          noted(printRequests.replace(item.id, actor, { ...body, ...(await requestFile(actor, body)) }), actor.id)
         );
       }
       if (parts.length === 4 && parts[3] === 'thumbnail' && req.method === 'GET') {
@@ -1687,6 +1700,11 @@ async function handle(req, res) {
             : ['costs:assets', ...(body.mode === 'paid' ? ['costs:payments'] : [])];
         if (!needed.every((claim) => can(user, claim))) return json(res, 403, { error: 'Permission denied' });
         expenses.transfers.save(body, ctx.user.id, isPartner, (id) => printers.get(id)?.state.name);
+        tell(() => {
+          if (body.action === 'transfer') notifier.ownershipMoved(body.id, user.id);
+          else notifier.entryRecorded(expenses.transfers.payment(body.id, body.number), user.id);
+          notifier.checkInstallments();
+        });
         return json(res, 200, { ok: true });
       } catch (err) {
         return json(res, err.status || 400, { error: err.message });
@@ -1729,6 +1747,7 @@ async function handle(req, res) {
             partners(),
             expensePrinters(user)
           );
+          if (result.created) tell(() => notifier.expenseShared(result.expense, user.id));
           return json(res, result.created ? 201 : 200, result.expense);
         }
         return json(res, 400, { error: 'Invalid printer action' });
@@ -1764,7 +1783,10 @@ async function handle(req, res) {
     }
     if (req.method === 'POST') {
       try {
-        const result = expenses.spools.save(await readBody(req), ctx.user.id, isPartner);
+        const body = await readBody(req);
+        const result = expenses.spools.save(body, ctx.user.id, isPartner);
+        if (body.action === 'close' && typeof body.request === 'string')
+          tell(() => notifier.requestAssigned(body.request, jobs.jobs.find((j) => j.id === body.job)));
         broadcast('jobs', jobs.list()); // an assigned print enters that person's own history
         return json(res, 200, result ?? { ok: true });
       } catch (err) {
@@ -1787,6 +1809,7 @@ async function handle(req, res) {
         }
         if (parts[1] === 'expenses') {
           const result = expenses.shared.create(body, ctx.user.id, partners(), expensePrinters(user));
+          if (result.created) tell(() => notifier.expenseShared(result.expense, user.id));
           return json(res, result.created ? 201 : 200, result.expense);
         }
       } catch (err) {
@@ -1895,6 +1918,10 @@ async function handle(req, res) {
         ctx.user.id,
         entry.kind === 'reversal' ? (id) => !!auth.getUser(id) : isPartner
       );
+      tell(() => {
+        if (result.created) notifier.entryRecorded(result.id, user.id);
+        notifier.checkInstallments(); // reversing a payment makes its installment due again
+      });
       return json(res, result.created ? 201 : 200, { id: result.id });
     } catch (err) {
       return json(res, err.status || 400, { error: err.message });
@@ -1950,6 +1977,7 @@ async function handle(req, res) {
         if (!job) return json(res, 404, { error: 'Unknown job' });
         assertJobFinishedForDebit(job);
         const result = await spoolDebits.confirm(job, filamentAssessment.usage(job), body, ctx.user.id);
+        tell(() => notifier.checkUsage());
         spools.refreshExternal(spoolman).catch(() => {});
         return json(res, 200, result);
       } catch (err) {
@@ -1979,11 +2007,15 @@ async function handle(req, res) {
           if (parts[5] === 'send') {
             assertJobFinishedForDebit(job);
             const result = await spoolDebits.send(job, parts[4], ctx.user.id);
+            tell(() => notifier.checkUsage());
             spools.refreshExternal(spoolman).catch(() => {});
             return json(res, 200, result);
           }
-          if (parts[5] === 'resolve')
-            return json(res, 200, spoolDebits.resolve(job.id, parts[4], await readBody(req), ctx.user.id));
+          if (parts[5] === 'resolve') {
+            const result = spoolDebits.resolve(job.id, parts[4], await readBody(req), ctx.user.id);
+            tell(() => notifier.checkUsage());
+            return json(res, 200, result);
+          }
         }
         return json(res, 404, { error: 'Not found' });
       }
@@ -2105,12 +2137,20 @@ async function handle(req, res) {
       if (!parts[2] && req.method === 'POST' && !allPrinters(user))
         return json(res, 403, { error: 'Adding a printer needs access to all printers' });
       if (parts[2] && !canPrinter(user, parts[2])) throw new Error('Printer not found');
-      if (!parts[2] && req.method === 'POST')
-        return json(res, 200, printerStore.view(printerStore.add(await readBody(req))));
-      if (parts[2] && req.method === 'PATCH')
-        return json(res, 200, printerStore.view(printerStore.update(parts[2], await readBody(req))));
+      if (!parts[2] && req.method === 'POST') {
+        const added = printerStore.view(printerStore.add(await readBody(req)));
+        tell(() => notifier.printerChanged(added, 'added', user.id));
+        return json(res, 200, added);
+      }
+      if (parts[2] && req.method === 'PATCH') {
+        const updated = printerStore.view(printerStore.update(parts[2], await readBody(req)));
+        tell(() => notifier.printerChanged(updated, 'updated', user.id));
+        return json(res, 200, updated);
+      }
       if (parts[2] && req.method === 'DELETE') {
+        const gone = { id: parts[2], name: printerStore.get(parts[2])?.name };
         printerStore.remove(parts[2]);
+        tell(() => notifier.printerChanged(gone, 'removed', user.id));
         auth.forgetPrinter(parts[2], ctx);
         return json(res, 200, { ok: true });
       }
@@ -2395,7 +2435,10 @@ async function handle(req, res) {
       if (parts[3] === 'shares' && parts.length === 4 && req.method === 'PUT') {
         if (!sharesItem(user, item)) return json(res, 403, { error: 'Permission denied' });
         const body = await readBody(req);
-        return json(res, 200, itemFor(user, library.setShares(item.id, body, (id) => !!auth.getUser(id))));
+        const before = item.shares;
+        const updated = library.setShares(item.id, body, (id) => !!auth.getUser(id));
+        tell(() => notifier.fileShared(updated, before, user.id));
+        return json(res, 200, itemFor(user, updated));
       }
       if (parts[3] === 'versions') return await versionRoutes(req, res, url, parts, user, item);
       if (item.fileRemovedAt) return json(res, 410, { error: 'This file was removed' });
@@ -2430,7 +2473,15 @@ async function handle(req, res) {
         const p = canPrinter(user, body.printerId) && printers.get(body.printerId);
         if (!p) throw new Error('Unknown printer');
         if (item.kind !== 'model') throw new Error('Only models can be sliced');
-        return json(res, 200, itemFor(user, await sliceModel(item, p, body, user)));
+        const on = { id: p.state.id, name: p.state.name };
+        try {
+          const print = await sliceModel(item, p, body, user);
+          tell(() => notifier.sliced(item, on, user.id, { name: print.name }));
+          return json(res, 200, itemFor(user, print));
+        } catch (err) {
+          tell(() => notifier.sliced(item, on, user.id, { error: err.message }));
+          throw err;
+        }
       }
       if (parts[3] === 'send' && req.method === 'POST') {
         const body = await readBody(req);
@@ -2512,6 +2563,7 @@ async function handle(req, res) {
         const needed = Object.hasOwn(CONTROL_ACTIONS, String(body.action)) && CONTROL_ACTIONS[body.action];
         if (!needed || !can(user, needed)) return json(res, 403, { error: 'Permission denied' });
       }
+      if (['print', 'pause', 'resume'].includes(resource)) notifier.acted(printer.state.id, resource, user.id);
       await ACTIONS[resource](printer, body);
       return json(res, 200, { ok: true });
     }
@@ -2567,8 +2619,8 @@ setInterval(purgeLibrary, 6 * 3600 * 1000).unref();
 
 // Requests from before the bell, or for reviewers added since.
 for (const { id } of expenses.db.prepare("SELECT id FROM print_requests WHERE status='pending'").all())
-  notifyRequest(printRequests.get(id));
-checkSpools();
+  noted(printRequests.get(id), null);
+tell(() => notifier.sweep());
 checkMaintenance();
 notifications.tidy();
 notifications.purge();
@@ -2576,7 +2628,10 @@ setInterval(() => {
   notifications.wake();
   notifications.tidy();
   checkMaintenance();
+  tell(() => notifier.sweep());
 }, 30 * 1000).unref();
+setTimeout(checkDisk, 60 * 1000).unref();
+setInterval(checkDisk, 10 * 60 * 1000).unref();
 setInterval(() => notifications.purge(), 6 * 3600 * 1000).unref();
 
 server.listen(port, async () => {
