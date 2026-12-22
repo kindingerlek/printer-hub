@@ -1,11 +1,10 @@
-import { Avatar } from '../components/Avatar';
 import i18n from '../i18n';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
 import { Icon } from './LibrarySidebar';
-import { RowMenu } from './RowMenu';
+import { Popover, RowMenu } from './RowMenu';
 import { canPrint, fit, sendItem, suggested } from './SendDialog';
 import type { MenuAction } from './RowMenu';
 import { bytes, sliceSummary, thumbUrl } from './types';
@@ -35,6 +34,20 @@ type Props = {
   send: (item: LibraryItem) => void;
   report: (message: string, bad?: boolean) => void;
 };
+// Where rows show short details and the warning icon. Same query as in styles.css.
+const compactRows = '(max-width: 960px), (pointer: coarse)';
+// Long names wrap after an underscore rather than in the middle of a word.
+const breakable = (name: string) =>
+  name.split('_').map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          _<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
 function Tag({ tag, selected, toggle }: { tag: string; selected: boolean; toggle: () => void }) {
   return (
     <button
@@ -122,6 +135,7 @@ export function LibraryRow({
       setBusy(false);
     }
   };
+  const unknownPrinter = !model && !item.printerModel && !item.slicedFor;
   const start = () => {
     if (blocked) report(blocked, true);
     else if (model) window.LibraryBridge.slice(item);
@@ -202,13 +216,52 @@ export function LibraryRow({
           })
         : i18n.t('bed {{temp}}°C', { temp: item.bedTemp })),
     !model && item.sentTo?.length && `On ${item.sentTo.map(printerName).join(', ')}`,
-    !model && !item.printerModel && !item.slicedFor && i18n.t('Target printer unknown, check before printing'),
+    unknownPrinter && i18n.t('Target printer unknown, check before printing'),
   ]
     .filter(Boolean)
     .join(' · ');
   const madeFor = model
     ? [...new Set(prints.map((entry) => printerName(entry.slicedFor)).filter((name) => name !== '—'))].join(', ')
     : item.printerModel || (item.slicedFor ? printerName(item.slicedFor) : '');
+  const warnings = [
+    unknownPrinter && i18n.t('Target printer unknown, check before printing'),
+    !model &&
+      item.bedTemp != null &&
+      item.bedTemp < 45 &&
+      i18n.t('bed only {{temp}}°C ({{plate}}), re-slice', {
+        temp: item.bedTemp,
+        plate: item.bedType || i18n.t('plate'),
+      }),
+    outdated &&
+      i18n.t('Sliced from version {{number}} of {{name}}, now replaced', {
+        number: item.modelVersion,
+        name: source.name,
+      }),
+    ...replaced.map((part) => i18n.t('{{name}} has a newer version', { name: part.name })),
+  ].filter((text): text is string => !!text);
+  const shortDay = (time: number) =>
+    new Date(time).toLocaleDateString(i18n.language, {
+      month: 'short',
+      day: 'numeric',
+      year: new Date(time).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    });
+  const job = model
+    ? ''
+    : [
+        item.material,
+        item.grams && `${Math.round(item.grams)} g`,
+        // Seconds don't matter next to hours or minutes.
+        item.estimate?.replace(/([dhm])\s*\d+s$/, '$1'),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+  const where = [
+    !folder && item.folder,
+    item.expiresAt ? i18n.t('deleted on {{date}}', { date: shortDay(item.expiresAt) }) : shortDay(item.addedAt),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const owner = !mine && item.ownerName && <>{i18n.t('From {{name}}', { name: item.ownerName })} · </>;
   const version = `v${item.version}`,
     versionTitle = i18n.t('Version {{number}}', { number: item.version });
   return (
@@ -253,7 +306,7 @@ export function LibraryRow({
                 title={model ? i18n.t('Slice this model') : i18n.t('Print this file')}
                 onClick={start}
               >
-                {item.name}
+                <span>{breakable(item.name)}</span>
               </button>
               {(item.version || 1) > 1 &&
                 (item.can?.versions && !item.modelId ? (
@@ -277,17 +330,19 @@ export function LibraryRow({
                 </span>
               )}
             </span>
-            <span className="lib-sub">
-              {!mine && item.ownerName && (
-                <>
-                  <Avatar name={item.ownerName} id={item.ownerId} /> {i18n.t('From {{name}}', { name: item.ownerName })}{' '}
-                  ·{' '}
-                </>
-              )}
+            <span className="lib-sub lib-full">
+              {owner}
               {info}
-              <span className="lib-narrow">
-                {['', madeFor, bytes(item.size)].filter((part, index) => !index || part).join(' · ')}
+            </span>
+            {job && (
+              <span className="lib-sub lib-brief">
+                {job}
+                {madeFor && <span className="lib-narrow"> · {madeFor}</span>}
               </span>
+            )}
+            <span className="lib-sub lib-brief">
+              {owner}
+              {where}
             </span>
             <span className="lib-row-tags">
               {!!prints.length && toggle && (
@@ -323,12 +378,25 @@ export function LibraryRow({
       <td className="num nowrap lib-size">{bytes(item.size)}</td>
       <td className="actions">
         <div className="row-actions">
+          {!!warnings.length && (
+            <Popover
+              className="btn small ghost icon lib-warn"
+              label={warnings.join(' · ')}
+              content={<Icon name="warning" />}
+            >
+              {() => warnings.map((text) => <p key={text}>{text}</p>)}
+            </Popover>
+          )}
           {(model ? canSlice : canStart) && (
             <Button size="small" variant="primary" disabled={!!blocked || busy} title={blocked} onClick={start}>
               {model ? i18n.t('Slice…') : i18n.t('Print…')}
             </Button>
           )}
-          <RowMenu label={i18n.t('More actions for {{name}}', { name: item.name })} actions={actions} />
+          <RowMenu
+            label={i18n.t('More actions for {{name}}', { name: item.name })}
+            actions={actions}
+            note={[info, madeFor, bytes(item.size)].filter(Boolean).join(' · ')}
+          />
         </div>
       </td>
     </tr>

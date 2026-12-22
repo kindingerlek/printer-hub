@@ -232,7 +232,7 @@ export function ExpenseDialog({
     setError('');
   }
   return (
-    <Modal className="wide expense-modal" titleId="expense-title" onClose={close} busy={busy}>
+    <Modal full className="wide expense-modal" titleId="expense-title" onClose={close} busy={busy}>
       <Modal.Body className="finance-dialog-content">
         <Modal.Header className="finance-dialog-head">
           <h3 id="expense-title">{i18n.t('Shared expense')}</h3>

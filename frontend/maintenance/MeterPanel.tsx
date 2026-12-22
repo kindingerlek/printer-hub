@@ -1,4 +1,3 @@
-import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
@@ -124,8 +123,7 @@ function MeterDialog({ printer, close }: { printer: Printer; close: () => void }
                   </strong>{' '}
                   → {formatHours(entry.totalHours)} · {i18n.t(kinds[entry.kind])} · {entry.reason}
                   <small className="finance-entry-id">
-                    <Person name={entry.actor} id={entry.actorId} /> ·{' '}
-                    {new Date(entry.at).toLocaleString(i18n.language)}
+                    {entry.actor} · {new Date(entry.at).toLocaleString(i18n.language)}
                   </small>
                 </span>
               </li>
@@ -147,7 +145,7 @@ export function MeterPanel({ printers }: { printers: Printer[] }) {
       {printers.map((p) => (
         <div className="finance-debt-row" key={p.id}>
           <span>{p.name}</span>
-          <span>
+          <span className="meter-hours">
             <strong>{formatHours(p.hours)}</strong>{' '}
             <Button
               size="small"

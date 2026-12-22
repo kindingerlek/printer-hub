@@ -24,7 +24,7 @@ export function FinanceDialog({
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Modal className="wide" titleId="finance-dialog-title" onClose={close} busy={busy}>
+    <Modal full className="wide" titleId="finance-dialog-title" onClose={close} busy={busy}>
       <Modal.Body className="finance-dialog-content">
         <Modal.Header className="finance-dialog-head">
           <div>
@@ -104,7 +104,7 @@ export function FinanceDialog({
               <p className="finance-caption">{i18n.t('Find the entry ID below its description in the statement.')}</p>
             </>
           )}
-          <Modal.Actions className="finance-dialog-actions">
+          <Modal.Actions className="dlg-actions finance-dialog-actions">
             <Button variant="primary" type="submit" disabled={busy}>
               {action === 'payment' ? i18n.t('Record payment') : i18n.t('Record reversal')}
             </Button>

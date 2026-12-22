@@ -1368,6 +1368,11 @@ const STATIC = {
   '/build/fork.js': ['public/build/fork.js', 'text/javascript; charset=utf-8'],
   '/build/gcode-worker.js': ['public/build/gcode-worker.js', 'text/javascript; charset=utf-8'],
   '/sw.js': ['public/sw.js', 'text/javascript; charset=utf-8'],
+  '/manifest.webmanifest': ['public/manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/icons/icon-192.png': ['public/icons/icon-192.png', 'image/png'],
+  '/icons/icon-512.png': ['public/icons/icon-512.png', 'image/png'],
+  '/icons/icon-maskable-512.png': ['public/icons/icon-maskable-512.png', 'image/png'],
+  '/icons/apple-touch-icon.png': ['public/icons/apple-touch-icon.png', 'image/png'],
   '/login': ['public/login.html', 'text/html; charset=utf-8'],
   '/styles.css': ['public/styles.css', 'text/css; charset=utf-8'],
   '/vendor/mpegts.js': ['node_modules/mpegts.js/dist/mpegts.js', 'text/javascript; charset=utf-8'],
@@ -1399,7 +1404,9 @@ async function printOptionsWithRolls(printer, filename) {
       : [{ index: 0, ready: true, type: '', color: null }];
   const rolls = spools.list().filter((roll) => roll.printerId === printer.state.id);
   const slots = sourceSlots.map((slot) => ({ ...slot, roll: rolls.find((roll) => roll.slot === slot.index) || null }));
-  return { ...result, colors, slots };
+  // Shown before printing: nothing in the file says it suits this printer.
+  const unknownPrinter = !!known && !known.printerModel && !known.slicedFor;
+  return { ...result, colors, slots, unknownPrinter };
 }
 
 function assertJobFinishedForDebit(job) {

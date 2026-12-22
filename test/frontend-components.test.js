@@ -148,15 +148,15 @@ test('statement components render escaped entries and pagination controls', () =
   assert.match(html, /Page 1/);
   assert.match(html, /disabled/);
   const sourceHeader = html.match(
-    /<th><span class="finance-th-tools"><button type="button">Source<\/button>[\s\S]*?<\/span><\/th>/
+    /<th[^>]*><span class="finance-th-tools"><button type="button">Source<\/button>[\s\S]*?<\/span><\/th>/
   )[0];
   assert.match(sourceHeader, /finance-filter-icon/);
   const descriptionHeader = html.match(
-    /<th><span class="finance-th-tools"><button type="button">Description<\/button><\/span><\/th>/
+    /<th[^>]*><span class="finance-th-tools"><button type="button">Description<\/button><\/span><\/th>/
   )[0];
   assert.doesNotMatch(descriptionHeader, /finance-filter-icon/);
-  const dateFirst = html.match(/<thead>[\s\S]*?<\/thead>/)[0];
-  assert.match(dateFirst, /<th><span class="finance-th-tools"><button type="button">Date<\/button>/);
+  const dateFirst = html.match(/<thead[^>]*>[\s\S]*?<\/thead>/)[0];
+  assert.match(dateFirst, /<th[^>]*><span class="finance-th-tools"><button type="button">Date<\/button>/);
   assert.match(html, /<colgroup><col style="width:190px"\/><col style="width:140px"\/>/);
   assert.match(html, /<tr class="finance-entry-row"/);
   const ascending = renderActivity(
@@ -360,6 +360,13 @@ test('printer control locks movement during simulated printing and for read-only
   assert.match(operator, /New roll/);
 });
 
+test('control page tabs name their section and keep one tab in the focus order', () => {
+  const html = componentModule.exports.renderControlTabs('files');
+  assert.match(html, /role="tablist" aria-label="Printer controls"/);
+  assert.match(html, /id="ctl-tab-files"[^>]*aria-selected="true" aria-controls="ctl-section-files" tabindex="0"/i);
+  assert.match(html, /id="ctl-tab-move"[^>]*aria-selected="false" aria-controls="ctl-section-move" tabindex="-1"/i);
+});
+
 test('printer settings form preserves stored secret without exposing it', () => {
   const html = componentModule.exports.renderPrinterSettingsDialog();
   assert.match(html, /Edit Simulator/);
@@ -475,8 +482,8 @@ test('React application owns navigation and renders the active view', () => {
   global.document = { body: { dataset: { role: 'admin' } } };
   try {
     const html = componentModule.exports.renderApp();
-    assert.match(html, /class="menu-trigger" href="#printers">Production/);
-    assert.match(html, /class="menu-trigger" href="#library">Library/);
+    assert.match(html, /class="menu-trigger" href="#printers"><svg.*?<\/svg>Production/);
+    assert.match(html, /class="menu-trigger" href="#library"><svg.*?<\/svg>Library/);
     assert.match(html, /data-menu-trigger="management" aria-expanded="false" aria-current="true"/);
     assert.match(html, /data-view="jobs"><div id="fork-jobs"/);
     assert.match(html, /data-view="library" hidden=""/);
@@ -489,7 +496,7 @@ test('React application owns navigation and renders the active view', () => {
     assert.match(spools, /data-view="statement" hidden=""/);
     global.location.hash = '#settings/users';
     const users = componentModule.exports.renderApp();
-    assert.match(users, /<section class="view page narrow" data-view="users">/);
+    assert.match(users, /<section class="view page narrow" data-view="settings"><h2[^>]*>Settings<.*aria-current="page">Users</);
     assert.match(users, /href="#settings" aria-current="true"/);
     global.location.hash = '#statement/assets';
     const assets = componentModule.exports.renderApp();
@@ -559,9 +566,12 @@ test('queue exposes accessible handles only when reordering is allowed and marks
   assert.match(operator, /is-pending/);
   assert.match(operator, /Saving…/);
   assert.match(operator, /keyboard, press Space/);
+  assert.match(operator, /disabled=""[^>]*aria-label="Move First up"/);
+  assert.match(operator, /disabled=""[^>]*aria-label="Move Second down"/);
+  assert.doesNotMatch(operator, /disabled=""[^>]*aria-label="Move First down"/);
   const member = componentModule.exports.renderQueue([{ position: 1, mine: false }], false);
   assert.match(member, /Another member’s request/);
-  assert.doesNotMatch(member, /queue-handle|class="avatar"|Ana Lima/);
+  assert.doesNotMatch(member, /queue-handle|queue-move|class="avatar"|Ana Lima/);
 });
 
 test('local request previews support model files and release the temporary source URL', async () => {
@@ -807,6 +817,20 @@ test('purchase summary keeps recorded buyers, purchase price and contributions d
   assert.match(renderSpoolDetails({ ...spool, price: undefined, buyers: [] }, report), /Not recorded/);
 });
 
+test('the app can be installed: the hub serves its manifest and every icon', () => {
+  const root = require('node:path').join(__dirname, '..');
+  const read = (file) => require('node:fs').readFileSync(`${root}/${file}`);
+  const served = read('server.js').toString();
+  const { icons } = JSON.parse(read('public/manifest.webmanifest'));
+  const pages = [read('public/index.html').toString(), read('public/login.html').toString()];
+  for (const page of pages) assert.match(page, /rel="manifest" href="\/manifest\.webmanifest"/);
+  for (const [src, size] of [...icons.map((i) => [i.src, parseInt(i.sizes)]), ['/icons/apple-touch-icon.png', 180]]) {
+    assert.ok(served.includes(`'${src}': ['public${src}', 'image/png']`), src);
+    const png = read(`public${src}`);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], src);
+  }
+});
+
 test('navigation follows custom permissions rather than the role', () => {
   const { renderHeader } = componentModule.exports;
   const none = renderHeader('admin', 'account', { claims: {}, printers: 'all' });
@@ -1045,7 +1069,7 @@ test('maintenance table and notifications show their state', async () => {
   assert.match(renderPlanActions([plan], { p: 'checked' }), /type="checkbox"[^>]*disabled=""[^>]*checked=""/);
   assert.doesNotMatch(renderPlanActions([{ ...plan, status: 'ended' }]), /type="checkbox"|<svg/);
   assert.doesNotMatch(table, /finance-detail/);
-  assert.match(renderPlanTable([plan, { ...plan, id: 'q' }], 'p', 'Plan details'), /aria-expanded="true".*?<\/tr><tr><td class="finance-detail" colSpan="5">Plan details<\/td><\/tr><tr id="maintenance-q"/);
+  assert.match(renderPlanTable([plan, { ...plan, id: 'q' }], 'p', 'Plan details'), /aria-expanded="true".*?<\/tr><tr role="row"><td class="finance-detail" role="cell" colSpan="5">Plan details<\/td><\/tr><tr id="maintenance-q"/);
   const notice = { id: 1, type: 'maintenance.due', params: { title: 'Belts', printer: 'Kobra', dueDate: '2026-12-01' }, link: '#maintenance/plan/p', at: 0, read: true, pending: true, resolved: false, archived: false, snoozedUntil: null };
   const html = renderNotice(notice, '2026-12-21');
   for (const text of [/Overdue since/, />Action needed</, /aria-label="Snooze"/, /aria-label="Archive"/, /popover="auto".*>Mute ones like this</]) assert.match(html, text);

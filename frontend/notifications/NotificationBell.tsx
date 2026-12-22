@@ -72,6 +72,7 @@ export function NoticeRow({
     setSnoozing(false);
     act('snooze', until);
   };
+  const who = ['by', 'owner', 'from', 'to'].find((field) => typeof n.params[field] === 'string' && n.params[field]);
   return (
     <li className={`notice${n.read ? '' : ' unread'}`}>
       <a
@@ -84,11 +85,7 @@ export function NoticeRow({
         }}
       >
         <strong>
-          {['by', 'owner', 'from', 'to'].map((field) =>
-            typeof n.params[field] === 'string' && n.params[field] ? (
-              <Avatar key={field} name={n.params[field]} id={n.params[field + 'Id']} />
-            ) : null
-          )}
+          {who && <Avatar name={String(n.params[who])} id={n.params[who + 'Id'] as string} />}
           {title}
         </strong>
         <span>{body}</span>

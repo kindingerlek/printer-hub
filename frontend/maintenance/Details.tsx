@@ -1,5 +1,4 @@
 import { FileDrop } from '../components/FileDrop';
-import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import i18n from '../i18n';
@@ -85,11 +84,9 @@ export function PlanDetails({
           ['Time of day', plan.dueDate && reminders.length ? plan.notifyAt : null],
           [
             'Who is reminded',
-            plan.recipientNames.length
-              ? plan.recipientNames.map((name, i) => <Person key={i} name={name} id={plan.recipientIds?.[i]} />)
-              : i18n.t('Whoever manages maintenance'),
+            plan.recipientNames.length ? plan.recipientNames.join(', ') : i18n.t('Whoever manages maintenance'),
           ],
-          ['Created by', <Person name={plan.createdBy} id={plan.createdById} />],
+          ['Created by', plan.createdBy],
           ['Notes', plan.notes && <span className="maintenance-notes">{plan.notes}</span>],
         ]}
       />
@@ -104,9 +101,7 @@ export function PlanDetails({
         {history.map((r) => (
           <li key={r.id}>
             <a href={`#maintenance/record/${r.id}`}>{formatDay(r.doneOn)}</a> <StatusPill status={recordStatus(r)} />
-            <span>
-              <Person name={r.actor} id={r.actorId} />
-            </span>
+            <span>{r.actor}</span>
             {!!r.totalCents && <strong>{formatMoney(r.totalCents)}</strong>}
           </li>
         ))}
@@ -191,16 +186,14 @@ export function RecordDetails({
           [
             'Recorded by',
             <>
-              <Person name={record.actor} id={record.actorId} /> ·{' '}
-              {new Date(record.createdAt).toLocaleString(i18n.language)}
+              {record.actor} · {new Date(record.createdAt).toLocaleString(i18n.language)}
             </>,
           ],
           [
             'Undone by',
             record.voidedAt && (
               <>
-                <Person name={record.voidedBy} id={record.voidedById} /> ·{' '}
-                {new Date(record.voidedAt).toLocaleString(i18n.language)} · {record.voidReason}
+                {record.voidedBy} · {new Date(record.voidedAt).toLocaleString(i18n.language)} · {record.voidReason}
               </>
             ),
           ],

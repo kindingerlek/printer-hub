@@ -1,5 +1,4 @@
 import { FileDrop } from '../components/FileDrop';
-import { Person } from '../components/Avatar';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -91,14 +90,29 @@ export function AccountPage() {
       )}
       {notice && <p role="status">{notice}</p>}
       {user && (
-        <Panel>
+        <Panel className="acct-group">
           <Panel.Header>
-            <Panel.Title>{t('Profile photo')}</Panel.Title>
+            <Panel.Title>{t('Profile')}</Panel.Title>
+            <Button
+              size="small"
+              onClick={async () => {
+                await api('/api/auth/logout', 'POST', {}).catch(() => {});
+                location.replace('/login');
+              }}
+            >
+              {t('Sign out')}
+            </Button>
           </Panel.Header>
           <div className="acct-who">
             <Avatar id={user.id} name={user.username} src={user.avatarUrl} />
             <strong>{user.username}</strong>
+            <span className="pill">{t(labels[user.role])}</span>
+            {user.customized && <span className="pill tag">{t('Custom')}</span>}
           </div>
+          <p className="dlg-hint">
+            {t(user.customized ? 'Your permissions were adjusted for you.' : hints[user.role])}
+          </p>
+          <h4>{t('Profile photo')}</h4>
           <FileDrop
             hint={t('Choose a JPEG, PNG or WebP up to 8 MB.')}
             accept="image/png,image/jpeg,image/webp"
@@ -115,39 +129,34 @@ export function AccountPage() {
           )}
         </Panel>
       )}
-      <Panel>
+      <Panel className="acct-group">
         <Panel.Header>
-          <Panel.Title>{t('Language')}</Panel.Title>
+          <Panel.Title>{t('Preferences')}</Panel.Title>
         </Panel.Header>
-        <label>
-          {t('Language')}{' '}
-          <select
-            value={user?.locale || 'en'}
-            disabled={!user || busy}
-            onChange={async (event) => {
-              const locale = event.target.value;
-              setBusy(true);
-              try {
-                const result = await api<{ user: User }>('/api/auth/locale', 'PATCH', { locale });
-                setUser(result.user);
-                await i18n.changeLanguage(result.user.locale);
-                setError('');
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <option value="en">{t('English')}</option>
-            <option value="pt-BR">{t('Portuguese (Brazil)')}</option>
-          </select>
-        </label>
-      </Panel>
-      <Panel>
-        <Panel.Header>
-          <Panel.Title>{t('Theme')}</Panel.Title>
-        </Panel.Header>
+        <h4>{t('Language')}</h4>
+        <select
+          aria-label={t('Language')}
+          value={user?.locale || 'en'}
+          disabled={!user || busy}
+          onChange={async (event) => {
+            const locale = event.target.value;
+            setBusy(true);
+            try {
+              const result = await api<{ user: User }>('/api/auth/locale', 'PATCH', { locale });
+              setUser(result.user);
+              await i18n.changeLanguage(result.user.locale);
+              setError('');
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <option value="en">{t('English')}</option>
+          <option value="pt-BR">{t('Portuguese (Brazil)')}</option>
+        </select>
+        <h4>{t('Theme')}</h4>
         <div className="theme-grid" role="radiogroup" aria-label={t('Theme')}>
           {window.Theme.list.map((item) => (
             <button
@@ -174,36 +183,12 @@ export function AccountPage() {
           {t('Saved in this browser only.')}
         </p>
       </Panel>
-      {user && (
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>{t('Signed in as')}</Panel.Title>
-          </Panel.Header>
-          <p className="acct-who">
-            <strong>
-              <Person name={user.username} id={user.id} src={user.avatarUrl} />
-            </strong>{' '}
-            <span className="pill">{t(labels[user.role])}</span>
-            {user.customized && <span className="pill tag">{t('Custom')}</span>}
-          </p>
-          <p className="dlg-hint">
-            {t(user.customized ? 'Your permissions were adjusted for you.' : hints[user.role])}
-          </p>
-          <Button
-            onClick={async () => {
-              await api('/api/auth/logout', 'POST', {}).catch(() => {});
-              location.replace('/login');
-            }}
-          >
-            {t('Sign out')}
-          </Button>
-        </Panel>
-      )}
       <NotificationSettings />
-      <Panel>
+      <Panel className="acct-group">
         <Panel.Header>
-          <Panel.Title>{t('Change password')}</Panel.Title>
+          <Panel.Title>{t('Security')}</Panel.Title>
         </Panel.Header>
+        <h4>{t('Change password')}</h4>
         <form
           className="form"
           onSubmit={async (event) => {
@@ -245,10 +230,8 @@ export function AccountPage() {
             </Button>
           </div>
         </form>
-      </Panel>
-      <Panel>
-        <Panel.Header>
-          <Panel.Title>{t('Signed-in devices')}</Panel.Title>
+        <div className="panel-head acct-devices">
+          <h4>{t('Signed-in devices')}</h4>
           <Button
             size="small"
             variant="ghost"
@@ -265,7 +248,7 @@ export function AccountPage() {
           >
             {t('Sign out other devices')}
           </Button>
-        </Panel.Header>
+        </div>
         <SessionsTable
           sessions={sessions}
           signOut={async (id) => {

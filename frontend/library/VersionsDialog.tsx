@@ -1,5 +1,4 @@
 import { FileDrop } from '../components/FileDrop';
-import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -49,12 +48,7 @@ export function VersionEntry({
           </p>
         )}
         <p className="lib-sub" title={`SHA-256 ${version.sha256}`}>
-          {date(version.at)} ·{' '}
-          {version.by && (
-            <>
-              <Person name={version.by} id={version.byId} /> ·{' '}
-            </>
-          )}
+          {date(version.at)} · {version.by && <>{version.by} · </>}
           {version.name} · {bytes(version.size)}
         </p>
         {version.removedAt ? (
@@ -157,7 +151,7 @@ export function VersionsDialog({
     }
   }
   return (
-    <Modal titleId="lib-versions-title" onClose={close} busy={busy} className="lib-versions-modal">
+    <Modal full titleId="lib-versions-title" onClose={close} busy={busy} className="lib-versions-modal">
       <Modal.Body>
         <h3 id="lib-versions-title">{i18n.t('Versions of {{name}}', { name: item.name })}</h3>
         <p className="dlg-hint">

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
-import { SettingsTabs } from '../components/SettingsTabs';
 import { can } from '../permissions';
 import { CLAIMS, allPrinters, effective } from '../../lib/permissions';
 import { roleLabels as labels } from './PermissionsEditor';
@@ -83,8 +82,6 @@ export function UsersPage() {
     const user = users.find((entry) => entry.id === id);
     return (
       <>
-        <h2 className="page-h">{i18n.t('Settings')}</h2>
-        <SettingsTabs current="users" />
         {user ? (
           <UserEditPage
             key={user.id}
@@ -109,8 +106,6 @@ export function UsersPage() {
   }
   return (
     <>
-      <h2 className="page-h">{i18n.t('Settings')}</h2>
-      <SettingsTabs current="users" />
       {notice && <p role="status">{notice}</p>}
       {error && (
         <p className="err" role="alert">
@@ -183,37 +178,39 @@ export function UsersPage() {
         </Panel>
       )}
       <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{i18n.t('User')}</th>
-              <th>{i18n.t('Permissions')}</th>
-              <th>{i18n.t('Partner')}</th>
-              <th>{i18n.t('Created')}</th>
-              <th>{i18n.t('Last sign-in')}</th>
-              <th></th>
+        <table className="table card-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{i18n.t('User')}</th>
+              <th role="columnheader">{i18n.t('Permissions')}</th>
+              <th role="columnheader">{i18n.t('Partner')}</th>
+              <th role="columnheader">{i18n.t('Created')}</th>
+              <th role="columnheader">{i18n.t('Last sign-in')}</th>
+              <th role="columnheader"></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {users.map((u) => (
-              <tr key={u.id}>
-                <td className="strong">
+              <tr role="row" key={u.id}>
+                <td className="strong" role="cell">
                   <Person name={u.username} id={u.id} src={u.avatarUrl} />
                   {u.id === me.id && <span className="pill tag">{i18n.t('You')}</span>}
                 </td>
-                <td>
+                <td className="user-role" role="cell">
                   {i18n.t(labels[u.role])}
                   {u.customized && <span className="pill tag">{i18n.t('Custom')}</span>}
                   <span className="perm-hint">{summary(u)}</span>
                 </td>
-                <td>{u.partner ? i18n.t('Yes') : '—'}</td>
-                <td className="nowrap" title={when(u.createdAt)}>
+                <td role="cell" data-label={i18n.t('Partner')}>
+                  {u.partner ? i18n.t('Yes') : '—'}
+                </td>
+                <td className="nowrap" role="cell" data-label={i18n.t('Created')} title={when(u.createdAt)}>
                   {day(u.createdAt)}
                 </td>
-                <td className="nowrap" title={when(u.lastLoginAt)}>
+                <td className="nowrap" role="cell" data-label={i18n.t('Last sign-in')} title={when(u.lastLoginAt)}>
                   {day(u.lastLoginAt)}
                 </td>
-                <td className="actions">
+                <td className="actions" role="cell">
                   {!!userSections(me, u).length && (
                     <a
                       className="btn small"

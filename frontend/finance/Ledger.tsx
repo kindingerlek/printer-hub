@@ -155,7 +155,10 @@ export function Ledger({
                 {data.balances.map((b) => (
                   <div key={b.userId}>
                     <dt>
-                      <Person name={b.username} id={b.userId} /> · {b.count} {i18n.t('entries')}
+                      <Person name={b.username} id={b.userId} />
+                      <span>
+                        {b.count} {i18n.t('entries')}
+                      </span>
                     </dt>
                     <dd>
                       <StatementAmount debtCents={b.cents} />

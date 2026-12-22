@@ -6,7 +6,6 @@ import { can } from '../permissions';
 import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
-import { SettingsTabs } from '../components/SettingsTabs';
 
 interface Printer {
   id: string;
@@ -108,8 +107,6 @@ export function ProfilesPage() {
     ) : null;
   return (
     <>
-      <h2 className="page-h">{i18n.t('Settings')}</h2>
-      <SettingsTabs current="profiles" />
       <Panel>
         <Panel.Header>
           <Panel.Title>{i18n.t('Imported slicer profiles')}</Panel.Title>

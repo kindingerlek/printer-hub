@@ -2,7 +2,6 @@ import { Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { SettingsTabs } from '../components/SettingsTabs';
 
 interface Storage {
   printFiles: { count: number; bytes: number };
@@ -57,8 +56,6 @@ export function StoragePage() {
     : [];
   return (
     <>
-      <h2 className="page-h">{i18n.t('Settings')}</h2>
-      <SettingsTabs current="storage" />
       {error && (
         <p className="err" role="alert">
           {error}
@@ -66,7 +63,7 @@ export function StoragePage() {
       )}
       {disk && storage && (
         <div>
-          <div className="tiles disk-tiles">
+          <div className="tiles tiles-strip disk-tiles">
             {[
               [i18n.t('In use'), used],
               [i18n.t('Free'), disk.free],
@@ -116,7 +113,7 @@ export function StoragePage() {
         </div>
       )}
       <div className="table-wrap">
-        <table className="table">
+        <table className="table storage-table">
           <thead>
             <tr>
               <th>{i18n.t('What')}</th>
@@ -137,7 +134,7 @@ export function StoragePage() {
       </div>
       {!!storage?.users?.length && (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table storage-table">
             <thead>
               <tr>
                 <th>{i18n.t('Library by user')}</th>

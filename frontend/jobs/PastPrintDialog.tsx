@@ -21,7 +21,7 @@ export function PastPrintDialog({
     [error, setError] = useState('');
   const known = [...new Map(jobs.map((job) => [job.item.toLowerCase(), job.item])).values()];
   return (
-    <Modal titleId="past-title" onClose={close} busy={busy}>
+    <Modal full titleId="past-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
         <h3 id="past-title">{i18n.t('Add past prints')}</h3>
         <p className="dlg-hint">

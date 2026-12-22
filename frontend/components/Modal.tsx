@@ -8,13 +8,23 @@ type ModalProps = {
   busy?: boolean;
   className?: string;
   closeOnBackdrop?: boolean;
+  // Takes the whole screen on a phone, for long forms. Others are a sheet at the bottom.
+  full?: boolean;
 };
 
 export function isOutsideDialog(rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>, x: number, y: number) {
   return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
 }
 
-function ModalRoot({ children, titleId, onClose, busy = false, className = '', closeOnBackdrop = false }: ModalProps) {
+function ModalRoot({
+  children,
+  titleId,
+  onClose,
+  busy = false,
+  className = '',
+  closeOnBackdrop = false,
+  full = false,
+}: ModalProps) {
   const dialog = useRef<HTMLDialogElement>(null),
     startedOutside = useRef(false);
   useEffect(() => {
@@ -27,7 +37,7 @@ function ModalRoot({ children, titleId, onClose, busy = false, className = '', c
   return (
     <dialog
       ref={dialog}
-      className={className}
+      className={['modal', full && 'modal-full', className].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
       onPointerDown={(event) => {
         startedOutside.current =

@@ -126,7 +126,9 @@ export function Thumbnail({ item, notify }: { item: RequestItem; notify: (messag
     <button
       type="button"
       className="request-thumb"
-      aria-label={i18n.t('Open 3D preview of {{file}}', { file: item.fileName })}
+      aria-label={
+        supported || gcode ? i18n.t('Open 3D preview of {{file}}', { file: item.fileName }) : i18n.t('No preview')
+      }
       title={supported || (gcode && src) ? i18n.t('Preview') : i18n.t('3D preview is not available for this file')}
       disabled={!supported && !gcode}
       onClick={(event) => {
@@ -145,7 +147,13 @@ export function Thumbnail({ item, notify }: { item: RequestItem; notify: (messag
         );
       }}
     >
-      {src ? <img src={src} alt="" onError={() => setSrc('')} /> : i18n.t('No preview')}
+      {src ? (
+        <img src={src} alt="" onError={() => setSrc('')} />
+      ) : (
+        <svg className="request-thumb-empty" viewBox="0 0 24 24" role="img" aria-label={i18n.t('No preview')}>
+          <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -205,7 +213,7 @@ export function RequestCard({
       onClick={(event) => {
         if (
           (event.target as HTMLElement).closest(
-            'button, a, input, select, textarea, label, summary, .request-details-content'
+            'button, a, input, select, textarea, label, summary, .request-details-content, .request-review-actions'
           )
         )
           return;
@@ -237,17 +245,20 @@ export function RequestCard({
             <span className="request-print-meta">
               {item.estimate && (
                 <span>
-                  {i18n.t('Estimated time')}: <strong>{item.estimate}</strong>
+                  <span className="request-meta-label">{i18n.t('Estimated time')}: </span>
+                  <strong>{item.estimate}</strong>
                 </span>
               )}
               {item.material && (
                 <span>
-                  {i18n.t('Material')}: <strong>{item.material}</strong>
+                  <span className="request-meta-label">{i18n.t('Material')}: </span>
+                  <strong>{item.material}</strong>
                 </span>
               )}
               {item.grams != null && (
                 <span>
-                  {i18n.t('Estimated filament')}: <strong>{Number(item.grams.toFixed(2))} g</strong>
+                  <span className="request-meta-label">{i18n.t('Estimated filament')}: </span>
+                  <strong>{Number(item.grams.toFixed(2))} g</strong>
                 </span>
               )}
             </span>
@@ -255,7 +266,7 @@ export function RequestCard({
           {item.notes && <span className="request-notes">{item.notes}</span>}
         </button>
         {(canReview || canOwnerQueue) && (
-          <div className="request-review-actions" aria-label={i18n.t('Review actions')}>
+          <div className="request-review-actions" role="group" aria-label={i18n.t('Review actions')}>
             {canQueue && (canReview || canOwnerQueue) && (
               <button
                 type="button"
@@ -272,6 +283,9 @@ export function RequestCard({
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 4v16M4 12h16" />
                 </svg>
+                <span className="request-review-label">
+                  {i18n.t(canReview ? 'Approve and queue' : 'Add to print queue')}
+                </span>
               </button>
             )}
             {canReview && (
@@ -286,6 +300,7 @@ export function RequestCard({
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="m5 12 4.5 4.5L19 7" />
                 </svg>
+                <span className="request-review-label">{i18n.t('Approve')}</span>
               </button>
             )}
             {canReview && (
@@ -304,6 +319,7 @@ export function RequestCard({
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M6 6l12 12M18 6 6 18" />
                 </svg>
+                <span className="request-review-label">{i18n.t('Reject')}</span>
               </button>
             )}
           </div>

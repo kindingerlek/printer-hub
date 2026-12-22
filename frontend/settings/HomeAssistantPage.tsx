@@ -6,7 +6,6 @@ import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
 import { Panel } from '../components/Panel';
 import { HomeActionsPanel } from './HomeActionsForm';
-import { SettingsTabs } from '../components/SettingsTabs';
 
 type Settings = {
   enabled: boolean;
@@ -256,8 +255,6 @@ export function HomeAssistantPage() {
   }, []);
   return (
     <>
-      <h2 className="page-h">{i18n.t('Settings')}</h2>
-      <SettingsTabs current="home-assistant" />
       {error && (
         <p className="err" role="alert">
           {error}

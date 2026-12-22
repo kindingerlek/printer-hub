@@ -49,6 +49,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
     active = useRef<Drag | null>(null),
     pointerStart = useRef({ x: 0, y: 0 }),
     previousRects = useRef(new Map<string, DOMRect>()),
+    refocus = useRef<{ id: string; step: -1 | 1 } | null>(null),
     scrollFrame = useRef<number | null>(null),
     [drag, setDrag] = useState<Drag | null>(null),
     [announcement, setAnnouncement] = useState('');
@@ -68,7 +69,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       event.preventDefault();
       updateDrag(null);
       onDragStateChange?.(false, false);
-      setAnnouncement('Reordering cancelled.');
+      setAnnouncement(i18n.t('Reordering cancelled.'));
     };
     window.addEventListener('keydown', cancelPointerDrag);
     return () => window.removeEventListener('keydown', cancelPointerDrag);
@@ -92,6 +93,17 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       }
     previousRects.current.clear();
   }, [items]);
+  // Reordering the DOM, or a button becoming disabled at an end, drops focus; keep it on the moved item until saved.
+  useLayoutEffect(() => {
+    const value = refocus.current;
+    if (!value) return;
+    if (!pendingId) refocus.current = null;
+    const row = rows.current.get(value.id),
+      focused = document.activeElement;
+    if (!row || (focused && focused !== document.body && !row.contains(focused))) return;
+    const button = (step: number) => row.querySelector<HTMLButtonElement>(`[data-step="${step}"]:not(:disabled)`);
+    (button(value.step) || button(-value.step))?.focus();
+  }, [items, pendingId]);
   function start(item: QueueItem, index: number, pointerId: number | null, x = 0, y = 0) {
     if (!item.id || disabled || active.current) return false;
     const element = rows.current.get(item.id),
@@ -159,15 +171,21 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
     updateDrag(null);
     if (!value.started || value.source === value.target) {
       onDragStateChange?.(false, false);
-      setAnnouncement('Reordering cancelled.');
+      setAnnouncement(i18n.t('Reordering cancelled.'));
       return;
     }
-    capturePositions();
-    setAnnouncement(
-      i18n.t('Moved {{name}} to position {{position}}. Saving.', { name: value.label, position: value.target + 1 })
-    );
-    onDrop(value.id, value.target);
+    drop(value.id, value.label, value.target);
     onDragStateChange?.(false, true);
+  }
+  function drop(id: string, name: string, target: number) {
+    capturePositions();
+    setAnnouncement(i18n.t('Moved {{name}} to position {{position}}. Saving.', { name, position: target + 1 }));
+    onDrop(id, target);
+  }
+  function step(item: QueueItem, index: number, by: -1 | 1) {
+    if (!item.id || disabled || active.current) return;
+    refocus.current = { id: item.id, step: by };
+    drop(item.id, item.title || i18n.t('request'), index + by);
   }
   function handleKey(event: KeyboardEvent<HTMLButtonElement>, item: QueueItem, index: number) {
     const value = active.current;
@@ -183,7 +201,7 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       event.preventDefault();
       updateDrag(null);
       onDragStateChange?.(false, false);
-      setAnnouncement('Reordering cancelled.');
+      setAnnouncement(i18n.t('Reordering cancelled.'));
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const target = Math.min(items.length - 1, Math.max(0, value.target + (event.key === 'ArrowUp' ? -1 : 1)));
@@ -281,9 +299,16 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                 <span className="queue-position">{index + 1}</span>
                 {item.request && <Thumbnail item={item.request} notify={notify || (() => {})} />}
                 <span className="queue-title">
-                  {item.title || i18n.t('Another member’s request')}
-                  {item.mine && ' (yours)'}
-                  <Person name={item.ownerName || item.request?.ownerName} id={item.ownerId || item.request?.ownerId} />
+                  <span className="queue-heading">
+                    <span>
+                      {item.title || i18n.t('Another member’s request')}
+                      {item.mine && ` ${i18n.t('(yours)')}`}
+                    </span>
+                    <Person
+                      name={item.ownerName || item.request?.ownerName}
+                      id={item.ownerId || item.request?.ownerId}
+                    />
+                  </span>
                   {item.request && (
                     <span className="queue-details">
                       <span>{item.request.fileName}</span>
@@ -294,13 +319,42 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
                         </span>
                       )}
                       <span>
-                        {i18n.t('Estimated time')}: {item.request.estimate || i18n.t('Not available')} ·{' '}
-                        {i18n.t('Material')}: {item.request.material || i18n.t('Not available')}
+                        <span className={item.request.estimate ? 'request-meta-label' : undefined}>
+                          {i18n.t('Estimated time')}:{' '}
+                        </span>
+                        {item.request.estimate || i18n.t('Not available')} ·{' '}
+                        <span className={item.request.material ? 'request-meta-label' : undefined}>
+                          {i18n.t('Material')}:{' '}
+                        </span>
+                        {item.request.material || i18n.t('Not available')}
                         {item.request.grams != null && ` · ${Number(item.request.grams.toFixed(2))} g`}
                       </span>
                     </span>
                   )}
                 </span>
+                {canReorder && items.length > 1 && (
+                  <span className="queue-moves">
+                    {([-1, 1] as const).map((by) => (
+                      <button
+                        key={by}
+                        type="button"
+                        className="queue-move"
+                        data-step={by}
+                        disabled={!item.id || !items[index + by]}
+                        aria-disabled={disabled || undefined}
+                        aria-label={i18n.t(by < 0 ? 'Move {{name}} up' : 'Move {{name}} down', {
+                          name: item.title || i18n.t('request'),
+                        })}
+                        title={i18n.t(by < 0 ? 'Move up' : 'Move down')}
+                        onClick={() => step(item, index, by)}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d={by < 0 ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+                        </svg>
+                      </button>
+                    ))}
+                  </span>
+                )}
                 {isPending && <span className="queue-saving">{i18n.t('Saving…')}</span>}
               </li>
             );
@@ -312,9 +366,12 @@ export function ApprovedQueue({ items, canReorder, pendingId, disabled, onDrop, 
       )}
       {canReorder && items.length > 1 && (
         <p id="queue-reorder-instructions" className="queue-instructions">
-          {i18n.t(
-            'Drag the handle to reorder. With a keyboard, press Space, use the arrow keys, then press Enter to drop or Escape to cancel.'
-          )}
+          <span className="queue-hint-mouse">
+            {i18n.t(
+              'Drag the handle to reorder. With a keyboard, press Space, use the arrow keys, then press Enter to drop or Escape to cancel.'
+            )}
+          </span>
+          <span className="queue-hint-touch">{i18n.t('Drag the handle or use the arrows to reorder.')}</span>
         </p>
       )}
       <span className="visually-hidden" role="status" aria-live="polite">

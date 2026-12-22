@@ -183,7 +183,7 @@ export function ActivityTable({
   return (
     <>
       <div className="table-wrap">
-        <table className={`table finance-table${general ? ' general' : ''}`}>
+        <table className={`table finance-table${general ? ' general' : ''}`} role="table">
           <colgroup>
             <col style={{ width: 190 }} />
             {general && <col style={{ width: '18%' }} />}
@@ -191,16 +191,18 @@ export function ActivityTable({
             <col />
             <col style={{ width: 130 }} />
           </colgroup>
-          <thead>
-            <tr>
-              <th>{heading(i18n.t('Date'), 'createdAt')}</th>
-              {general && <th>{heading(i18n.t('Partner'), 'userId', false)}</th>}
-              <th>{heading(i18n.t('Source'), 'kind', true)}</th>
-              <th>{heading(i18n.t('Description'), 'description')}</th>
-              <th className="num">{heading(i18n.t('Amount'), 'cents')}</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{heading(i18n.t('Date'), 'createdAt')}</th>
+              {general && <th role="columnheader">{heading(i18n.t('Partner'), 'userId', false)}</th>}
+              <th role="columnheader">{heading(i18n.t('Source'), 'kind', true)}</th>
+              <th role="columnheader">{heading(i18n.t('Description'), 'description')}</th>
+              <th className="num" role="columnheader">
+                {heading(i18n.t('Amount'), 'cents')}
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visible.map((row) => {
               const id = row.userId + ':' + row.id;
               const open = expanded === id;
@@ -209,13 +211,14 @@ export function ActivityTable({
                 <Fragment key={id}>
                   <tr
                     className={`finance-entry-row${row.detail ? ' finance-expandable' : ''}`}
+                    role="row"
                     onClick={row.detail ? toggle : undefined}
                   >
-                    <td className="finance-date" data-label={i18n.t('Date')}>
+                    <td className="finance-date" role="cell" data-label={i18n.t('Date')}>
                       {new Date(row.createdAt).toLocaleString(i18n.language)}
                     </td>
                     {general && (
-                      <td data-label={i18n.t('Partner')}>
+                      <td className="finance-people" role="cell" data-label={i18n.t('Partner')}>
                         {row.partnerNames?.length ? (
                           row.partnerNames.map((name, i) => (
                             <Person key={i} name={name} id={row.partnerIds?.split(',')[i] || row.userId} />
@@ -225,8 +228,10 @@ export function ActivityTable({
                         )}
                       </td>
                     )}
-                    <td data-label={i18n.t('Source')}>{sourceLabel(row.kind)}</td>
-                    <td className="finance-description" data-label={i18n.t('Description')}>
+                    <td className="finance-source" role="cell" data-label={i18n.t('Source')}>
+                      {sourceLabel(row.kind)}
+                    </td>
+                    <td className="finance-description" role="cell" data-label={i18n.t('Description')}>
                       {row.detail ? (
                         <button type="button" className="finance-toggle" aria-expanded={open}>
                           {row.description}
@@ -238,13 +243,13 @@ export function ActivityTable({
                         </>
                       )}
                     </td>
-                    <td data-label={i18n.t('Amount')} className="num finance-amount">
+                    <td role="cell" data-label={i18n.t('Amount')} className="num finance-amount">
                       {row.kind === 'advance' ? '—' : <StatementAmount debtCents={row.cents} />}
                     </td>
                   </tr>
                   {open && row.detail && (
-                    <tr>
-                      <td className="finance-detail" colSpan={general ? 5 : 4}>
+                    <tr role="row">
+                      <td className="finance-detail" role="cell" colSpan={general ? 5 : 4}>
                         <EntryDetails row={row} />
                       </td>
                     </tr>
@@ -278,8 +283,7 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'payment' && (
             <>
               <p>
-                {i18n.t('Paid by')} <Person name={row.username} id={row.userId} /> · {i18n.t('Paid to')}{' '}
-                {d.recipient ? <Person name={d.recipient} id={d.recipientId} /> : i18n.t('Unknown')}
+                {i18n.t('Paid by')} {row.username} · {i18n.t('Paid to')} {d.recipient || i18n.t('Unknown')}
               </p>
               {d.number != null && (
                 <p>
@@ -297,7 +301,7 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'reversal' && (
             <>
               <p>
-                {i18n.t('Partner')} · <Person name={row.username} id={row.userId} />
+                {i18n.t('Partner')} · {row.username}
               </p>
               <p>
                 {i18n.t('Original entry')} · {d.description} · <StatementAmount debtCents={d.cents} /> ·{' '}
@@ -309,8 +313,7 @@ export function EntryDetails({ row }: { row: Entry }) {
           {d.type === 'filament' && (
             <>
               <p>
-                {i18n.t('Consumer')} · <Person name={row.username} id={row.userId} /> · {i18n.t('Reserve owner')} ·{' '}
-                <Person name={d.owner} id={d.ownerId} />
+                {i18n.t('Consumer')} · {row.username} · {i18n.t('Reserve owner')} · {d.owner}
               </p>
               <p>
                 {i18n.t('Spool')} #{d.spool} · {(d.mg / 1000).toLocaleString(i18n.language)} g · {i18n.t('Print job')} ·{' '}
@@ -324,7 +327,7 @@ export function EntryDetails({ row }: { row: Entry }) {
             </>
           )}
           <p>
-            {i18n.t('Recorded by')} <Person name={d.actor} id={d.actorId} /> · {timestamp(row.createdAt)}
+            {i18n.t('Recorded by')} {d.actor} · {timestamp(row.createdAt)}
           </p>
         </>
       )}

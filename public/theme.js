@@ -2,17 +2,20 @@
 // browser only: a phone and a wall tablet can look different.
 (() => {
   const KEY = 'theme';
+  // `bar` colors the browser's own bars like the header (--surface): light, then dark.
   const LIST = [
-    { id: '', name: 'Match device', colors: ['#f6f5f1', '#121212', '#5cb8b2'] },
-    { id: 'graphite', name: 'Graphite', colors: ['#121212', '#262626', '#5cb8b2'] },
-    { id: 'paper', name: 'Paper', colors: ['#f6f5f1', '#fffefb', '#1f4fd8'] },
-    { id: 'blueprint', name: 'Blueprint', colors: ['#0e2a47', '#18406b', '#ffd23f'] },
-    { id: 'terminal', name: 'Terminal', colors: ['#0a0d0a', '#182218', '#4ade80'] },
-    { id: 'original', name: 'Original', colors: ['#0f1114', '#21252c', '#e8893d'] },
+    { id: '', name: 'Match device', colors: ['#f6f5f1', '#121212', '#5cb8b2'], bar: ['#fffefb', '#1a1a1a'] },
+    { id: 'graphite', name: 'Graphite', colors: ['#121212', '#262626', '#5cb8b2'], bar: ['#1a1a1a', '#1a1a1a'] },
+    { id: 'paper', name: 'Paper', colors: ['#f6f5f1', '#fffefb', '#1f4fd8'], bar: ['#fffefb', '#fffefb'] },
+    { id: 'blueprint', name: 'Blueprint', colors: ['#0e2a47', '#18406b', '#ffd23f'], bar: ['#123356', '#123356'] },
+    { id: 'terminal', name: 'Terminal', colors: ['#0a0d0a', '#182218', '#4ade80'], bar: ['#0f140f', '#0f140f'] },
+    { id: 'original', name: 'Original', colors: ['#0f1114', '#21252c', '#e8893d'], bar: ['#ffffff', '#181b20'] },
   ];
   const apply = (id) => {
     if (id) document.documentElement.dataset.theme = id;
     else delete document.documentElement.dataset.theme;
+    const { bar } = LIST.find((t) => t.id === id) || LIST[0];
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta, i) => { meta.content = bar[i]; });
   };
   const get = () => {
     try { const id = localStorage.getItem(KEY) || ''; return LIST.some((t) => t.id === id) ? id : ''; } catch { return ''; }

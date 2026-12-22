@@ -49,7 +49,7 @@ export function LibraryRequestDialog({
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   return (
-    <Modal titleId="lib-request-title" onClose={close} busy={busy}>
+    <Modal full titleId="lib-request-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
         <h3 id="lib-request-title">{i18n.t('Request print')}</h3>
         <p className="dlg-hint">
