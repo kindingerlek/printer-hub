@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
 import { degree } from './types';
@@ -191,6 +192,7 @@ function Speed({ printer, disabled, send }: { printer: ControlPrinter; disabled:
       <span className="ctl-row-label">{i18n.t('Print speed')}</span>
       {speed.kind === 'mode' ? (
         <div className="seg" role="radiogroup" aria-label={i18n.t('Print speed mode')}>
+          <SlidingThumb />
           {speed.options?.map((option) => (
             <button
               key={option.value}

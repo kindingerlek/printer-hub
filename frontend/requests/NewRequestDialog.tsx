@@ -61,7 +61,9 @@ export function NewRequestDialog({
             {i18n.t('Notes')}{' '}
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
-          {!libraryId && <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />}
+          {!libraryId && (
+            <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} touchHint="" />
+          )}
           <LibraryPick
             value={libraryId}
             change={(id) => {
@@ -83,7 +85,7 @@ export function NewRequestDialog({
   );
   if (page) return form;
   return (
-    <Modal titleId="new-request-title" onClose={close} busy={busy} className="wide request-create-dialog">
+    <Modal full titleId="new-request-title" onClose={close} busy={busy} className="wide request-create-dialog">
       <Modal.Body className="form request-create-content">
         <Modal.Header className="request-create-header">
           <h3 id="new-request-title">{i18n.t('New request')}</h3>
@@ -123,7 +125,9 @@ export function NewRequestDialog({
             {i18n.t('Notes')}{' '}
             <textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
-          {!libraryId && <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} />}
+          {!libraryId && (
+            <FileDrop resetKey={resetKey} onChange={setFile} hint={i18n.t('Choose one file')} touchHint="" />
+          )}
           <LibraryPick
             value={libraryId}
             change={(id) => {

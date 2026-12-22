@@ -289,7 +289,8 @@ are saved in `data/jobs.json`.
 - **All prints** lists every job. **By item** adds them up per model: which
   printers made it, items, plates, print hours and failures. Click an item to
   see its prints. Both follow the filters for period (today, 7 days, 30 days,
-  month, year), printer, and the search box.
+  month, year), printer, and the search box. On phones and tablets these, and
+  the two buttons below, open from the side with **Filters**.
 - **Reprint** starts the same file on the same printer. The button is
   enabled when that printer is idle.
 - **Add past prints…** back-fills prints made before the hub was logging

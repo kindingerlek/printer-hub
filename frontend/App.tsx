@@ -26,6 +26,7 @@ import { can, canOpen, firstView } from './permissions';
 import type { User } from './types';
 import { Avatar } from './components/Avatar';
 import { MenuBar } from './components/MenuBar';
+import { SettingsTabs, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
 
@@ -71,34 +72,44 @@ const currentView = () => {
   }
   return views.includes(root) ? root : 'printers';
 };
-export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
+function useHubDetails(state: ChromeState) {
   const { t } = useTranslation();
   const date = state.hub?.released
-    ? new Date(`${state.hub.released}T12:00:00`).toLocaleDateString([], { dateStyle: 'medium' })
+    ? new Date(`${state.hub.released}T12:00:00`).toLocaleDateString(i18n.language, { dateStyle: 'medium' })
     : '';
-  const short = state.hub?.version.replace(/\.0$/, ''),
-    slicer = state.slicer;
-  const versionTitle = state.hub
-    ? [
-        `Printer Hub ${state.hub.version}`,
-        date && t('released {{date}}', { date }),
-        slicer &&
-          (!slicer.available
-            ? t('Slicer: not reachable')
-            : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
-                version: slicer.version || '?',
-                support: t(slicer.step ? 'supported' : 'not supported (old slicer image)'),
-              })),
-      ]
-        .filter(Boolean)
-        .join('\n')
-    : '';
+  const slicer = !state.slicer
+    ? ''
+    : !state.slicer.available
+      ? t('Slicer: not reachable')
+      : t('Slicer: OrcaSlicer {{version}}, STEP files {{support}}', {
+          version: state.slicer.version || '?',
+          support: t(state.slicer.step ? 'supported' : 'not supported (old slicer image)'),
+        });
   const roleLabels: Record<string, string> = {
     admin: 'Admin',
     operator: 'Operator',
     member: 'Member',
     viewer: 'Viewer',
   };
+  const role = state.user?.role === 'operator' ? '' : t(roleLabels[state.user?.role || ''] || '');
+  return { date, slicer, role };
+}
+// On phones and tablets: what the header has no room for, in a line at the bottom of the screen.
+export function StatusLine({ state, summary }: { state: ChromeState; summary: string }) {
+  const { date, slicer, role } = useHubDetails(state);
+  if (!state.user) return null;
+  return (
+    <footer className="status-line">
+      {[summary, state.user.username, role, state.hub && `v${state.hub.version}`, date, slicer]
+        .filter(Boolean)
+        .join(' · ')}
+    </footer>
+  );
+}
+export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
+  const { t } = useTranslation();
+  const { date, slicer, role } = useHubDetails(state);
+  const short = state.hub?.version.replace(/\.0$/, '');
   const settings = settingsViews.find((id) => canOpen(state.user, id));
   return (
     <header className="topbar">
@@ -106,7 +117,16 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
         <span className="logo" aria-hidden="true" />
         <div className="brand-text">
           <h1>Printer Hub</h1>
-          <span className="version" title={versionTitle}>
+          <span
+            className="version"
+            title={
+              state.hub
+                ? [`Printer Hub ${state.hub.version}`, date && t('released {{date}}', { date }), slicer]
+                    .filter(Boolean)
+                    .join('\n')
+                : undefined
+            }
+          >
             {short && `v${short}${date ? ` · ${date}` : ''}`}
           </span>
         </div>
@@ -117,27 +137,77 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
           canOpen(state.user, 'printers') && {
             id: 'production',
             label: t('Production'),
+            icon: <path d="M4 20h16M6 20V4h12v16M6 8h12M12 8v3m-1.5 0h3M9 20v-4h6v4" />,
             href: '#printers',
             current: ['printers', 'control'].includes(view),
           },
           canOpen(state.user, 'library') && {
             id: 'library',
             label: t('Library'),
+            icon: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
             href: '#library',
             current: view === 'library',
           },
           {
             id: 'management',
             label: t('Management'),
+            icon: <path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" />,
             items: [
-              { id: 'request-new', label: t('New request'), current: view === 'request-new' },
-              { id: 'queue', label: t('Print queue'), current: view === 'queue' },
-              { id: 'requests', label: t('Request review'), current: view === 'requests' || view === 'request' },
-              { id: 'jobs', label: t('Job log'), current: view === 'jobs' },
-              { id: 'timelapses', label: t('Timelapses'), current: view === 'timelapses' },
-              { id: 'spools', label: t('Spools'), current: view === 'spools' },
-              { id: 'maintenance', label: t('Maintenance'), current: view === 'maintenance' },
-              { id: 'statement', label: t('Statement'), current: view === 'statement' },
+              {
+                id: 'request-new',
+                label: t('New request'),
+                icon: <path d="M12 5v14M5 12h14" />,
+                current: view === 'request-new',
+              },
+              {
+                id: 'queue',
+                label: t('Print queue'),
+                icon: <path d="M4 6h11M4 12h11M4 18h7M19 5v13m-3-3l3 3 3-3" />,
+                current: view === 'queue',
+              },
+              {
+                id: 'requests',
+                label: t('Request review'),
+                icon: <path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 13.5l2 2 4-4" />,
+                current: view === 'requests' || view === 'request',
+              },
+              {
+                id: 'jobs',
+                label: t('Job log'),
+                icon: <path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2" />,
+                current: view === 'jobs',
+              },
+              {
+                id: 'timelapses',
+                label: t('Timelapses'),
+                icon: <path d="M4 6h11v12H4zM15 10.5l5-3v9l-5-3" />,
+                current: view === 'timelapses',
+              },
+              {
+                id: 'spools',
+                label: t('Spools'),
+                icon: (
+                  <>
+                    <circle cx="12" cy="12" r="8" />
+                    <circle cx="12" cy="12" r="2.5" />
+                  </>
+                ),
+                current: view === 'spools',
+              },
+              {
+                id: 'maintenance',
+                label: t('Maintenance'),
+                icon: (
+                  <path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7 1.5 1.5L21 7a4 4 0 0 1-5.5 5L8 19.5 4.5 16 12 8.5a4 4 0 0 1 2.5-2z" />
+                ),
+                current: view === 'maintenance',
+              },
+              {
+                id: 'statement',
+                label: t('Statement'),
+                icon: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />,
+                current: view === 'statement',
+              },
             ].filter(({ id }) => canOpen(state.user, id)),
           },
           ...(settings
@@ -145,6 +215,13 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
                 {
                   id: 'settings',
                   label: t('Settings'),
+                  icon: (
+                    <>
+                      <path d="M4 7h9m4 0h3M4 17h3m4 0h9" />
+                      <circle cx="15" cy="7" r="2" />
+                      <circle cx="9" cy="17" r="2" />
+                    </>
+                  ),
                   href: `#${settings}`,
                   current: settingsViews.includes(view),
                 },
@@ -160,9 +237,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
       <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
         {state.user && <Avatar id={state.user.id} name={state.user.username} src={state.user.avatarUrl} />}
         <span className="me-name">{state.user?.username}</span>
-        <span className="me-role">
-          {state.user?.role === 'operator' ? '' : t(roleLabels[state.user?.role || ''] || '')}
-        </span>
+        <span className="me-role">{role}</span>
       </a>
     </header>
   );
@@ -205,7 +280,7 @@ export function App() {
     };
   }, []);
   useEffect(followPushes, []);
-  // The header stays on top and wraps on small screens; pinned titles go below it.
+  // Pinned titles go below the header, whose height depends on the screen.
   useEffect(() => {
     const header = document.querySelector<HTMLElement>('.topbar');
     if (!header) return;
@@ -244,6 +319,7 @@ export function App() {
   return (
     <>
       <Header view={view} state={chrome} summary={summary} />
+      <StatusLine state={chrome} summary={summary} />
       {!!chrome.user && !canOpen(chrome.user, view) && (
         <section className="view page narrow">
           <h2 className="page-h">{i18n.t('No access to this page')}</h2>
@@ -289,20 +365,21 @@ export function App() {
       <section className="view page" data-view="timelapses" hidden={!show('timelapses', true)}>
         <div id="fork-timelapses">{show('timelapses') && <TimelapsesPage />}</div>
       </section>
-      <section className="view page narrow" data-view="settings" hidden={!show('settings', true)}>
-        <div id="fork-settings">{show('settings') && <PrinterSettings />}</div>
-      </section>
-      <section className="view page narrow" data-view="storage" hidden={!show('storage', true)}>
-        <div id="fork-storage">{show('storage') && <StoragePage />}</div>
-      </section>
-      <section className="view page narrow" data-view="profiles" hidden={!show('profiles', true)}>
-        <div id="fork-profiles">{show('profiles') && <ProfilesPage />}</div>
-      </section>
-      <section className="view page narrow" data-view="home-assistant" hidden={!show('home-assistant', true)}>
-        {show('home-assistant') && <HomeAssistantPage />}
-      </section>
-      <section className="view page narrow" data-view="users" hidden={!show('users', true)}>
-        <div id="fork-users">{show('users') && <UsersPage />}</div>
+      {/* One heading for all of them, so changing tabs doesn't draw it again. */}
+      <section
+        className="view page narrow"
+        data-view="settings"
+        hidden={!settingsViews.some((name) => show(name, true))}
+      >
+        <h2 className="page-h">{i18n.t('Settings')}</h2>
+        <SettingsTabs current={view as SettingsView} />
+        <div className="settings-body" key={view}>
+          {show('settings') && <PrinterSettings />}
+          {show('storage') && <StoragePage />}
+          {show('profiles') && <ProfilesPage />}
+          {show('home-assistant') && <HomeAssistantPage />}
+          {show('users') && <UsersPage />}
+        </div>
       </section>
       <PrinterFilesDialogHost />
       <SharedDialogHost />

@@ -146,7 +146,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
   const capacity =
     roll?.capacityGrams && [1000, 750, 500, 250, 2000, 3000].includes(roll.capacityGrams) ? roll.capacityGrams : 1000;
   return (
-    <Modal titleId="roll-title" onClose={close} busy={busy} className="roll-dialog">
+    <Modal full titleId="roll-title" onClose={close} busy={busy} className="roll-dialog">
       <Modal.Body className="form">
         <h3 id="roll-title">{mode === 'new' ? i18n.t('New roll') : i18n.t('Adjust roll')}</h3>
         <p className="dlg-hint">

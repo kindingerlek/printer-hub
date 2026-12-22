@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { useState } from 'react';
 import { Button } from '../components/Button';
 import type { ControlPrinter, Send } from './types';
@@ -66,6 +67,7 @@ export function MotionPanel({ printer, send, readOnly }: { printer: ControlPrint
       <div className="panel-head">
         <h3 id="ctl-motion-h">{i18n.t('Move')}</h3>
         <div className="seg" role="radiogroup" aria-label={i18n.t('Step size')} id="ctl-step">
+          <SlidingThumb />
           {[0.1, 1, 10, 50].map((value) => (
             <button key={value} type="button" role="radio" aria-checked={step === value} onClick={() => setStep(value)}>
               {value}

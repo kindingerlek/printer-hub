@@ -43,6 +43,7 @@ interface Options {
   colors: Color[];
   slots: Slot[];
   options: { key: string; label: string; default: boolean }[];
+  unknownPrinter?: boolean;
 }
 interface Request {
   printerId: string;
@@ -428,6 +429,7 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
       onClose={() => (confirmation ? setConfirmation(null) : close())}
       busy={busy}
       className="print-dialog"
+      full
     >
       <Modal.Body>
         <h3 id="print-confirm-title">
@@ -714,6 +716,11 @@ function Dialog({ request, close }: { request: Request; close: () => void }) {
                   {i18n.t(option.label)}
                 </label>
               ))}
+              {options.unknownPrinter && (
+                <p className="map-note" role="note">
+                  {i18n.t('Target printer unknown, check before printing')}
+                </p>
+              )}
               <p className="dlg-hint">{i18n.t('Make sure the bed is clear before starting.')}</p>
             </>
           )}

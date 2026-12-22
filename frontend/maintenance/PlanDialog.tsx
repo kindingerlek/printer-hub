@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { api } from '../api';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
@@ -99,6 +100,7 @@ export function Recipients({
     <div className="recipients" role="group" aria-label={i18n.t('Who is reminded')}>
       <span className="form-label">{i18n.t('Who is reminded')}</span>
       <div className="seg wizard-choice">
+        <SlidingThumb />
         <button type="button" aria-pressed={!recipients} onClick={() => change(null)}>
           {i18n.t('Owners of the printer')}
         </button>
@@ -240,7 +242,7 @@ export function PlanDialog({
   }
 
   return (
-    <Modal className="wide" titleId="plan-title" onClose={close} busy={busy}>
+    <Modal full className="wide" titleId="plan-title" onClose={close} busy={busy}>
       <Modal.Body className="finance-dialog-content">
         <Modal.Header className="finance-dialog-head">
           <h3 id="plan-title">{i18n.t(plan ? 'Edit maintenance' : 'Schedule maintenance')}</h3>
@@ -326,6 +328,7 @@ export function PlanDialog({
               content: (
                 <>
                   <div className="seg wizard-choice" role="group" aria-label={i18n.t('Comes due')}>
+                    <SlidingThumb />
                     {triggers.map(([id, label]) => (
                       <button
                         key={id}

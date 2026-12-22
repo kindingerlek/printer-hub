@@ -475,3 +475,12 @@ export function renderSegmented(value: string) {
   const options = ['a', 'b', 'c'].map((id) => ({ id, label: id.toUpperCase() }));
   return renderToStaticMarkup(<SegmentedControl label="View" options={options} value={value} onChange={() => {}} />);
 }
+
+import { ControlTabs } from './control/ControlTabs';
+export function renderControlTabs(current: 'move' | 'files') {
+  const sections = [
+    { id: 'move' as const, label: 'Move' },
+    { id: 'files' as const, label: 'Files' },
+  ];
+  return renderToStaticMarkup(<ControlTabs sections={sections} current={current} onSelect={() => {}} />);
+}

@@ -1,5 +1,6 @@
 import { FileDrop } from '../components/FileDrop';
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { currentUser, may } from '../permissions';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
@@ -11,6 +12,8 @@ import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
 import { PowerControls } from '../printers/PowerControls';
 import { CameraPanel } from './CameraPanel';
+import { ControlTabs, sectionId, tabId, usePhone } from './ControlTabs';
+import type { ControlSection } from './ControlTabs';
 import { busyStatuses, duration } from './types';
 import type { ControlPrinter, Send, Spool } from './types';
 
@@ -31,10 +34,14 @@ function ControlView({
   printer,
   printers,
   spools,
+  section,
+  setSection,
 }: {
   printer: ControlPrinter;
   printers: ControlPrinter[];
   spools: Spool[];
+  section?: ControlSection;
+  setSection: (id: ControlSection) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     [progress, setProgress] = useState<UploadProgressState>(null),
@@ -112,69 +119,152 @@ function ControlView({
       setUploading(false);
     }
   };
+  const phone = usePhone();
+  // The same buttons and lock wherever they are drawn: with the status, or on a phone in a bar that stays in reach.
+  const printBar =
+    phone &&
+    printer.online &&
+    ((canControl && ['printing', 'heating', 'paused'].includes(status)) ||
+      (may('print:cancel') && ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status)));
+  const printActions = (
+    <>
+      {busy && printer.online && (canControl || may('print:cancel') || may('printers:heat') || canUpload) && (
+        <button
+          className="switch"
+          type="button"
+          role="switch"
+          aria-checked={unlocked}
+          onClick={() => setUnlocked((value) => !value)}
+        >
+          <span className="switch-track" aria-hidden="true" />
+          {i18n.t('Enable sensitive controls')}
+        </button>
+      )}
+      {canControl && printer.online && ['printing', 'heating'].includes(status) && (
+        <Button disabled={locked} onClick={() => void run('pause')}>
+          {i18n.t('Pause')}
+        </Button>
+      )}
+      {canControl && printer.online && status === 'paused' && (
+        <Button disabled={locked} variant="primary" onClick={() => void run('resume')}>
+          {i18n.t('Resume')}
+        </Button>
+      )}
+      {may('print:cancel') &&
+        printer.online &&
+        ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
+          <Button
+            variant="danger"
+            disabled={locked}
+            onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
+          >
+            {i18n.t('Cancel')}
+          </Button>
+        )}
+    </>
+  );
+  const notice = message && (
+    <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
+      {message}
+    </p>
+  );
+  const picker = (
+    <select
+      id="ctl-printer"
+      aria-label={phone ? i18n.t('Printer') : undefined}
+      value={printer.id}
+      onChange={(event) => {
+        location.hash = `#control/${encodeURIComponent(event.target.value)}`;
+      }}
+    >
+      {printers.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.name}
+        </option>
+      ))}
+    </select>
+  );
+  const files = (
+    <aside className="panel ctl-files">
+      {!phone && (
+        <label className="ctl-pick-label">
+          {i18n.t('Printer')} {picker}
+        </label>
+      )}
+      {canUpload && (
+        <>
+          <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
+            <SlidingThumb />
+            {(['upload', 'print'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                disabled={locked && mode === 'print'}
+                aria-checked={uploadMode === mode}
+                onClick={() => setUploadMode(mode)}
+              >
+                {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
+              </button>
+            ))}
+          </div>
+          <FileDrop
+            id="ctl-drop"
+            hint={i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}
+            accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
+            disabled={uploading || (locked && uploadMode === 'print')}
+            onChange={(file) => {
+              if (file) void upload(file);
+            }}
+          />
+          <UploadProgress id="ctl-progress" value={progress} />
+        </>
+      )}
+      {may('printers:files') && (
+        <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
+          {i18n.t('Browse printer files…')}
+        </Button>
+      )}
+      {may('library:view') && (
+        <a className="btn ghost" href="#library">
+          {i18n.t('Open library')}
+        </a>
+      )}
+    </aside>
+  );
+  const sections: { id: ControlSection; label: string }[] = [];
+  if (may('printers:move') && ctl.jog) sections.push({ id: 'move', label: i18n.t('Move') });
+  if (ctl.temps?.length || ctl.fans?.length || printer.speed || printer.temps?.chamber)
+    sections.push({ id: 'temperature', label: i18n.t('Temperature') });
+  if (may('spools:view')) sections.push({ id: 'filament', label: i18n.t('Filament') });
+  if (canUpload || may('printers:files') || may('library:view')) sections.push({ id: 'files', label: i18n.t('Files') });
+  const current = sections.some(({ id }) => id === section) ? section : sections[0]?.id;
+  // Every section stays mounted, so what was typed is still there after changing tabs.
+  const sectionProps = (id: ControlSection) => ({
+    className: 'ctl-section',
+    // Turning a tablet or phone keeps open the section in use.
+    onFocusCapture: () => setSection(id),
+    ...(phone && {
+      id: sectionId(id),
+      hidden: id !== current,
+      ...(sections.length > 1 && { role: 'tabpanel', 'aria-labelledby': tabId(id) }),
+    }),
+  });
   return (
-    <div ref={root} className="ctl-react" data-s={status}>
+    <div ref={root} className={`ctl-react${phone ? ' phone' : ''}`} data-s={status}>
       <div className="ctl-top">
-        <aside className="panel ctl-files">
-          <label className="ctl-pick-label">
-            {i18n.t('Printer')}{' '}
-            <select
-              id="ctl-printer"
-              value={printer.id}
-              onChange={(event) => {
-                location.hash = `#control/${encodeURIComponent(event.target.value)}`;
-              }}
-            >
-              {printers.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {canUpload && (
-            <>
-              <div className="seg seg-full" role="radiogroup" aria-label={i18n.t('Upload mode')}>
-                {(['upload', 'print'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    disabled={locked && mode === 'print'}
-                    aria-checked={uploadMode === mode}
-                    onClick={() => setUploadMode(mode)}
-                  >
-                    {mode === 'upload' ? i18n.t('Upload only') : i18n.t('Upload & print')}
-                  </button>
-                ))}
-              </div>
-              <FileDrop
-                id="ctl-drop"
-                hint={i18n.t('.gcode, .3mf, .bgcode, or a model to slice')}
-                accept=".gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf"
-                disabled={uploading || (locked && uploadMode === 'print')}
-                onChange={(file) => {
-                  if (file) void upload(file);
-                }}
-              />
-              <UploadProgress id="ctl-progress" value={progress} />
-            </>
-          )}
-          {may('printers:files') && (
-            <Button id="ctl-browse" onClick={() => window.PrinterDashboard.openFiles(printer.id)}>
-              {i18n.t('Browse printer files…')}
-            </Button>
-          )}
-          {may('library:view') && (
-            <a className="btn ghost" href="#library">
-              {i18n.t('Open library')}
-            </a>
-          )}
-        </aside>
+        {!phone && files}
         <CameraPanel printer={printer} />
         <aside className="panel ctl-status">
           <div className="head">
-            <h2 className="name">{printer.name}</h2>
+            {phone && printers.length > 1 ? (
+              <>
+                <h2 className="visually-hidden">{printer.name}</h2>
+                {picker}
+              </>
+            ) : (
+              <h2 className="name">{printer.name}</h2>
+            )}
             <span className="pill" data-s={status}>
               {i18n.t(labels[status] || status)}
             </span>
@@ -205,70 +295,42 @@ function ControlView({
               )}
             </div>
           </div>
-          <div className="bar">
-            <div className="fill" style={{ width: `${Math.min(100, job?.progress || 0)}%` }} />
-          </div>
-          <dl className="ctl-facts">
-            <div>
-              <dt>{i18n.t('Progress')}</dt>
-              <dd>{job ? `${(job.progress || 0).toFixed((job.progress || 0) % 1 ? 1 : 0)}%` : '—'}</dd>
-            </div>
-            <div>
-              <dt>{i18n.t('Layer')}</dt>
-              <dd>{job?.totalLayers ? `${job.layer} / ${job.totalLayers}` : '—'}</dd>
-            </div>
-            <div>
-              <dt>{i18n.t('Remaining')}</dt>
-              <dd>{remaining ? approximate + duration(remaining) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{i18n.t('Finishes')}</dt>
-              <dd>
-                {remaining
-                  ? approximate +
-                    new Date(Date.now() + remaining * 1000).toLocaleString(undefined, {
-                      weekday: 'short',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })
-                  : '—'}
-              </dd>
-            </div>
-          </dl>
+          {(!phone || job) && (
+            <>
+              <div className="bar">
+                <div className="fill" style={{ width: `${Math.min(100, job?.progress || 0)}%` }} />
+              </div>
+              <dl className="ctl-facts">
+                <div>
+                  <dt>{i18n.t('Progress')}</dt>
+                  <dd>{job ? `${(job.progress || 0).toFixed((job.progress || 0) % 1 ? 1 : 0)}%` : '—'}</dd>
+                </div>
+                <div>
+                  <dt>{i18n.t('Layer')}</dt>
+                  <dd>{job?.totalLayers ? `${job.layer} / ${job.totalLayers}` : '—'}</dd>
+                </div>
+                <div>
+                  <dt>{i18n.t('Remaining')}</dt>
+                  <dd>{remaining ? approximate + duration(remaining) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>{i18n.t('Finishes')}</dt>
+                  <dd>
+                    {remaining
+                      ? approximate +
+                        new Date(Date.now() + remaining * 1000).toLocaleString(undefined, {
+                          weekday: 'short',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })
+                      : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </>
+          )}
           <div className="actions" id="ctl-actions">
-            {busy && printer.online && (canControl || may('print:cancel') || may('printers:heat') || canUpload) && (
-              <button
-                className="switch"
-                type="button"
-                role="switch"
-                aria-checked={unlocked}
-                onClick={() => setUnlocked((value) => !value)}
-              >
-                <span className="switch-track" aria-hidden="true" />
-                {i18n.t('Enable sensitive controls')}
-              </button>
-            )}
-            {canControl && printer.online && ['printing', 'heating'].includes(status) && (
-              <Button disabled={locked} onClick={() => void run('pause')}>
-                {i18n.t('Pause')}
-              </Button>
-            )}
-            {canControl && printer.online && status === 'paused' && (
-              <Button disabled={locked} variant="primary" onClick={() => void run('resume')}>
-                {i18n.t('Resume')}
-              </Button>
-            )}
-            {may('print:cancel') &&
-              printer.online &&
-              ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(status) && (
-                <Button
-                  variant="danger"
-                  disabled={locked}
-                  onClick={() => window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel'))}
-                >
-                  {i18n.t('Cancel')}
-                </Button>
-              )}
+            {!printBar && printActions}
             {canControl && printer.online && status === 'completed' && (
               <Button
                 title={i18n.t('The plate is clear: mark the printer ready for the next print')}
@@ -312,31 +374,43 @@ function ControlView({
           </div>
           <PowerControls printer={printer} user={currentUser()} />
           {printer.error && <p className="err">{printer.error}</p>}
-          {message && (
-            <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
-              {message}
-            </p>
-          )}
+          {!printBar && notice}
         </aside>
       </div>
+      {phone && sections.length > 1 && <ControlTabs sections={sections} current={current} onSelect={setSection} />}
       <div className="ctl-bottom">
-        {may('printers:move') && <MotionPanel printer={printer} send={send} readOnly={false} />}
-        <ThermalPanel
-          printer={printer}
-          send={send}
-          readOnly={!may('printers:heat')}
-          locked={locked}
-          speedReadOnly={!canControl}
-        />
-        {may('spools:view') && (
-          <FilamentPanel
-            printer={printer}
-            spools={spools}
-            readOnly={!may('spools:manage')}
-            refresh={() => void run('slots')}
-          />
+        {may('printers:move') && (
+          <div {...sectionProps('move')}>
+            <MotionPanel printer={printer} send={send} readOnly={false} />
+          </div>
         )}
+        <div {...sectionProps('temperature')}>
+          <ThermalPanel
+            printer={printer}
+            send={send}
+            readOnly={!may('printers:heat')}
+            locked={locked}
+            speedReadOnly={!canControl}
+          />
+        </div>
+        {may('spools:view') && (
+          <div {...sectionProps('filament')}>
+            <FilamentPanel
+              printer={printer}
+              spools={spools}
+              readOnly={!may('spools:manage')}
+              refresh={() => void run('slots')}
+            />
+          </div>
+        )}
+        {phone && <div {...sectionProps('files')}>{files}</div>}
       </div>
+      {printBar && (
+        <div className="ctl-printbar" role="group" aria-label={i18n.t('Print controls')}>
+          {notice}
+          <div className="actions">{printActions}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -348,7 +422,10 @@ export function ControlPage() {
       return '';
     }
   };
+  // A link to a spool, as in notifications, needs its section open to show it.
+  const linkedSection = () => (location.hash.split('/')[2] === 'spool' ? 'filament' : undefined);
   const [id, setId] = useState(idFromHash),
+    [section, setSection] = useState<ControlSection | undefined>(linkedSection),
     [active, setActive] = useState(() => location.hash.startsWith('#control/')),
     [printers, setPrinters] = useState<ControlPrinter[]>(
       () => (window.PrinterDashboard?.list() as unknown as ControlPrinter[]) || []
@@ -358,6 +435,7 @@ export function ControlPage() {
     const route = () => {
       setActive(location.hash.startsWith('#control/'));
       setId(idFromHash());
+      setSection((open) => linkedSection() || open);
     };
     const update = (event: Event) => setPrinters((event as CustomEvent<ControlPrinter[]>).detail);
     const updateSpools = () => setSpools(window.ControlBridge.spools());
@@ -374,6 +452,13 @@ export function ControlPage() {
   }, []);
   const printer = printers.find((item) => item.id === id);
   return active && printer ? (
-    <ControlView key={printer.id} printer={printer} printers={printers} spools={spools} />
+    <ControlView
+      key={printer.id}
+      printer={printer}
+      printers={printers}
+      spools={spools}
+      section={section}
+      setSection={setSection}
+    />
   ) : null;
 }

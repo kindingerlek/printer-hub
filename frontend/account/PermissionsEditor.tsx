@@ -1,4 +1,3 @@
-import { Person } from '../components/Avatar';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import i18n from '../i18n';
@@ -172,7 +171,7 @@ export function ChangeHistory({ changes, printers }: { changes: Change[]; printe
       <ol className="perm-history">
         {changes.map((entry) => (
           <li key={entry.seq}>
-            <strong>{i18n.t(actions[entry.action])}</strong> · <Person name={entry.actorName} id={entry.actor} /> ·{' '}
+            <strong>{i18n.t(actions[entry.action])}</strong> · {entry.actorName} ·{' '}
             <time>{new Date(entry.at).toLocaleString(i18n.language)}</time>
             <span className="perm-hint">
               {entry.action === 'create' && entry.after

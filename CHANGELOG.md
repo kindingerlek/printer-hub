@@ -27,6 +27,9 @@ the app's top bar.
 - **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
   event, on the bell and in push, and archives the ones already there.
 - **Reload camera.** A button below **No camera** connects to the camera again.
+- **Add to the home screen.** The hub has an icon and opens as an app of its own
+  on phones and tablets. Browsers offer to install it only over HTTPS.
+- **Move up and Move down in the print queue**, besides dragging.
 
 ### Fixed
 - Cameras no longer freeze or disappear until the page is refreshed. The hub and
@@ -37,8 +40,28 @@ the app's top bar.
   or after cropping.
 - Klipper and OctoPrint: a camera that couldn't be found when the hub started is
   looked for again.
+- Settings, Account, the slice dialog and the menus no longer run off the side
+  of a phone.
 
 ### Changed
+- **A layout for phones and tablets.** The header is a single row, and phones get
+  a navigation bar at the bottom, where Management opens as a full screen of
+  buttons. On both, a line at the bottom shows the printers, the account, the
+  version and the slicer. The job log, requests, statement, spools,
+  maintenance, users and library show compact cards instead of wide tables. The
+  control page has tabs, with Pause and Cancel always in reach. Dialogs fill the
+  screen or open from the bottom, and keep their buttons in view. Buttons and
+  fields are larger on touch screens.
+- **Account** groups its settings into profile, preferences, notifications and
+  security.
+- On phones and tablets the job log keeps its totals in view, and its filters,
+  export and past prints open from the side with **Filters**.
+- Profile pictures no longer appear inside sentences, only where a row or card is
+  about that person.
+- Changing tabs in Settings no longer draws them again. In every tab bar and
+  switch between options, the highlight slides to the one chosen, as it does in
+  the notifications.
+- The print dialog warns when a library file doesn't say which printer it is for.
 - Models added to a shared plate must be ones the user can open in the library.
 - Turning Home Assistant's buttons off removes them from Home Assistant.
 

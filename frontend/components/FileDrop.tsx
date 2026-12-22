@@ -20,6 +20,8 @@ type Selection =
 
 type Props = Selection & {
   hint: string;
+  // A hint short enough for the compact button on touch screens.
+  touchHint?: string;
   accept?: string;
   disabled?: boolean;
   resetKey?: number;
@@ -32,7 +34,7 @@ export function FileDrop(props: Props) {
 }
 
 function FileDropInput(props: Props) {
-  const { hint, accept, disabled, id, previewModel = true } = props;
+  const { hint, touchHint, accept, disabled, id, previewModel = true } = props;
   const [names, setNames] = useState('');
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -109,17 +111,26 @@ function FileDropInput(props: Props) {
           event.target.value = '';
         }}
       />
-      {preview && (
+      {preview ? (
         <img
           className="request-drop-preview"
           src={preview}
           alt={i18n.t('Preview of {{name}}', { name: file?.name || i18n.t('selected file') })}
         />
+      ) : (
+        <svg className="drop-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 15.5V4m-4.500 4.500L12 4l4.500 4.500M4 15v5h16v-5" />
+        </svg>
       )}
+      {/* CSS shows one of the two labels, depending on the pointer. */}
       <strong>
-        {props.multiple ? i18n.t('Drop files here or click to choose') : i18n.t('Drop a file or click to choose')}
+        <span className="drop-mouse">
+          {props.multiple ? i18n.t('Drop files here or click to choose') : i18n.t('Drop a file or click to choose')}
+        </span>
+        <span className="drop-touch">{props.multiple ? i18n.t('Choose files') : i18n.t('Choose file')}</span>
       </strong>
-      <span className="dlg-hint">{hint}</span>
+      <span className={`dlg-hint${touchHint !== undefined ? ' drop-mouse' : ''}`}>{hint}</span>
+      {touchHint && <span className="dlg-hint drop-touch">{touchHint}</span>}
       <span className="request-drop-name" aria-live="polite">
         {props.multiple ? names : file?.name}
       </span>

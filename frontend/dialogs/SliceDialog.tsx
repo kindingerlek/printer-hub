@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
@@ -295,7 +296,7 @@ export function SliceDialog({
     }
   };
   return (
-    <Modal titleId="slice-title" onClose={close} busy={busy} className="slice-dialog">
+    <Modal full titleId="slice-title" onClose={close} busy={busy} className="slice-dialog">
       <Modal.Body className="form">
         <h3 id="slice-title">
           {i18n.t('Slice')} {model.name}
@@ -303,6 +304,7 @@ export function SliceDialog({
         {!result && (
           <>
             <div className="seg seg-full" role="tablist" aria-label={i18n.t('Slice settings')}>
+              <SlidingThumb />
               {(['basics', 'strength', 'surface', 'support'] as const).map((name) => (
                 <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
                   {i18n.t(name[0].toUpperCase() + name.slice(1))}{' '}

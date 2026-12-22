@@ -12,6 +12,7 @@ const paths = {
     'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.200M18 14.5c2 .9 3.5 2.900 3.5 5.5',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
   folder: 'M3 6h6l2 2.5h10V19H3z',
+  warning: 'M12 4 2.500 20h19zM12 10v4.500M12 17.200v.1',
 };
 export const Icon = ({ name }: { name: keyof typeof paths }) => (
   <svg className="lib-icon" viewBox="0 0 24 24" aria-hidden="true">

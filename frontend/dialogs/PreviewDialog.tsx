@@ -158,26 +158,24 @@ function PreviewDialog({ item, close }: { item: LibraryItem; close: () => void }
     });
   }, [item]);
   return (
-    <Modal titleId="preview-title" onClose={close} className="preview-dialog">
+    <Modal full titleId="preview-title" onClose={close} className="preview-dialog">
       <Modal.Body>
-        <div>
-          <h3 id="preview-title">{item.name}</h3>
-          {chestnut ? (
-            <ChestnutPreview item={item} />
-          ) : (
-            <>
-              <div className="pv-stage">
-                {item.imageUrl || fallbackImage ? (
-                  <img src={item.imageUrl || item.fallbackImageUrl} alt={item.name} className="request-preview-image" />
-                ) : (
-                  <canvas ref={canvas} className="pv-canvas" />
-                )}
-                {!item.imageUrl && !fallbackImage && message && <p className="pv-msg dlg-hint">{message}</p>}
-              </div>
-              <p className="dlg-hint pv-dims">{dimensions}</p>
-            </>
-          )}
-        </div>
+        <h3 id="preview-title">{item.name}</h3>
+        {chestnut ? (
+          <ChestnutPreview item={item} />
+        ) : (
+          <>
+            <div className="pv-stage">
+              {item.imageUrl || fallbackImage ? (
+                <img src={item.imageUrl || item.fallbackImageUrl} alt={item.name} className="request-preview-image" />
+              ) : (
+                <canvas ref={canvas} className="pv-canvas" />
+              )}
+              {!item.imageUrl && !fallbackImage && message && <p className="pv-msg dlg-hint">{message}</p>}
+            </div>
+            <p className="dlg-hint pv-dims">{dimensions}</p>
+          </>
+        )}
         <Modal.Actions>
           <Button variant="ghost" onClick={close}>
             {i18n.t('Close')}

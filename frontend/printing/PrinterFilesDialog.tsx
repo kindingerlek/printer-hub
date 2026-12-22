@@ -79,7 +79,7 @@ export function FileDialog({ request, close }: { request: Request; close: () => 
   }, []);
   const filtered = files.filter((file) => file.name.toLowerCase().includes(query.trim().toLowerCase()));
   return (
-    <Modal titleId="printer-files-title" onClose={close} busy={busy}>
+    <Modal full titleId="printer-files-title" onClose={close} busy={busy}>
       <Modal.Body>
         <h3 id="printer-files-title">
           {i18n.t('Files on')} {request.printerName}

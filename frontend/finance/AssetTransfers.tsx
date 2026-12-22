@@ -46,8 +46,7 @@ function shares(owners: Party[]) {
   return owners.map((p, i) => (
     <span key={p.id}>
       {i > 0 && ' / '}
-      <Person name={p.username} id={p.id} /> ·{' '}
-      {p.mg != null ? p.mg / 1000 + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum)}
+      {p.username} · {p.mg != null ? p.mg / 1000 + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum)}
     </span>
   ));
 }
@@ -193,17 +192,11 @@ function TransferForm({
                 </label>
                 {buyer && Number(quantity) > 0 && (
                   <p className="asset-preview asset-field-wide">
-                    {i18n.t('After transfer')} ·{' '}
-                    <strong>
-                      <Person name={source.username} id={source.id} />
-                    </strong>{' '}
+                    {i18n.t('After transfer')} · <strong>{source.username}</strong>{' '}
                     {spool
                       ? (Number(source.mg) - Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(source.weight)) / total - moved)}{' '}
-                    →{' '}
-                    <strong>
-                      <Person name={users.find((u) => u.id === buyer)?.username} id={buyer} />
-                    </strong>{' '}
+                    → <strong>{users.find((u) => u.id === buyer)?.username}</strong>{' '}
                     {spool
                       ? ((dest?.mg || 0) + Math.round(Number(quantity) * 1000)) / 1000 + ' g'
                       : percent((100 * Number(dest?.weight || 0)) / total + moved)}
@@ -387,8 +380,7 @@ export function AssetTransfers({ admin, canPay, users, revision, reload }: Props
           {report.history.map((h) => (
             <div className="finance-review-row asset-history-row" key={h.printer + ':' + h.revision}>
               <div>
-                {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} ·{' '}
-                <Person name={h.actorName} id={h.actor} />
+                {h.printer} · v{h.revision} · {new Date(h.created).toLocaleString(i18n.language)} · {h.actorName}
                 <p>{shares(h.owners)}</p>
               </div>
             </div>
@@ -439,7 +431,7 @@ export function TransferDetails({
         {i18n.t('After transfer')} · {shares(e.snapshot)}
       </p>
       <small>
-        <Person name={e.actorName} id={e.actor} /> · {new Date(e.created).toLocaleString(i18n.language)}
+        {e.actorName} · {new Date(e.created).toLocaleString(i18n.language)}
       </small>
       {!!e.installments.length && (
         <details open={embedded}>

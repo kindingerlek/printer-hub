@@ -44,31 +44,35 @@ export function Popover({
 }
 
 // The less common actions of a row or folder.
-export function RowMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+// `note`: what a narrow row leaves out.
+export function RowMenu({ label, actions, note }: { label: string; actions: MenuAction[]; note?: string }) {
   if (!actions.length) return null;
   return (
     <Popover label={label} content="⋯">
-      {(close) =>
-        actions.map((action) =>
-          action.href ? (
-            <a key={action.label} href={action.href} onClick={close}>
-              {action.label}
-            </a>
-          ) : (
-            <button
-              key={action.label}
-              type="button"
-              className={action.danger ? 'danger' : undefined}
-              onClick={() => {
-                close();
-                action.run?.();
-              }}
-            >
-              {action.label}
-            </button>
-          )
-        )
-      }
+      {(close) => (
+        <>
+          {note && <p className="row-menu-note">{note}</p>}
+          {actions.map((action) =>
+            action.href ? (
+              <a key={action.label} href={action.href} onClick={close}>
+                {action.label}
+              </a>
+            ) : (
+              <button
+                key={action.label}
+                type="button"
+                className={action.danger ? 'danger' : undefined}
+                onClick={() => {
+                  close();
+                  action.run?.();
+                }}
+              >
+                {action.label}
+              </button>
+            )
+          )}
+        </>
+      )}
     </Popover>
   );
 }

@@ -7,6 +7,7 @@ import { Modal } from '../components/Modal';
 import { Wizard } from '../components/Wizard';
 import type { Stage } from '../components/Wizard';
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import type { User } from '../types';
 import { formatMoney as money } from '../currency';
 
@@ -261,6 +262,7 @@ export function SpoolDialog({
               <strong>{t(existing ? 'New contribution' : 'Owner contributions')}</strong>
               {!!users.length && (
                 <div className="seg contribution-toggle" role="group" aria-label={t('Contribution method')}>
+                  <SlidingThumb />
                   {[true, false].map((shares) => (
                     <button
                       key={String(shares)}
@@ -573,6 +575,7 @@ export function SpoolDialog({
   return (
     <Modal
       className="wide spool-dialog"
+      full
       titleId="spool-dialog-title"
       onClose={created ? () => registered(created) : close}
       busy={busy}

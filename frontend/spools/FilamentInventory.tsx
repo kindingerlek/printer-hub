@@ -55,8 +55,8 @@ export function FilamentInventory({
                     : i18n.t('Available grams', { grams: total.toLocaleString(i18n.language) })}
                 </span>
               </button>
-              <Button size="small" disabled={!add} onClick={() => add?.(filament)}>
-                + {i18n.t('Add spool')}
+              <Button size="small" disabled={!add} aria-label={i18n.t('Add spool')} onClick={() => add?.(filament)}>
+                + <span>{i18n.t('Add spool')}</span>
               </Button>
             </header>
             {open === id && <FilamentDetails filament={filament} saved={saved} />}

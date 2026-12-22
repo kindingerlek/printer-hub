@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { SlidingThumb } from './SlidingThumb';
 import { canOpen, currentUser } from '../permissions';
 
 const settings = [
@@ -8,6 +9,7 @@ const settings = [
   ['profiles', 'Slicer profiles'],
   ['home-assistant', 'Home Assistant'],
 ] as const;
+export type SettingsView = (typeof settings)[number][0];
 
 export function SectionTabs<T extends string>({
   current,
@@ -24,6 +26,7 @@ export function SectionTabs<T extends string>({
 }) {
   return (
     <nav className="seg settings-tabs" aria-label={i18n.t(label)}>
+      <SlidingThumb />
       {tabs.map(([id, title]) => {
         const text = i18n.t(title);
         if (hrefFor)
@@ -46,7 +49,7 @@ export function SectionTabs<T extends string>({
   );
 }
 
-export function SettingsTabs({ current }: { current: (typeof settings)[number][0] }) {
+export function SettingsTabs({ current }: { current: SettingsView }) {
   return (
     <SectionTabs
       current={current}

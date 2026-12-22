@@ -5,7 +5,6 @@ import { allPrinters } from '../../lib/permissions';
 import { currentUser, may } from '../permissions';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
-import { SettingsTabs } from '../components/SettingsTabs';
 import { CurrencySettings } from './CurrencySettings';
 
 type Field = { key: string; type: string; label: string; required?: boolean; placeholder?: string; help?: string };
@@ -121,6 +120,7 @@ export function PrinterDialog({
       onClose={close}
       busy={busy}
       className="wide printer-settings-dialog"
+      full
       closeOnBackdrop
     >
       <Modal.Body className="form printer-settings-content">
@@ -431,8 +431,6 @@ export function PrinterSettings() {
   }, [types]);
   return (
     <>
-      <h2 className="page-h">{i18n.t('Settings')}</h2>
-      <SettingsTabs current="settings" />
       {may('settings:manage') && <CurrencySettings />}
       {canManage && (
         <section className="panel">

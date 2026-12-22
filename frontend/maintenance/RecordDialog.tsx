@@ -50,7 +50,7 @@ export function RecordDialog({
   const total = costsTotal(costs);
   const canShare = !!overview.partners?.length && !!target?.shared;
   return (
-    <Modal className="wide" titleId="record-title" onClose={close} busy={busy}>
+    <Modal full className="wide" titleId="record-title" onClose={close} busy={busy}>
       <Modal.Body className="finance-dialog-content">
         <Modal.Header className="finance-dialog-head">
           <div>

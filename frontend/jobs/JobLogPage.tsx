@@ -1,8 +1,10 @@
 import i18n from '../i18n';
+import { SlidingThumb } from '../components/SlidingThumb';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
 import { useTooltip } from '../components/Tooltip';
 import { PastPrintDialog } from './PastPrintDialog';
 import { FilamentAssessmentDialog } from './FilamentAssessmentDialog';
@@ -14,6 +16,14 @@ const labels: Record<string, string> = {
   cancelled: 'Cancelled',
   failed: 'Failed',
   unknown: 'Unknown',
+};
+const periods: Record<string, string> = {
+  all: 'All time',
+  today: 'Today',
+  7: 'Last 7 days',
+  30: 'Last 30 days',
+  month: 'This month',
+  year: 'This year',
 };
 const dateTime = (value: number) =>
   new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -117,21 +127,44 @@ function JobRow({
       : job.filamentPlan
         ? `~${Math.round(job.filamentPlan.reduce((sum, entry) => sum + entry.grams, 0))} g`
         : '—';
+  const filamentTitle = slots.length
+    ? `${job.filament ? i18n.t('Used') : i18n.t('Planned')}: ${slots.join(', ')}`
+    : i18n.t('No filament estimate for this job');
   return (
-    <tr data-link={`#jobs/print/${encodeURIComponent(job.id)}`}>
-      <td className="nowrap">{dateTime(job.startedAt)}</td>
-      <td className="nowrap">{job.printerName}</td>
-      <td className="item" title={job.file}>
-        {job.item}
-        {job.manual && (
-          <>
-            {' '}
-            <span className="tag">{i18n.t('manual')}</span>
-          </>
-        )}
-        {job.endReason && <span className="lib-sub job-reason">{job.endReason}</span>}
+    <tr role="row" data-link={`#jobs/print/${encodeURIComponent(job.id)}`}>
+      <td className="nowrap fold" role="cell">
+        {dateTime(job.startedAt)}
       </td>
-      <td>
+      <td className="nowrap fold-first" role="cell">
+        {job.printerName}
+      </td>
+      <td className="item" role="cell" title={job.file}>
+        <div className="job-name">
+          {job.item}
+          {job.manual && (
+            <>
+              {' '}
+              <span className="tag">{i18n.t('manual')}</span>
+            </>
+          )}
+          {job.endReason && <span className="lib-sub job-reason">{job.endReason}</span>}
+        </div>
+        {/* Narrow screens: stands in for the columns hidden there. */}
+        <div className="job-meta">
+          <span className="fold-first">{job.printerName}</span>
+          <span className="fold">{dateTime(job.startedAt)}</span>
+          {!!job.printSeconds && <span className="fold">{duration(job.printSeconds)}</span>}
+          {job.quantitySet && (
+            <span className="fold-first">{i18n.t('{{quantity}} per plate', { quantity: job.quantity })}</span>
+          )}
+          {filament !== '—' && (
+            <span className="fold" title={filamentTitle}>
+              {filament}
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="job-result" role="cell">
         {job.outcome === 'printing' ? (
           <span className="outcome" data-o="printing">
             {i18n.t('Printing')} {Math.round(printer?.job?.progress ?? job.progress ?? 0)}%
@@ -153,19 +186,16 @@ function JobRow({
           </select>
         )}
       </td>
-      <td className="num">{job.quantitySet ? job.quantity : '—'}</td>
-      <td className="num nowrap">{job.printSeconds ? duration(job.printSeconds) : '—'}</td>
-      <td
-        className="num nowrap"
-        title={
-          slots.length
-            ? `${job.filament ? i18n.t('Used') : i18n.t('Planned')}: ${slots.join(', ')}`
-            : i18n.t('No filament estimate for this job')
-        }
-      >
+      <td className="num fold-first" role="cell">
+        {job.quantitySet ? job.quantity : '—'}
+      </td>
+      <td className="num nowrap fold" role="cell">
+        {job.printSeconds ? duration(job.printSeconds) : '—'}
+      </td>
+      <td className="num nowrap fold" role="cell" title={filamentTitle}>
         {filament}
       </td>
-      <td className="actions">
+      <td className="actions" role="cell">
         <div className="row-actions">
           {usage?.review ? (
             <Button
@@ -234,6 +264,7 @@ export function JobLogPage() {
     [search, setSearch] = useState('');
   const [items, setItems] = useState(() => location.hash === '#jobs/items'),
     [dialog, setDialog] = useState(false),
+    [panel, setPanel] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   useEffect(() => {
@@ -338,50 +369,73 @@ export function JobLogPage() {
   }
   const list = filterJobs(jobs, period, printer, search),
     totals = summarizeJobs(list);
+  const active = [
+    period !== 'all' && i18n.t(periods[period]),
+    printer && (printers.find((entry) => entry.id === printer)?.name ?? printer),
+    search.trim() && `“${search.trim()}”`,
+  ].filter(Boolean);
+  const clear = () => {
+    setPeriod('all');
+    setPrinter('');
+    setSearch('');
+  };
+  const filters = (
+    <>
+      <label>
+        {i18n.t('Period')}{' '}
+        <select value={period} onChange={(event) => setPeriod(event.target.value)}>
+          {Object.entries(periods).map(([value, label]) => (
+            <option key={value} value={value}>
+              {i18n.t(label)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {i18n.t('Printer')}{' '}
+        <select value={printer} onChange={(event) => setPrinter(event.target.value)}>
+          <option value="">{i18n.t('All printers')}</option>
+          {printers.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grow">
+        <span>{i18n.t('Search')}</span>{' '}
+        <input
+          type="search"
+          placeholder={i18n.t('Item or file name')}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </label>
+    </>
+  );
+  const actions = (
+    <>
+      {may('history:manage') && (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setPanel(false);
+            setDialog(true);
+          }}
+        >
+          {i18n.t('Add past prints…')}
+        </Button>
+      )}
+      <a className="btn ghost" href="/api/jobs.csv" download>
+        {i18n.t('Export CSV')}
+      </a>
+    </>
+  );
   return (
     <>
-      <div className="toolbar">
-        <label>
-          {i18n.t('Period')}{' '}
-          <select value={period} onChange={(event) => setPeriod(event.target.value)}>
-            <option value="all">{i18n.t('All time')}</option>
-            <option value="today">{i18n.t('Today')}</option>
-            <option value="7">{i18n.t('Last 7 days')}</option>
-            <option value="30">{i18n.t('Last 30 days')}</option>
-            <option value="month">{i18n.t('This month')}</option>
-            <option value="year">{i18n.t('This year')}</option>
-          </select>
-        </label>
-        <label>
-          {i18n.t('Printer')}{' '}
-          <select value={printer} onChange={(event) => setPrinter(event.target.value)}>
-            <option value="">{i18n.t('All printers')}</option>
-            {printers.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grow">
-          {i18n.t('Search')}{' '}
-          <input
-            type="search"
-            placeholder={i18n.t('Item or file name')}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <div className="toolbar-actions">
-          {may('history:manage') && (
-            <Button id="add-past" variant="ghost" onClick={() => setDialog(true)}>
-              {i18n.t('Add past prints…')}
-            </Button>
-          )}
-          <a className="btn ghost" href="/api/jobs.csv" download>
-            {i18n.t('Export CSV')}
-          </a>
-        </div>
+      <div className="toolbar jobs-toolbar">
+        {filters}
+        <div className="toolbar-actions">{actions}</div>
       </div>
       {error && (
         <p className="err" role="alert">
@@ -389,7 +443,7 @@ export function JobLogPage() {
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <div className="tiles">
+      <div className="tiles tiles-strip">
         {[
           [i18n.t('Items printed'), totals.items.toLocaleString()],
           [i18n.t('Plates completed'), totals.plates.toLocaleString()],
@@ -402,44 +456,72 @@ export function JobLogPage() {
           </div>
         ))}
       </div>
-      <div className="seg jobs-seg" role="tablist" aria-label={i18n.t('Show')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!items}
-          onClick={() => {
-            location.hash = '#jobs';
-          }}
-        >
-          {i18n.t('All prints')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={items}
-          onClick={() => {
-            location.hash = '#jobs/items';
-          }}
-        >
-          {i18n.t('By item')}
-        </button>
+      <div className="jobs-bar">
+        <div className="seg jobs-seg" role="tablist" aria-label={i18n.t('Show')}>
+          <SlidingThumb />
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!items}
+            onClick={() => {
+              location.hash = '#jobs';
+            }}
+          >
+            {i18n.t('All prints')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={items}
+            onClick={() => {
+              location.hash = '#jobs/items';
+            }}
+          >
+            {i18n.t('By item')}
+          </button>
+        </div>
+        <Button className="jobs-filter" aria-haspopup="dialog" onClick={() => setPanel(true)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h16M7 12h10M10 17h4" />
+          </svg>
+          {i18n.t('Filters')}
+          {!!active.length && <span className="jobs-filter-count">{active.length}</span>}
+        </Button>
       </div>
+      {!!active.length && (
+        <p className="jobs-active">
+          <span>{active.join(' · ')}</span>
+          <button type="button" className="linklike" onClick={clear}>
+            {i18n.t('Clear filters')}
+          </button>
+        </p>
+      )}
       {!items ? (
         <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{i18n.t('Started')}</th>
-                <th>{i18n.t('Printer')}</th>
-                <th>{i18n.t('Item')}</th>
-                <th>{i18n.t('Outcome')}</th>
-                <th className="num">{i18n.t('Items / plate')}</th>
-                <th className="num">{i18n.t('Print time')}</th>
-                <th className="num">{i18n.t('Filament')}</th>
-                <th></th>
+          <table className="table jobs-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th className="fold" role="columnheader">
+                  {i18n.t('Started')}
+                </th>
+                <th className="fold-first" role="columnheader">
+                  {i18n.t('Printer')}
+                </th>
+                <th role="columnheader">{i18n.t('Item')}</th>
+                <th role="columnheader">{i18n.t('Outcome')}</th>
+                <th className="num fold-first" role="columnheader">
+                  {i18n.t('Items / plate')}
+                </th>
+                <th className="num fold" role="columnheader">
+                  {i18n.t('Print time')}
+                </th>
+                <th className="num fold" role="columnheader">
+                  {i18n.t('Filament')}
+                </th>
+                <th role="columnheader"></th>
               </tr>
             </thead>
-            <tbody id="jobs-body">
+            <tbody role="rowgroup" id="jobs-body">
               {list.map((job) => (
                 <JobRow
                   key={job.id}
@@ -462,62 +544,141 @@ export function JobLogPage() {
         </div>
       ) : (
         <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{i18n.t('Item')}</th>
-                <th>{i18n.t('Printer')}</th>
-                <th className="num">{i18n.t('Items')}</th>
-                <th className="num">{i18n.t('Plates')}</th>
-                <th className="num">{i18n.t('Items / plate')}</th>
-                <th className="num">{i18n.t('Print time')}</th>
-                <th className="num">{i18n.t('Filament')}</th>
-                <th className="num">{i18n.t('Failed / cancelled')}</th>
-                <th>{i18n.t('Last printed')}</th>
-                <th></th>
+          <table className="table jobs-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{i18n.t('Item')}</th>
+                <th className="fold-first" role="columnheader">
+                  {i18n.t('Printer')}
+                </th>
+                <th className="num" role="columnheader">
+                  {i18n.t('Items')}
+                </th>
+                <th className="num fold" role="columnheader">
+                  {i18n.t('Plates')}
+                </th>
+                <th className="num fold-first" role="columnheader">
+                  {i18n.t('Items / plate')}
+                </th>
+                <th className="num fold" role="columnheader">
+                  {i18n.t('Print time')}
+                </th>
+                <th className="num fold" role="columnheader">
+                  {i18n.t('Filament')}
+                </th>
+                <th className="num fold-first" role="columnheader">
+                  {i18n.t('Failed / cancelled')}
+                </th>
+                <th className="fold" role="columnheader">
+                  {i18n.t('Last printed')}
+                </th>
+                <th role="columnheader"></th>
               </tr>
             </thead>
-            <tbody>
-              {totals.rows.map((group) => (
-                <tr key={group.item.toLowerCase()}>
-                  <td className="item">
-                    <button
-                      type="button"
-                      className="item-link"
-                      title={i18n.t('Show these prints')}
-                      onClick={() => {
-                        setSearch(group.item);
-                        location.hash = '#jobs';
-                      }}
-                    >
-                      {group.item}
-                    </button>
-                  </td>
-                  <td>{[...group.printers].join(', ')}</td>
-                  <td className="num strong">{group.items.toLocaleString()}</td>
-                  <td className="num">{group.plates.toLocaleString()}</td>
-                  <td className="num">{[...group.quantities].sort((a, b) => a - b).join(', ') || '—'}</td>
-                  <td className="num">{hours(group.seconds)}</td>
-                  <td className="num nowrap">
-                    {group.grams
-                      ? group.grams >= 1000
-                        ? `${(group.grams / 1000).toFixed(2)} kg`
-                        : `${Math.round(group.grams)} g`
-                      : '—'}
-                  </td>
-                  <td className="num">{group.failed || '—'}</td>
-                  <td className="nowrap">{group.last ? date(group.last.startedAt) : '—'}</td>
-                  <td className="actions">
-                    {group.last && !group.last.manual && may('print:start') && (
-                      <ReprintButton job={group.last} printers={printers} />
-                    )}
-                  </td>
-                </tr>
-              ))}
+            <tbody role="rowgroup">
+              {totals.rows.map((group) => {
+                const printed = [...group.printers].join(', ');
+                const quantities = [...group.quantities].sort((a, b) => a - b).join(', ');
+                const grams = !group.grams
+                  ? '—'
+                  : group.grams >= 1000
+                    ? `${(group.grams / 1000).toFixed(2)} kg`
+                    : `${Math.round(group.grams)} g`;
+                return (
+                  <tr role="row" key={group.item.toLowerCase()}>
+                    <td className="item" role="cell">
+                      <button
+                        type="button"
+                        className="item-link"
+                        title={i18n.t('Show these prints')}
+                        onClick={() => {
+                          setSearch(group.item);
+                          location.hash = '#jobs';
+                        }}
+                      >
+                        {group.item}
+                      </button>
+                      <div className="job-meta">
+                        <span className="fold-first">{printed}</span>
+                        <span className="fold">
+                          {i18n.t('Plates')}: {group.plates.toLocaleString()}
+                        </span>
+                        {quantities && (
+                          <span className="fold-first">
+                            {i18n.t('{{quantity}} per plate', { quantity: quantities })}
+                          </span>
+                        )}
+                        <span className="fold">{hours(group.seconds)}</span>
+                        {!!group.grams && <span className="fold">{grams}</span>}
+                        {!!group.failed && (
+                          <span className="fold-first">
+                            {i18n.t('Failed / cancelled')}: {group.failed}
+                          </span>
+                        )}
+                        {group.last && (
+                          <span className="fold">
+                            {i18n.t('Last printed')}: {date(group.last.startedAt)}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="fold-first" role="cell">
+                      {printed}
+                    </td>
+                    <td className="num strong job-result" role="cell" data-label={i18n.t('Items')}>
+                      {group.items.toLocaleString()}
+                    </td>
+                    <td className="num fold" role="cell">
+                      {group.plates.toLocaleString()}
+                    </td>
+                    <td className="num fold-first" role="cell">
+                      {quantities || '—'}
+                    </td>
+                    <td className="num fold" role="cell">
+                      {hours(group.seconds)}
+                    </td>
+                    <td className="num nowrap fold" role="cell">
+                      {grams}
+                    </td>
+                    <td className="num fold-first" role="cell">
+                      {group.failed || '—'}
+                    </td>
+                    <td className="nowrap fold" role="cell">
+                      {group.last ? date(group.last.startedAt) : '—'}
+                    </td>
+                    <td className="actions" role="cell">
+                      {group.last && !group.last.manual && may('print:start') && (
+                        <ReprintButton job={group.last} printers={printers} />
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {!totals.rows.length && <p className="table-empty">{i18n.t('Nothing printed in this period.')}</p>}
         </div>
+      )}
+      {panel && (
+        <Modal className="side-panel" titleId="jobs-panel-title" closeOnBackdrop onClose={() => setPanel(false)}>
+          <Modal.Body className="form">
+            <Modal.Header className="finance-dialog-head">
+              <h3 id="jobs-panel-title">{i18n.t('Filters')}</h3>
+              <Button size="small" variant="ghost" aria-label={i18n.t('Close')} onClick={() => setPanel(false)}>
+                ✕
+              </Button>
+            </Modal.Header>
+            {filters}
+            <Button variant="ghost" disabled={!active.length} onClick={clear}>
+              {i18n.t('Clear filters')}
+            </Button>
+            <section className="side-panel-section">
+              <h4>{i18n.t('Job log')}</h4>
+              {actions}
+              <p className="dlg-hint">{i18n.t('The CSV has the whole log, whatever is filtered.')}</p>
+            </section>
+          </Modal.Body>
+        </Modal>
       )}
       {dialog && <PastPrintDialog jobs={jobs} printers={printers} close={() => setDialog(false)} added={setNotice} />}
     </>

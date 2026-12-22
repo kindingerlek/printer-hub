@@ -272,9 +272,8 @@ export function PrinterAssets({ admin, users, revision, reload, canExpense }: Pr
           {i18n.t('Existing owners who are not partners must be reviewed before editing.')}{' '}
           {asset.owners
             .filter((o) => !users.some((u) => u.id === o.id))
-            .map((o) => (
-              <Person key={o.id} name={o.username} id={o.id} />
-            ))}
+            .map((o) => o.username)
+            .join(', ')}
         </p>
       )}
       {admin && asset && (

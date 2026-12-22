@@ -268,6 +268,7 @@ export function LibraryPage() {
   const fileTypes = i18n.t(
     'Print files (.gcode, .gx, .bgcode, sliced .3mf) or models to slice (.stl, .obj, .step, .3mf projects), up to 512 MB each.'
   );
+  const shortFileTypes = i18n.t('G-code, 3MF, STL, OBJ or STEP, up to 512 MB');
   return (
     <div className="lib-page" ref={page}>
       <header className="lib-head">
@@ -298,6 +299,18 @@ export function LibraryPage() {
             </Fragment>
           ))}
         </h2>
+        {canUpload && (scope !== 'mine' || scoped.length > 0) && (
+          <FileDrop
+            multiple
+            accept={extensions}
+            hint={fileTypes}
+            touchHint={shortFileTypes}
+            disabled={uploading}
+            onChange={(files) => {
+              if (files.length) void upload(files);
+            }}
+          />
+        )}
         <button
           type="button"
           className="btn lib-places"
@@ -307,17 +320,6 @@ export function LibraryPage() {
         >
           <span>{place}</span> <span aria-hidden="true">▾</span>
         </button>
-        {canUpload && (scope !== 'mine' || scoped.length > 0) && (
-          <FileDrop
-            multiple
-            accept={extensions}
-            hint={fileTypes}
-            disabled={uploading}
-            onChange={(files) => {
-              if (files.length) void upload(files);
-            }}
-          />
-        )}
       </header>
       <UploadProgress value={progress} />
       {message && (
@@ -411,6 +413,7 @@ export function LibraryPage() {
               multiple
               accept={extensions}
               hint={fileTypes}
+              touchHint={shortFileTypes}
               disabled={uploading}
               onChange={(files) => {
                 if (files.length) void upload(files);

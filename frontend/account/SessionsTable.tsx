@@ -46,29 +46,33 @@ function device(ua: string) {
 export function SessionsTable({ sessions, signOut }: { sessions: Session[]; signOut: (id: string) => void }) {
   return (
     <div className="table-wrap flat">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>{i18n.t('Device')}</th>
-            <th>{i18n.t('Address')}</th>
-            <th>{i18n.t('Signed in')}</th>
-            <th>{i18n.t('Last active')}</th>
-            <th></th>
+      <table className="table card-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{i18n.t('Device')}</th>
+            <th role="columnheader">{i18n.t('Address')}</th>
+            <th role="columnheader">{i18n.t('Signed in')}</th>
+            <th role="columnheader">{i18n.t('Last active')}</th>
+            <th role="columnheader"></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {sessions.map((s) => (
-            <tr key={s.id}>
-              <td className="strong" title={s.userAgent}>
+            <tr role="row" key={s.id}>
+              <td className="strong" role="cell" title={s.userAgent}>
                 {device(s.userAgent)}
                 {s.current && <span className="pill tag">{i18n.t('This device')}</span>}
               </td>
-              <td className="nowrap">{s.ip?.replace(/^::ffff:/, '') || '—'}</td>
-              <td className="nowrap" title={when(s.createdAt)}>
+              <td className="nowrap" role="cell" data-label={i18n.t('Address')}>
+                {s.ip?.replace(/^::ffff:/, '') || '—'}
+              </td>
+              <td className="nowrap" role="cell" data-label={i18n.t('Signed in')} title={when(s.createdAt)}>
                 {day(s.createdAt)}
               </td>
-              <td className="nowrap">{when(s.lastSeen)}</td>
-              <td className="actions">
+              <td className="nowrap" role="cell" data-label={i18n.t('Last active')}>
+                {when(s.lastSeen)}
+              </td>
+              <td className="actions" role="cell">
                 {!s.current && (
                   <Button size="small" variant="ghost" onClick={() => signOut(s.id)}>
                     {i18n.t('Sign out')}

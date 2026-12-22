@@ -29,7 +29,7 @@ export function EditDialog({
     .filter((tag) => !selected.has(tag.toLowerCase()))
     .sort((a, b) => a.localeCompare(b));
   return (
-    <Modal titleId="lib-edit-title" onClose={close} busy={busy}>
+    <Modal full titleId="lib-edit-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
         <h3 id="lib-edit-title">{i18n.t('Edit file')}</h3>
         <form

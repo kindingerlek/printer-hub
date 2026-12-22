@@ -56,6 +56,7 @@ function Row({
     <Fragment>
       <tr
         id={`maintenance-${id}`}
+        role="row"
         data-link={`#maintenance/${kind}/${id}`}
         className={`finance-expandable ${className}`}
         onClick={() => {
@@ -63,7 +64,7 @@ function Row({
         }}
       >
         {before}
-        <td data-label={i18n.t('Maintenance')}>
+        <td className="maintenance-title" role="cell" data-label={i18n.t('Maintenance')}>
           <button type="button" className="finance-toggle" aria-expanded={open}>
             {title}
           </button>
@@ -71,8 +72,8 @@ function Row({
         {children}
       </tr>
       {open && (
-        <tr>
-          <td className="finance-detail" colSpan={columns}>
+        <tr role="row">
+          <td className="finance-detail" role="cell" colSpan={columns}>
             {details}
           </td>
         </tr>
@@ -120,21 +121,27 @@ export function PlanTable({
 }: { plans: Plan[]; actions?: PlanActions; completing?: Completing } & Expansion) {
   return (
     <div className="table-wrap">
-      <table className="table finance-table maintenance-table">
-        <thead>
-          <tr>
+      <table className="table finance-table maintenance-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             {actions && (
-              <th className="maintenance-check">
+              <th className="maintenance-check" role="columnheader">
                 <span className="visually-hidden">{i18n.t('Complete')}</span>
               </th>
             )}
             {['Maintenance', 'Printer', 'Due', 'Schedule', 'Status'].map((h) => (
-              <th key={h}>{i18n.t(h)}</th>
+              <th role="columnheader" key={h}>
+                {i18n.t(h)}
+              </th>
             ))}
-            {actions && <th className="maintenance-tools">{i18n.t('Actions')}</th>}
+            {actions && (
+              <th className="maintenance-tools" role="columnheader">
+                {i18n.t('Actions')}
+              </th>
+            )}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {plans.map((p) => (
             <Row
               key={p.id}
@@ -147,6 +154,7 @@ export function PlanTable({
                 actions && (
                   <td
                     className="maintenance-check"
+                    role="cell"
                     data-label={i18n.t('Complete')}
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -158,8 +166,10 @@ export function PlanTable({
               }
               details={selected === p.id ? details : undefined}
             >
-              <td data-label={i18n.t('Printer')}>{p.printerName}</td>
-              <td data-label={i18n.t('Due')}>
+              <td className="maintenance-printer" role="cell" data-label={i18n.t('Printer')}>
+                {p.printerName}
+              </td>
+              <td className="maintenance-due" role="cell" data-label={i18n.t('Due')}>
                 <span>
                   {dueText(p)}
                   <small className="finance-entry-id">
@@ -168,12 +178,19 @@ export function PlanTable({
                   </small>
                 </span>
               </td>
-              <td data-label={i18n.t('Schedule')}>{describeSchedule(p)}</td>
-              <td data-label={i18n.t('Status')}>
+              <td className="maintenance-schedule" role="cell" data-label={i18n.t('Schedule')}>
+                {describeSchedule(p)}
+              </td>
+              <td className="maintenance-state" role="cell" data-label={i18n.t('Status')}>
                 <StatusPill status={p.status} />
               </td>
               {actions && (
-                <td className="maintenance-tools" data-label={i18n.t('Actions')} onClick={(e) => e.stopPropagation()}>
+                <td
+                  className="maintenance-tools"
+                  role="cell"
+                  data-label={i18n.t('Actions')}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {p.status !== 'ended' && (
                     <div className="row-actions">
                       <IconButton
@@ -215,15 +232,17 @@ export function PlanTable({
 export function RecordTable({ records, selected, details }: { records: MaintenanceRecord[] } & Expansion) {
   return (
     <div className="table-wrap">
-      <table className="table finance-table maintenance-table">
-        <thead>
-          <tr>
+      <table className="table finance-table maintenance-table maintenance-records" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
             {['Maintenance', 'Printer', 'Date', 'By', 'Cost', 'Status'].map((h) => (
-              <th key={h}>{i18n.t(h)}</th>
+              <th role="columnheader" key={h}>
+                {i18n.t(h)}
+              </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {records.map((r) => (
             <Row
               key={r.id}
@@ -233,13 +252,19 @@ export function RecordTable({ records, selected, details }: { records: Maintenan
               columns={6}
               details={selected === r.id ? details : undefined}
             >
-              <td data-label={i18n.t('Printer')}>{r.printerName}</td>
-              <td data-label={i18n.t('Date')}>{formatDay(r.doneOn)}</td>
-              <td data-label={i18n.t('By')}>
+              <td role="cell" data-label={i18n.t('Printer')}>
+                {r.printerName}
+              </td>
+              <td className="maintenance-date" role="cell" data-label={i18n.t('Date')}>
+                {formatDay(r.doneOn)}
+              </td>
+              <td role="cell" data-label={i18n.t('By')}>
                 <Person name={r.actor} id={r.actorId} />
               </td>
-              <td data-label={i18n.t('Cost')}>{r.totalCents ? formatMoney(r.totalCents) : '—'}</td>
-              <td data-label={i18n.t('Status')}>
+              <td className="maintenance-cost" role="cell" data-label={i18n.t('Cost')}>
+                {r.totalCents ? formatMoney(r.totalCents) : '—'}
+              </td>
+              <td className="maintenance-state" role="cell" data-label={i18n.t('Status')}>
                 <StatusPill status={recordStatus(r)} />
               </td>
             </Row>
@@ -413,9 +438,17 @@ export function MaintenancePage() {
         </div>
         {manage && !!data?.printers.length && (
           <div className="maintenance-actions">
-            <Button onClick={() => setDialog({ kind: 'record' })}>{i18n.t('Record maintenance')}</Button>
-            <Button variant="primary" onClick={() => setDialog({ kind: 'plan' })}>
-              {i18n.t('Schedule maintenance')}
+            <Button aria-label={i18n.t('Record maintenance')} onClick={() => setDialog({ kind: 'record' })}>
+              <span className="label-wide">{i18n.t('Record maintenance')}</span>
+              <span className="label-short">{i18n.t('Record action')}</span>
+            </Button>
+            <Button
+              variant="primary"
+              aria-label={i18n.t('Schedule maintenance')}
+              onClick={() => setDialog({ kind: 'plan' })}
+            >
+              <span className="label-wide">{i18n.t('Schedule maintenance')}</span>
+              <span className="label-short">{i18n.t('Schedule action')}</span>
             </Button>
           </div>
         )}
@@ -428,7 +461,7 @@ export function MaintenancePage() {
       {!data && !error && <p role="status">{i18n.t('Loading…')}</p>}
       {data && tab && (
         <>
-          <div className="toolbar">
+          <div className="toolbar maintenance-bar">
             <SectionTabs
               current={tab}
               label="Maintenance status"
