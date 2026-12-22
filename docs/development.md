@@ -17,6 +17,18 @@ npm test                      # driver and API tests
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.
 
+### Fill the Docker demo with sample data
+
+```bash
+scripts/demo-seed/reset.sh --yes
+```
+
+This **deletes everything** in the demo of `compose.demo.yaml`, including its
+Spoolman, and fills it with seven weeks of fictional use: people, filament,
+files, requests, prints, timelapses, maintenance and shared costs. It takes a few
+minutes. All accounts get the password in `DEMO_PASSWORD`, or a random one shown
+at the end. Worktrees that share this Spoolman lose its data too.
+
 ## How it works
 
 - `server.js` polls or subscribes to each printer and pushes changes to the
