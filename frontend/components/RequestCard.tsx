@@ -11,10 +11,18 @@ import { RequestSubmitButton } from './RequestSubmitButton';
 import { askConfirm } from './ConfirmDialog';
 import type { LibraryItem } from '../library/types';
 import { ApprovalDialog } from '../requests/ApprovalDialog';
+import { NewRequestDialog } from '../requests/NewRequestDialog';
 import { RequestTimeline } from '../requests/RequestTimeline';
 import { RequestForecast, isPrintReady } from '../requests/RequestForecast';
 
 const labels = { pending: 'In review', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
+// Where a request is now: once approved, that's the queue and then the print.
+function stage(item: RequestItem): [id: string, label: string] {
+  if (item.status !== 'approved') return [item.status, labels[item.status]];
+  if (item.printOutcome === 'completed') return ['printed', 'Printed'];
+  if (item.printOutcome === 'printing') return ['printing', 'Printing'];
+  return item.queued ? ['queued', 'In the queue'] : ['approved', labels.approved];
+}
 declare global {
   interface Window {
     Preview?: {
@@ -168,11 +176,15 @@ export function RequestCard({
   refresh,
   notify,
   initiallyOpen = false,
+  repeated = (created) => {
+    location.hash = `#request/${encodeURIComponent(created.id)}`;
+  },
 }: {
   item: RequestItem;
   user: User;
   refresh: () => Promise<void>;
   initiallyOpen?: boolean;
+  repeated?: (created: RequestItem) => void; // after requesting it again
   notify: (message: string, error?: boolean) => void;
 }) {
   const [file, setFile] = useState<File | null>(null),
@@ -181,6 +193,7 @@ export function RequestCard({
     [revisionMessage, setRevisionMessage] = useState(''),
     [detailsOpen, setDetailsOpen] = useState(initiallyOpen),
     [rejecting, setRejecting] = useState(false),
+    [repeating, setRepeating] = useState(false),
     [approving, setApproving] = useState<{ enqueue: boolean } | null>(null);
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const [versions, setVersions] = useState<RequestVersion[] | null>(null),
@@ -193,8 +206,11 @@ export function RequestCard({
   }, [detailsOpen, rejecting]);
   const canReview = item.status === 'pending' && can(user, 'print:review');
   const canQueue = /\.(gcode|gx)$/i.test(item.fileName);
-  const canOwnerQueue =
-    item.status === 'approved' && !item.queued && item.ownerId === user.id && can(user, 'print:submit') && canQueue;
+  const canSubmit = item.ownerId === user.id && can(user, 'print:submit');
+  const [stageId, stageLabel] = stage(item);
+  const printed = stageId === 'printed',
+    waiting = canSubmit && stageId === 'approved';
+  const canOwnerQueue = waiting && isPrintReady(item);
   const url = `/api/print-requests/${encodeURIComponent(item.id)}`;
   const detailsId = `request-details-${item.id}`;
   function toggleDetails() {
@@ -242,8 +258,8 @@ export function RequestCard({
           <span className="request-title">{item.title}</span>
           <Person name={item.ownerName} id={item.ownerId} />
           <span className="request-meta">
-            <span className="request-status" data-status={item.status}>
-              {i18n.t(labels[item.status])}
+            <span className="request-status" data-status={stageId}>
+              {i18n.t(stageLabel)}
             </span>
             <span>
               {i18n.t('Version')} {item.version}
@@ -274,7 +290,26 @@ export function RequestCard({
             </span>
           )}
           {item.notes && <span className="request-notes">{item.notes}</span>}
+          {waiting && !canOwnerQueue && (
+            <span className="request-notes">
+              {i18n.t(
+                'Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.'
+              )}
+            </span>
+          )}
+          {canOwnerQueue && ['failed', 'cancelled'].includes(item.printOutcome || '') && (
+            <span className="request-notes">
+              {i18n.t('The last print didn’t finish. You can add it to the queue again.')}
+            </span>
+          )}
         </button>
+        {canSubmit && printed && (
+          <div className="request-review-actions">
+            <button type="button" className="btn ghost" onClick={() => setRepeating(true)}>
+              {i18n.t('Request again')}
+            </button>
+          </div>
+        )}
         {(canReview || canOwnerQueue) && (
           <div className="request-review-actions" role="group" aria-label={i18n.t('Review actions')}>
             {canQueue && (canReview || canOwnerQueue) && (
@@ -424,7 +459,7 @@ export function RequestCard({
               </div>
             </form>
           )}
-          {item.ownerId === user.id && can(user, 'print:submit') && item.status !== 'cancelled' && (
+          {canSubmit && item.status !== 'cancelled' && !printed && stageId !== 'printing' && (
             <form
               className="form request-replace"
               onSubmit={async (event) => {
@@ -491,6 +526,7 @@ export function RequestCard({
           )}
         </div>
       </div>
+      {repeating && <NewRequestDialog from={item} close={() => setRepeating(false)} created={repeated} />}
       {approving && (
         <ApprovalDialog
           item={item}

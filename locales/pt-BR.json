@@ -2031,5 +2031,18 @@
   "The filament of this print was already charged under Spools, so there is nothing left to close here.": "O filamento desta impressão já foi cobrado em Bobinas, então não há mais nada a fechar aqui.",
   "Unrecorded roll": "Bobina não registrada",
   "Roll without Spoolman": "Bobina fora do Spoolman",
-  "That file is too big once unpacked": "O arquivo fica grande demais ao ser descompactado"
+  "That file is too big once unpacked": "O arquivo fica grande demais ao ser descompactado",
+  "My requests": "Minhas solicitações",
+  "Back to my requests": "Voltar para minhas solicitações",
+  "Printed": "Impresso",
+  "In the queue": "Na fila",
+  "Request again": "Solicitar novamente",
+  "Same file as before": "Mesmo arquivo de antes",
+  "Use another file": "Usar outro arquivo",
+  "Request sent for review": "Solicitação enviada para revisão",
+  "Everything you asked to print. Approved requests can go to the print queue; printing one again takes a new request.": "Tudo o que você pediu para imprimir. As solicitações aprovadas podem ir para a fila; imprimir de novo exige uma nova solicitação.",
+  "Can’t go to the print queue: it needs a G-code or GX file with material, time and weight. Submit a sliced version.": "Não pode ir para a fila: é preciso um arquivo G-code ou GX com material, tempo e peso. Envie uma versão fatiada.",
+  "The last print didn’t finish. You can add it to the queue again.": "A última impressão não terminou. Você pode adicionar à fila de novo.",
+  "This request is being printed.": "Esta solicitação está sendo impressa.",
+  "This request was already printed. Make a new request to print it again.": "Esta solicitação já foi impressa. Crie uma nova solicitação para imprimir de novo."
 }

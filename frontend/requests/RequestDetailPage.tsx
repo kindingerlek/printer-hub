@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { RequestCard } from '../components/RequestCard';
+import { canOpen } from '../permissions';
 import type { RequestItem, User } from '../types';
 
 export function RequestDetailPage() {
@@ -26,13 +27,14 @@ export function RequestDetailPage() {
       .catch((err: Error) => setMessage(err.message))
       .finally(() => setLoading(false));
   }, [refresh]);
+  const mine = !!user && (item?.ownerId === user.id || !canOpen(user, 'requests'));
   return (
     <>
-      <a className="request-back" href="#requests">
+      <a className="request-back" href={mine ? '#my-requests' : '#requests'}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M19 12H5m0 0 6-6m-6 6 6 6" />
         </svg>
-        {i18n.t('Back to requests')}
+        {i18n.t(mine ? 'Back to my requests' : 'Back to requests')}
       </a>
       <h2 className="page-h">{i18n.t('Request details')}</h2>
       {loading && <p>{i18n.t('Loading…')}</p>}

@@ -1,7 +1,6 @@
 import i18n from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import { NewRequestDialog } from './requests/NewRequestDialog';
 import { RequestCard } from './components/RequestCard';
 import { Panel } from './components/Panel';
 import { can } from './permissions';
@@ -10,7 +9,7 @@ import { ApprovedQueue, moveQueueItem } from './queue/ApprovedQueue';
 import { PrintRequestButton } from './queue/PrintRequestButton';
 import { WithdrawButton } from './queue/WithdrawButton';
 
-export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 'new' }) {
+export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' }) {
   const [items, setItems] = useState<RequestItem[]>([]),
     [user, setUser] = useState<User | null>(null),
     [queue, setQueue] = useState<Queue | null>(null);
@@ -96,11 +95,9 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
   }
   return (
     <>
-      {mode !== 'new' && (
-        <h2 className="page-h" ref={heading} tabIndex={-1}>
-          {i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}
-        </h2>
-      )}
+      <h2 className="page-h" ref={heading} tabIndex={-1}>
+        {i18n.t(mode === 'queue' ? 'Approved requests queue' : 'Print requests')}
+      </h2>
       {message && (
         <p className={error ? 'err' : 'dlg-hint'} role="status">
           {message}
@@ -145,15 +142,6 @@ export function RequestsPage({ mode = 'review' }: { mode?: 'review' | 'queue' | 
             />
           )}
         </Panel>
-      )}
-      {mode === 'new' && can(user, 'print:submit') && (
-        <NewRequestDialog
-          page
-          close={() => {}}
-          created={(item) => {
-            location.hash = `#request/${encodeURIComponent(item.id)}`;
-          }}
-        />
       )}
       {mode === 'review' && (
         <Panel>

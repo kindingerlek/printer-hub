@@ -29,6 +29,43 @@ test('migration preserves existing request and its approval as version history',
   } finally { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a printed request is closed: only an unfinished print can go to the queue again', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-printed-'));
+  const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);
+  t.after(() => { store.db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const admin = { id: 'admin', role: 'admin' }, ana = { id: 'ana', role: 'member' };
+  const file = Buffer.from('; filament_type = PLA\n; filament used [g] = 10\n; estimated printing time = 1h\nG1 X1');
+  const { id } = requests.create(ana, { title: 'Part', fileName: 'a.gcode', file });
+  requests.decide(id, admin, { decision: 'approved', reason: '', version: 1 });
+  const print = (job, outcome, certainty = 'confirmed') => store.db.prepare(`INSERT INTO print_attempts (job_id, outcome, certainty, request_id, owner_id, version, started_at)
+    VALUES (?, ?, ?, ?, 'ana', 1, 1) ON CONFLICT(job_id) DO UPDATE SET outcome = excluded.outcome`).run(job, outcome, certainty, id);
+  const revision = { version: 1, fileName: 'b.gcode', file, message: 'New' };
+
+  print('one', 'printing');
+  assert.throws(() => requests.enqueue(id, ana, { version: 1 }), { status: 409, message: /being printed/ });
+  print('one', 'failed');
+  assert.equal(requests.get(id).printOutcome, 'failed');
+  assert.equal(requests.enqueue(id, ana, { version: 1 }).queued, true);
+  requests.withdraw(id, ana, { version: 1, revision: requests.queueRevision() });
+
+  print('two', 'completed');
+  print('three', 'cancelled'); // a later try doesn't undo it
+  assert.throws(() => requests.enqueue(id, ana, { version: 1 }), { status: 409, message: /already printed/ });
+  assert.throws(() => requests.replace(id, ana, revision), { status: 409, message: /already printed/ });
+  assert.throws(() => requests.cancel(id, ana, 1), { status: 409, message: /already printed/ });
+
+  // Printing it again is a request of its own, with the same file and a new review.
+  assert.throws(() => requests.copy(id, admin, 1), { status: 404 });
+  assert.throws(() => requests.copy(id, ana, 2), { status: 409 });
+  const again = requests.create(ana, { title: 'Part', ...requests.copy(id, ana, 1) });
+  assert.deepEqual([again.status, again.version, again.fileSha256, again.printOutcome], ['pending', 1, requests.get(id).fileSha256, null]);
+  assert.equal(requests.get(id).status, 'approved');
+
+  requests.create(admin, { title: 'Other', fileName: 'c.gcode', file });
+  assert.equal(requests.list(admin).length, 3);
+  assert.deepEqual(requests.list(admin, { mine: true }).map((item) => item.title), ['Other']);
+});
+
 test('queue order is private, versioned and invalidated by replacing an approved file', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'request-queue-'));
   const store = new ExpenseStore(dir), requests = new PrintRequests(store.db);

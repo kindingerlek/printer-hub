@@ -21,7 +21,7 @@ const missing = !chrome ? 'Chrome not found' : !built ? 'frontend not built' : f
 
 const WIDTHS = [360, 390, 768];
 const PAGES = [
-  'printers', 'control/sim', 'library', 'request-new', 'queue', 'requests', 'jobs', 'jobs/items', 'timelapses', 'spools',
+  'printers', 'control/sim', 'library', 'my-requests', 'request-new', 'queue', 'requests', 'jobs', 'jobs/items', 'timelapses', 'spools',
   'maintenance', 'statement', 'statement/general', 'statement/assets', 'statement/transfers', 'settings/printers',
   'settings/users', 'settings/storage', 'settings/profiles', 'settings/home-assistant', 'account',
 ];

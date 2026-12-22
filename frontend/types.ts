@@ -25,6 +25,8 @@ export interface RequestItem {
   createdAt: number;
   decisionReason: string | null;
   decidedAt?: number | null;
+  // How the print of this version went: completed, printing, or else the last try.
+  printOutcome?: string | null;
   estimate?: string | null;
   material?: string | null;
   grams?: number | null;

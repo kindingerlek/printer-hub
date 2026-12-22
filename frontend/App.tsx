@@ -3,6 +3,7 @@ import { followPushes } from './highlight';
 import i18n from './i18n';
 import { useEffect, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
+import { MyRequestsPage } from './requests/MyRequestsPage';
 import { RequestDetailPage } from './requests/RequestDetailPage';
 import { SpoolsPage } from './spools/SpoolsPage';
 import { StatementPage } from './finance/StatementPage';
@@ -60,7 +61,7 @@ const views = [
   'maintenance',
   'statement',
   'requests',
-  'request-new',
+  'my-requests',
   'request',
   'queue',
 ];
@@ -71,6 +72,7 @@ const currentView = () => {
     const view = section === 'printers' ? 'settings' : section;
     return views.includes(view) ? view : 'settings';
   }
+  if (root === 'request-new') return 'my-requests'; // opens the form there
   return views.includes(root) ? root : 'printers';
 };
 function useHubDetails(state: ChromeState) {
@@ -155,10 +157,10 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
             icon: <path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 11h6M9 15h6" />,
             items: [
               {
-                id: 'request-new',
-                label: t('New request'),
-                icon: <path d="M12 5v14M5 12h14" />,
-                current: view === 'request-new',
+                id: 'my-requests',
+                label: t('My requests'),
+                icon: <path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h4" />,
+                current: view === 'my-requests' || (view === 'request' && !canOpen(state.user, 'requests')),
               },
               {
                 id: 'queue',
@@ -298,6 +300,10 @@ export function App() {
     if (chrome.user && !location.hash && !canOpen(chrome.user, 'printers'))
       location.hash = `#${firstView(chrome.user)}`;
   }, [chrome.user]);
+  // Requests used to be one page for everyone.
+  useEffect(() => {
+    if (chrome.user && view === 'requests' && !canOpen(chrome.user, 'requests')) location.replace('#my-requests');
+  }, [chrome.user, view]);
   const printing = printers.filter((p) => ['preparing', 'printing', 'heating', 'pausing'].includes(p.status)).length,
     paused = printers.filter((p) => p.status === 'paused').length,
     offline = printers.filter((p) => !p.online).length;
@@ -336,8 +342,8 @@ export function App() {
       <section className="view page narrow" data-view="request" hidden={!show('request', true)}>
         {show('request') && <RequestDetailPage key={hash} />}
       </section>
-      <section className="view page narrow" data-view="request-new" hidden={!show('request-new', true)}>
-        {show('request-new') && <RequestsPage mode="new" />}
+      <section className="view page narrow" data-view="my-requests" hidden={!show('my-requests', true)}>
+        {show('my-requests') && <MyRequestsPage />}
       </section>
       <section className="view page narrow" data-view="queue" hidden={!show('queue', true)}>
         {show('queue') && <RequestsPage mode="queue" />}

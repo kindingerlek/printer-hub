@@ -16,6 +16,11 @@ the app's top bar.
 - **Stop your own print.** **Cancel prints** can now be limited to **Own only**,
   and members have that by default. It covers only prints confirmed as made for
   them.
+- **My requests.** Your own requests in one place, from review to print. **New
+  request** opens the form over it, on the whole screen on tablets and phones.
+  A printed request can't go to the queue again: **Request again** makes a new one
+  with the same file or another. **Request review** is now only for those who can
+  see everyone's requests.
 - **Request timeline.** Reviews, queue changes, starts and prints of a request, in
   order, with who did each.
 - **Home Assistant in Settings.** Settings → Home Assistant connects to the

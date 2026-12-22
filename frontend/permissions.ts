@@ -10,9 +10,8 @@ const views: Record<string, string[]> = {
   library: ['library:view'],
   jobs: ['history:view'],
   timelapses: ['timelapses:view'],
-  'request-new': ['print:submit'],
+  'my-requests': ['requests:view'],
   queue: ['queue:view'],
-  requests: ['requests:view'],
   request: ['requests:view'],
   spools: ['costs:view'],
   maintenance: ['maintenance:view'],
@@ -23,7 +22,9 @@ const views: Record<string, string[]> = {
   profiles: ['slicer:manage'],
   'home-assistant': ['homeassistant:manage'],
 };
-export const canOpen = (user: User | null, view: string) => !views[view] || canAny(user, views[view]);
+export const canOpen = (user: User | null, view: string) =>
+  // Everyone's requests; people's own are in My requests.
+  view === 'requests' ? can(user, 'requests:view', 'all') : !views[view] || canAny(user, views[view]);
 export const firstView = (user: User | null) => Object.keys(views).find((view) => canOpen(user, view)) || 'account';
 
 export const currentUser = (): User | null =>
