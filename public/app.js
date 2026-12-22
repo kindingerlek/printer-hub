@@ -82,58 +82,32 @@ function mountCamera(card) {
   card.camKind = state.camera;
   if (!state.camera) return;
 
-  const src = `/api/printers/${encodeURIComponent(state.id)}/camera`;
-  if (state.camera === 'mjpeg') {
-    const img = new Image();
-    img.alt = `${state.name} camera`;
-    img.onload = () => { cam.classList.add('has-feed'); layoutCrop(cam); };
-    img.onerror = () => fallbackSnapshots(card);
-    img.src = src;
-    cam.prepend(img);
-  } else if (state.camera === 'flv') {
-    // Browsers that can't play FLV (iPhones before iOS 17.1) get still pictures.
-    if (!window.mpegts?.isSupported()) { fallbackSnapshots(card); return; }
-    const video = document.createElement('video');
-    video.muted = true; video.autoplay = true; video.playsInline = true;
-    video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
-    cam.prepend(video);
-    const player = mpegts.createPlayer({ type: 'flv', isLive: true, url: src }, { enableStashBuffer: false, liveBufferLatencyChasing: true });
-    player.attachMediaElement(video);
-    player.on(mpegts.Events.ERROR, () => fallbackSnapshots(card));
-    const shown = () => cam.classList.add('has-feed');
-    video.addEventListener('playing', shown, { once: true });
-    video.addEventListener('loadeddata', shown, { once: true }); // also when autoplay is blocked (iOS Low Power Mode)
-    video.addEventListener('loadedmetadata', () => layoutCrop(cam));
-    player.load();
-    video.play().catch(() => {});
-    card.player = { destroy: () => { player.destroy(); } };
-  }
+  card.player = CameraFeed.start(cam, {
+    id: state.id, name: state.name, kind: state.camera, stopMedia, layout: () => layoutCrop(cam),
+  });
 }
 
-// When a live stream fails (or the browser can't play it), poll still snapshots
-// instead, and try the stream again later.
-function fallbackSnapshots(card) {
+// The "Reload camera" button: connect afresh. Resolves once there is a picture,
+// or after giving it a fair chance.
+function reloadCamera(card) {
   const cam = card.el.querySelector('.cam');
-  card.player?.destroy();
-  cam.querySelectorAll('img, video').forEach(stopMedia);
-  cam.classList.remove('has-feed');
-  const img = new Image();
-  img.alt = `${card.state.name} camera snapshot`;
-  let failures = 0;
-  img.onload = () => { cam.classList.add('has-feed'); layoutCrop(cam); failures = 0; };
-  cam.prepend(img);
-  const base = `/api/printers/${encodeURIComponent(card.state.id)}/snapshot`;
-  let retryTimer = null;
-  const refresh = () => { img.src = `${base}?t=${Date.now()}`; };
-  img.onerror = () => { cam.classList.remove('has-feed'); failures++; };
-  refresh();
-  const timer = setInterval(() => {
-    if (failures > 5) { clearInterval(timer); retry(); return; }
-    refresh();
-  }, 2000);
-  const retry = () => { retryTimer = setTimeout(() => { card.camKind = null; mountCamera(card); }, 30000); };
-  card.player = { destroy: () => { clearInterval(timer); clearTimeout(retryTimer); } };
+  stopCamera(card);
+  mountCamera(card);
+  // Without a known camera, asking for it makes the hub look for one again; if
+  // it finds one, the printer's next update mounts it.
+  if (!card.state.camera) fetch(`/api/printers/${encodeURIComponent(card.state.id)}/camera`).then((res) => res.body?.cancel()).catch(() => {});
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); cam.removeEventListener('hub:camera-feed', done); resolve(cam.classList.contains('has-feed')); };
+    const timer = setTimeout(done, 10000);
+    cam.addEventListener('hub:camera-feed', done);
+  });
 }
+
+// Back on the network: don't wait for the next retry.
+window.addEventListener('online', () => {
+  cards.forEach((card) => card.player?.retryNow());
+  Control.retryCamera();
+});
 
 // ---- Camera fullscreen. iPhones can't make a <div> fullscreen, so where the
 // browser refuses, the camera fills the window instead.
@@ -216,6 +190,7 @@ window.PrinterDashboard = {
     if (!location.hash.startsWith('#control/')) mountCamera(card);
   },
   detach(id, el) { const card = cards.get(id); if (card?.el === el) { stopCamera(card); card.el = null; } },
+  reloadCamera(id) { const card = cards.get(id); return card?.el ? reloadCamera(card) : Promise.resolve(false); },
   fullscreen(id) { const card = cards.get(id); if (card?.el) toggleFullscreen(card.el.querySelector('.cam')); },
   openFiles(id) { Files.openPrinterFiles(id); },
   confirmCancel(id, go) { const card = cards.get(id); if (card) confirmCancel(card, go); },

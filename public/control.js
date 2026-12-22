@@ -32,12 +32,13 @@ const Control = (() => {
     },
     detach(element) { if (view.el !== element) return; stop(); view.el = null; root = null; cropping = false; },
     fullscreen() { if (root) toggleFullscreen(root.querySelector('.ctl-cam')); },
+    reloadCamera: () => (view.el && view.state ? reloadCamera(view) : Promise.resolve(false)),
     editingCrop(value) { cropping = value; },
     applyCrop(crop) { if (root) setCrop(root.querySelector('.ctl-cam'), crop); },
     savedCrop(crop) { if (view.state) view.state.cameraCrop = crop; },
     spools: () => spools,
     openRoll,
   };
-  return { open, close, setSpools, onState, get printerId() { return printerId; }, pauseCamera: stop,
+  return { open, close, setSpools, onState, get printerId() { return printerId; }, pauseCamera: stop, retryCamera: () => view.player?.retryNow(),
     resumeCamera: () => { if (view.el && view.state && visible()) mountCamera(view); } };
 })();

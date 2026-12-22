@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { PowerControls, type PowerPrinter } from './PowerControls';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
 
 interface Printer {
@@ -42,6 +43,7 @@ declare global {
       list: () => Printer[];
       attach: (id: string, el: HTMLElement) => void;
       detach: (id: string, el: HTMLElement) => void;
+      reloadCamera: (id: string) => Promise<boolean>;
       fullscreen: (id: string) => void;
       openFiles: (id: string) => void;
       confirmCancel: (id: string, go: () => void) => void;
@@ -119,8 +121,9 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
     .join(' · ');
   return (
     <Card ref={element} className={`card${online ? '' : ' offline'}`} data-s={state}>
-      <div className={`cam${recording ? ' rec' : ''}`}>
-        <div className="cam-empty">{i18n.t('No camera')}</div>
+      {/* app.js keeps its own classes on this element, so className must never change. */}
+      <div className="cam" data-rec={recording || undefined}>
+        <CameraEmpty onReload={() => window.PrinterDashboard.reloadCamera(printer.id)} />
         <FullscreenButton onClick={() => window.PrinterDashboard.fullscreen(printer.id)} />
         <CameraOverlay printer={printer} />
       </div>

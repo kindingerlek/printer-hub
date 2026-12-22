@@ -1304,7 +1304,8 @@ function sendDownload(res, item) {
 
 // Pipes an upstream camera/image URL through to the browser, so the page never
 // needs direct access to printer ports (and works from outside the LAN via this host).
-function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
+// `idleMs` ends a response that goes quiet; without it a slow or paused reader can take its time.
+function proxy(req, res, source, { timeoutMs = 8000, idleMs = 0 } = {}) {
   if (!source) return json(res, 404, { error: 'Not available' });
   const lib = source.url.startsWith('https') ? https : http;
   // Range is passed through so videos can be seeked.
@@ -1323,8 +1324,13 @@ function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
         if (up.headers[from]) headers[to] = up.headers[from];
       }
       res.writeHead(up.statusCode || 502, headers);
+      // A connection that breaks halfway has to break here too, or the browser waits forever.
+      up.on('error', () => res.destroy());
+      up.on('close', () => {
+        if (!up.complete) res.destroy();
+      });
       up.pipe(res);
-      upstream.setTimeout(0);
+      upstream.setTimeout(idleMs);
     }
   );
   upstream.setTimeout(timeoutMs, () => upstream.destroy(new Error('Upstream timeout')));
@@ -1332,7 +1338,7 @@ function proxy(req, res, source, { timeoutMs = 8000 } = {}) {
     if (!res.headersSent) json(res, 502, { error: err.message });
     else res.destroy();
   });
-  req.on('close', () => upstream.destroy());
+  res.on('close', () => upstream.destroy());
 }
 
 function developmentFooter() {
@@ -1352,6 +1358,7 @@ const footer = developmentFooter();
 const STATIC = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
+  '/camera.js': ['public/camera.js', 'text/javascript; charset=utf-8'],
   '/files.js': ['public/files.js', 'text/javascript; charset=utf-8'],
   '/preview.js': ['public/preview.js', 'text/javascript; charset=utf-8'],
   '/control.js': ['public/control.js', 'text/javascript; charset=utf-8'],
@@ -2727,7 +2734,9 @@ async function handle(req, res) {
         mediaStreams.set(res, { sessionId: ctx.sessionId, userId: user.id });
         res.on('close', () => mediaStreams.delete(res));
         if (printer.serveCamera) return printer.serveCamera(req, res);
-        return proxy(req, res, printer.cameraSource());
+        const source = printer.cameraSource();
+        if (!source) printer.webcamCheckAt = 0; // look for one again now
+        return proxy(req, res, source, { idleMs: 30000 });
       }
       if (resource === 'snapshot') return proxy(req, res, printer.snapshotSource());
       if (resource === 'timelapse') {

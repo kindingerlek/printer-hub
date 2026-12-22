@@ -26,6 +26,17 @@ the app's top bar.
   touch. See [Using the hub](docs/using.md#fullscreen-camera).
 - **Mute from the bell.** The **⋯** menu of a notification turns off that kind of
   event, on the bell and in push, and archives the ones already there.
+- **Reload camera.** A button below **No camera** connects to the camera again.
+
+### Fixed
+- Cameras no longer freeze or disappear until the page is refreshed. The hub and
+  the browser notice a stream that ended, broke or went quiet and reconnect by
+  themselves, with still pictures in the meantime, and go back to live video
+  when it returns.
+- The picture no longer disappears when a timelapse starts or stops recording,
+  or after cropping.
+- Klipper and OctoPrint: a camera that couldn't be found when the hub started is
+  looked for again.
 
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.
