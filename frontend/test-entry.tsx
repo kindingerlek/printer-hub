@@ -53,6 +53,7 @@ import { timeline as makeTimeline } from './camera/timeline';
 import type { LayerInfo } from './camera/timeline';
 import type { Spool } from './control/types';
 import { UploadProgress } from './components/UploadProgress';
+export { findPeople } from './components/PersonPicker';
 export { isOutsideDialog } from './components/Modal';
 export { moveQueueItem, dropIndex } from './queue/ApprovedQueue';
 import { ApprovedQueue } from './queue/ApprovedQueue';
