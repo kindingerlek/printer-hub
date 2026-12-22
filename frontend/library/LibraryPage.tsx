@@ -13,7 +13,10 @@ import { LibrarySidebar, scopeLabels } from './LibrarySidebar';
 import { LibraryToolbar } from './LibraryToolbar';
 import { LibraryRequestDialog } from './RequestFromLibrary';
 import { SendDialog } from './SendDialog';
-import { ShareDialog } from './ShareDialog';
+import { FolderShareDialog, ShareDialog } from './ShareDialog';
+import { folderWarning, moveWarning, noInfo, sharedNames, sharesOver } from './folders';
+import type { LibraryInfo } from './folders';
+import { SpaceLine } from './Space';
 import { VersionsDialog } from './VersionsDialog';
 import { bytes, extensions, groupItems, inScope, noFolder, selectItems, sortGroups, within } from './types';
 import type { LibraryItem, LibraryKind, LibraryScope, LibrarySort, Printer, Slicer } from './types';
@@ -50,6 +53,7 @@ export function LibraryPage() {
   const snapshot = () => window.LibraryBridge?.snapshot();
   const [items, setItems] = useState<LibraryItem[]>(() => snapshot()?.library || []),
     [folders, setFolders] = useState<string[]>(() => snapshot()?.folders || []),
+    [info, setInfo] = useState<LibraryInfo>(() => snapshot()?.info || noInfo),
     [slicer, setSlicer] = useState<Slicer>(() => snapshot()?.slicer || { available: false, printers: [] });
   const [printers, setPrinters] = useState<Printer[]>(() => window.PrinterDashboard?.list() || []),
     [folder, setFolder] = useState(''),
@@ -77,10 +81,12 @@ export function LibraryPage() {
     [free, setFree] = useState<number | null>(null);
   const canUpload = may('library:upload'),
     canFolder = may('library:manage'),
+    canShare = may('library:share'),
     seesAll = may('library:view', 'all');
   const [scope, setScope] = useState<LibraryScope>('mine'),
     [versions, setVersions] = useState(''),
     [sharing, setSharing] = useState(''),
+    [sharingFolder, setSharingFolder] = useState(''),
     [request, setRequest] = useState<{ id: string; version: number } | null>(null);
   // Looked up each time, so an open dialog follows live updates.
   const find = (id: string) => items.find((item) => item.id === id);
@@ -96,6 +102,7 @@ export function LibraryPage() {
         known.current = new Set(state.library.map((item) => item.id));
         setItems([...state.library]);
         setFolders([...state.folders]);
+        setInfo(state.info || noInfo);
         setSlicer(state.slicer);
       }
     };
@@ -112,9 +119,14 @@ export function LibraryPage() {
       window.removeEventListener('hub:printers', updatePrinters);
     };
   }, []);
+  const root = scope === 'shared' ? info.shared.find((entry) => folder.split('/')[0] === entry.id) : undefined;
+  const gone =
+    scope === 'shared'
+      ? !root || (folder !== root.id && !root.folders.includes(folder.slice(root.id.length + 1)))
+      : folder !== noFolder && !folders.includes(folder);
   useEffect(() => {
-    if (folder && folder !== noFolder && !folders.includes(folder)) setFolder('');
-  }, [folders, folder]);
+    if (folder && gone) setFolder('');
+  }, [folder, gone]);
   const report = (text: string, error = false) => {
     setMessage(text);
     setBad(error);
@@ -205,11 +217,11 @@ export function LibraryPage() {
     };
   }, [canUpload]);
   const move = async (ids: string[], destination: string) => {
+    const moving = items.filter((item) => ids.includes(item.id));
+    const warning = moveWarning(info, moving, items, destination);
+    if (warning && !confirm(`${warning}\n\n${i18n.t('Move anyway?')}`)) return;
     try {
-      await moveItems(
-        items.filter((item) => ids.includes(item.id)),
-        destination
-      );
+      await moveItems(moving, destination);
       setSelection(new Set());
     } catch (err) {
       report((err as Error).message, true);
@@ -218,15 +230,22 @@ export function LibraryPage() {
   const removeFolder = async (value: string) => {
     const count = items.filter((item) => inScope(item, 'mine') && within(item, value)).length,
       parent = value.split('/').slice(0, -1).join('/') || i18n.t('no folder');
+    const shared = info.mine.some((share) => share.folder === value);
     if (
       !confirm(
-        count
-          ? i18n.t('Remove the folder {{name}}? Its {{count}} file(s) move to {{parent}}. No files are deleted.', {
-              name: value,
-              count,
-              parent,
-            })
-          : i18n.t('Remove the folder {{name}}?', { name: value })
+        [
+          count
+            ? i18n.t('Remove the folder {{name}}? Its {{count}} file(s) move to {{parent}}. No files are deleted.', {
+                name: value,
+                count,
+                parent,
+              })
+            : i18n.t('Remove the folder {{name}}?', { name: value }),
+          shared && i18n.t('Its sharing ends too.'),
+          folderWarning(info, folders, items, value, value.split('/').slice(0, -1).join('/')),
+        ]
+          .filter(Boolean)
+          .join(' ')
       )
     )
       return;
@@ -238,8 +257,16 @@ export function LibraryPage() {
   };
   const total = (list: LibraryItem[]) => bytes(list.reduce((sum, item) => sum + (item.size || 0), 0));
   const filtered = !!query.trim() || !!tags.size || kind !== 'all';
-  const crumbs = !folder || folder === noFolder ? [] : folder.split('/');
-  const place = folder === noFolder ? i18n.t('No folder') : crumbs[crumbs.length - 1] || i18n.t(scopeLabels[scope]);
+  const crumbs =
+    !folder || folder === noFolder
+      ? []
+      : folder.split('/').map((name, index, parts) => ({
+          key: parts.slice(0, index + 1).join('/'),
+          name: root && !index ? root.name : name,
+        }));
+  const place =
+    folder === noFolder ? i18n.t('No folder') : crumbs[crumbs.length - 1]?.name || i18n.t(scopeLabels[scope]);
+  const audience = into ? sharesOver(info, into) : [];
   const row = (item: LibraryItem, more: Partial<Parameters<typeof LibraryRow>[0]> = {}) => {
     const selected = picked.includes(item);
     return (
@@ -274,8 +301,8 @@ export function LibraryPage() {
       <header className="lib-head">
         <h2 className="lib-crumbs">
           {crumbs.length || folder === noFolder ? (
-            <button type="button" onClick={() => go('mine')}>
-              {i18n.t('My files')}
+            <button type="button" onClick={() => go(scope)}>
+              {i18n.t(scopeLabels[scope])}
             </button>
           ) : (
             <span>{place}</span>
@@ -286,13 +313,13 @@ export function LibraryPage() {
               <span>{place}</span>
             </>
           )}
-          {crumbs.map((name, index) => (
-            <Fragment key={crumbs.slice(0, index + 1).join('/')}>
+          {crumbs.map(({ key, name }, index) => (
+            <Fragment key={key}>
               <span aria-hidden="true">/</span>
               {index === crumbs.length - 1 ? (
                 <span>{name}</span>
               ) : (
-                <button type="button" onClick={() => go('mine', crumbs.slice(0, index + 1).join('/'))}>
+                <button type="button" onClick={() => go(scope, key)}>
                   {name}
                 </button>
               )}
@@ -321,6 +348,11 @@ export function LibraryPage() {
           <span>{place}</span> <span aria-hidden="true">▾</span>
         </button>
       </header>
+      {!!audience.length && (
+        <p className="dlg-hint">
+          {i18n.t('Everything in this folder is open to: {{names}}.', { names: sharedNames(info, audience) })}
+        </p>
+      )}
       <UploadProgress value={progress} />
       {message && (
         <p className={bad ? 'err' : 'dlg-hint'} role={bad ? 'alert' : 'status'}>
@@ -333,10 +365,12 @@ export function LibraryPage() {
           open={placesOpen}
           items={items}
           folders={folders}
+          info={info}
           scope={scope}
           folder={folder}
           seesAll={seesAll}
           canFolder={canFolder}
+          share={canShare ? setSharingFolder : undefined}
           go={go}
           move={(ids, destination) => void move(ids, destination)}
           create={() => setFolderDialog(null)}
@@ -424,7 +458,7 @@ export function LibraryPage() {
               <p className="table-empty">
                 {filtered
                   ? i18n.t('Nothing matches. Try another search, type or tag.')
-                  : scope === 'shared'
+                  : scope === 'shared' && !folder
                     ? i18n.t('Nothing here has been shared with you.')
                     : scope === 'others'
                       ? i18n.t('Nobody else has files here.')
@@ -450,6 +484,9 @@ export function LibraryPage() {
               {free != null && i18n.t(' · {{size}} free', { size: bytes(free) })}
             </p>
           )}
+          {scope === 'mine' && info.space && (info.space.quota !== null || info.space.used > 0) && (
+            <SpaceLine space={info.space} />
+          )}
         </div>
       </div>
       {over && (
@@ -461,7 +498,9 @@ export function LibraryPage() {
         <BulkDialog
           task={bulk}
           items={picked}
+          all={items}
           folders={folders}
+          info={info}
           close={() => setBulk(null)}
           done={(text) => {
             report(text);
@@ -491,14 +530,22 @@ export function LibraryPage() {
         />
       )}
       {find(sharing) && <ShareDialog item={find(sharing)!} close={() => setSharing('')} />}
+      {folders.includes(sharingFolder) && (
+        <FolderShareDialog folder={sharingFolder} info={info} close={() => setSharingFolder('')} />
+      )}
       {request && find(request.id) && (
         <LibraryRequestDialog item={find(request.id)!} version={request.version} close={() => setRequest(null)} />
       )}
-      {editing && <EditDialog item={editing} items={items} folders={folders} close={() => setEditing(null)} />}
+      {editing && (
+        <EditDialog item={editing} items={items} folders={folders} info={info} close={() => setEditing(null)} />
+      )}
       {folderDialog !== false && (
         <FolderDialog
           existing={folderDialog}
           folder={into}
+          folders={folders}
+          items={items}
+          info={info}
           close={() => setFolderDialog(false)}
           saved={(value) => {
             setFolders((current) => (current.includes(value) ? current : [...current, value]));

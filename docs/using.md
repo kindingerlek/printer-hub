@@ -128,6 +128,21 @@ MQTT `axis/move`, `axis/turnOff`, `tempature/set`, `fan/setSpeed` and
   onto a folder to move it. A folder shows the files in its subfolders too.
   Removing a folder never deletes files: they move up a level. Files sliced from
   a model start in the model's folder with its tags. Folders go 5 levels deep.
+- **Share a folder:** choose **Share folder…** in its menu and pick who gets
+  **View and use** or **Collaborate**, the same levels as for a file. It opens
+  everything of yours in the folder and its subfolders, now and later. Others find
+  it under **Shared with me**, and can't share, move or delete what's in it.
+  - A file also shared on its own keeps the higher of the two levels.
+  - Moving a file in opens it to those people, and moving it out closes it. The
+    hub warns you when a move changes who can open the file.
+  - A renamed or moved folder stays shared. If it joins a folder that already
+    exists, that folder's sharing counts. Removing a folder ends its sharing.
+- **Space:** the page shows what your library takes up. An admin can set a
+  **Library limit** per user under **Settings → Users**. It counts all files the
+  person owns, with older versions and sliced G-code, including versions added by
+  others. Copies kept by print requests and timelapses don't count. When the
+  library is full, new files are refused and nothing is deleted. Deleting files
+  frees space, as does the cleanup of replaced versions.
 - **Tags:** click a tag to show only files that have it, and click more to narrow
   it down. Search also finds tags and folder names.
 - **Start print… → Upload from computer:** uploads straight to that printer
@@ -266,7 +281,7 @@ The hub records a timelapse of every print on printers with a camera, and the
     Finished videos stay as they are.
 - **Size on disk:** the Timelapses page shows the total, the free space and each
   video's size. **Settings → Storage** shows the disk's space in use and free, and
-  breaks down what the hub keeps.
+  breaks down what the hub keeps, with each person's library and limit.
 - **Watch, download or delete** them on the Timelapses page. Cancelled prints
   get a video too, marked as such.
 - **Turn it off** with the same setting (Record a timelapse of every print).

@@ -102,6 +102,10 @@ if (auth.users.some((u) => u.partner === undefined)) {
   for (const u of auth.users) u.partner ??= u.role !== 'viewer' && expenses.shared.hasAssets(u.id);
   auth.save();
 }
+library.quota = (id) => {
+  const mb = auth.getUser(id)?.quotaMb;
+  return mb == null ? null : mb * 1024 * 1024;
+};
 const isPartner = (id) => auth.getUser(id)?.partner === true && auth.getUser(id).role !== 'viewer';
 const partners = () =>
   auth
@@ -217,6 +221,8 @@ const userName = (id) => auth.getUser(id)?.username || null;
 function itemFor(user, item) {
   const { versions, shares, folder, message, versionBy, restoredFrom, pinned, unpinnedAt, plate, ...shown } = item;
   const share = sharesItem(user, item);
+  const viaFolder = share && library.folderGrants(item);
+  const sharedFolder = library.sharedPlace(item, user.id);
   const own = {
     ...shown,
     ownerName: userName(item.ownerId),
@@ -229,6 +235,8 @@ function itemFor(user, item) {
     },
     ...(ownsItem(user, item) && folder ? { folder } : {}),
     ...(share && shares ? { shares } : {}),
+    ...(viaFolder ? { viaFolder } : {}),
+    ...(sharedFolder ? { sharedFolder } : {}),
     // Models on a shared plate that this user can't open are only named, as in the file name.
     ...(plate
       ? {
@@ -254,6 +262,20 @@ const libraryFor = (user, list = libraryView()) =>
   list.filter((item) => seesItem(user, item)).map((item) => itemFor(user, item));
 // Folders are each person's own.
 const foldersFor = (user) => library.folders(user.id);
+// What a user's library takes up, against their limit if they have one.
+const spaceOf = (id) => ({ used: library.usage(id), quota: library.quota(id) });
+// Which of them are shared and with whom, and the folders others share with this user.
+function libraryInfo(user) {
+  const mine = (library.folderShares[user.id] || []).map(({ folder, everyone, users }) => ({ folder, everyone, users }));
+  const own = library.owned(user.id).map((i) => i.shares?.users || {});
+  const ids = new Set([...mine.map((s) => s.users), ...own].flatMap((users) => Object.keys(users)));
+  return {
+    mine,
+    names: Object.fromEntries([...ids].map((id) => [id, userName(id)])),
+    shared: library.sharedFolders(user.id).map((s) => ({ ...s, ownerName: userName(s.ownerId) })),
+    space: spaceOf(user.id),
+  };
+}
 const spoolsFor = (user, list = spools.list()) =>
   can(user, 'spools:view') ? (allPrinters(user) ? list : list.filter((s) => onVisiblePrinter(user, s))) : [];
 const timelapsesFor = (user, list = timelapses.list()) =>
@@ -268,6 +290,7 @@ const EVENTS = {
   jobs: (user, list) => (can(user, 'history:view') ? jobsFor(user, list) : undefined),
   library: (user, list) => (can(user, 'library:view') ? libraryFor(user, list) : undefined),
   folders: (user) => (can(user, 'library:view') ? foldersFor(user) : undefined),
+  'library-info': (user) => (can(user, 'library:view') ? libraryInfo(user) : undefined),
   spools: (user, list) => (can(user, 'spools:view') ? spoolsFor(user, list) : undefined),
   timelapses: (user, list) => (can(user, 'timelapses:view') ? timelapsesFor(user, list) : undefined),
   'spoolman-change': (user, data) =>
@@ -356,7 +379,8 @@ const seesNotification = (user, { type, printer, params }) => {
   const access = byType.get(type)?.access;
   if (access && !can(user, access)) return false;
   if (printer && !canPrinter(user, printer)) return false;
-  // A file that was deleted, or is no longer shared with them.
+  // A folder or file that was deleted, or is no longer shared with them.
+  if (params.folderId) return library.opensShare(params.folderId, user.id);
   if (!params.libraryId) return true;
   const item = library.items.find((i) => i.id === params.libraryId);
   return !!item && seesItem(user, item);
@@ -712,6 +736,7 @@ jobs.on('progress', () => {
 library.on('change', () => {
   broadcast('library', libraryView());
   broadcast('folders', null);
+  broadcast('library-info', null);
 });
 
 // Refuses print files sliced for a different printer.
@@ -887,6 +912,7 @@ async function sliceModel(item, printer, body, user) {
       },
       {
         newVersion: true,
+        expected: fs.statSync(result.output).size,
         reuse: (i) => ownsItem(user, i) && i.modelId === item.id && i.modelVersion === modelVersion && plateKey(i.plate) === plateKey(shared),
       }
     );
@@ -1070,7 +1096,7 @@ async function authRoutes(req, res, url, parts, ctx) {
       if (parts[3] === 'library') {
         if (req.method !== 'GET' || parts[4]) return (json(res, 404, { error: 'Not found' }), true);
         const files = library.owned(user.id);
-        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0) }), true);
+        return (json(res, 200, { count: files.length, bytes: files.reduce((sum, i) => sum + (i.size || 0), 0), ...spaceOf(user.id) }), true);
       }
       if (req.method === 'GET' && !parts[4])
         return (json(res, 200, auth.listSessions(user.id, ctx.sessionId)), true);
@@ -1092,7 +1118,7 @@ async function authRoutes(req, res, url, parts, ctx) {
     if (target && ['PATCH', 'DELETE'].includes(req.method)) {
       const patch = req.method === 'PATCH' ? await readBody(req) : null;
       if (patch && !grants && (patch.role !== undefined || patch.permissions !== undefined)) return deny();
-      const account = ['username', 'locale', 'password', 'partner'];
+      const account = ['username', 'locale', 'password', 'partner', 'quotaMb'];
       if (!manages && (!patch || account.some((key) => patch[key] !== undefined))) return deny();
       // Otherwise resetting an admin's password would be a way to become one.
       if (!grants && !covers(ctx.user, target)) return deny('This account has more access than yours');
@@ -1118,6 +1144,7 @@ async function authRoutes(req, res, url, parts, ctx) {
         if (choice === 'transfer' && (!heir || heir.id === target.id))
           return (json(res, 400, { error: 'Unknown user' }), true);
       }
+      if (heir) library.assertRoom(heir.id, library.usage(target.id), 'This library doesn’t fit in the space left for the new owner');
       auth.deleteUser(target.id, ctx);
       library.leave(target.id, heir?.id);
       notifications.forget(target.id);
@@ -1249,9 +1276,12 @@ async function requestFile(user, body) {
 
 // Disk usage. How much each person's library takes is for those who manage it.
 async function storageFor(user) {
-  const { users, ...report } = await storageReport(dataDir, library, timelapses, maintenance);
+  const { users, ...totals } = await storageReport(dataDir, library, timelapses, maintenance);
+  const report = can(user, 'library:view') ? { ...totals, library: spaceOf(user.id) } : totals;
   if (!can(user, 'storage:view')) return report;
-  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use }));
+  // Also who has a limit but no files yet.
+  for (const u of auth.users) if (u.quotaMb != null) users[u.id] ||= { count: 0, bytes: 0 };
+  const list = Object.entries(users).map(([id, use]) => ({ id, username: userName(id), ...use, ...spaceOf(id) }));
   return { ...report, users: list.sort((a, b) => b.bytes - a.bytes) };
 }
 
@@ -2235,6 +2265,7 @@ async function handle(req, res) {
     if (can(user, 'library:view')) {
       send('library', libraryFor(user));
       send('folders', foldersFor(user));
+      send('library-info', libraryInfo(user));
     }
     if (can(user, 'spools:view')) send('spools', spoolsFor(user));
     clients.set(res, { sessionId: ctx.sessionId, userId: user.id });
@@ -2705,9 +2736,20 @@ async function handle(req, res) {
         );
         return json(res, 200, itemFor(user, added));
       }
+      if (parts[2] === 'info' && parts.length === 3 && req.method === 'GET') return json(res, 200, libraryInfo(user));
+      if (parts[2] === 'folders' && parts[3] === 'shares' && parts.length === 4 && req.method === 'PUT') {
+        const { folder, ownerId = user.id, ...shares } = await readBody(req);
+        // As for files: the owner, or someone who manages everyone's.
+        if (!can(user, 'library:share') || (ownerId !== user.id && !can(user, 'library:manage', 'all')))
+          return json(res, 403, { error: 'Permission denied' });
+        const had = new Set(idsWhere((u) => !!library.folderAccess(ownerId, folderPath(folder), u.id)));
+        const shared = library.setFolderShares(ownerId, folder, shares, (id) => !!auth.getUser(id));
+        tell(() => notifier.folderShared(ownerId, shared, (id) => had.has(id), user.id));
+        return json(res, 200, { folder: shared.folder });
+      }
       if (parts[2] === 'folders') {
+        if (parts[3]) return json(res, 404, { error: 'Not found' });
         if (req.method === 'GET') return json(res, 200, foldersFor(user));
-        // Folders are shared, and renaming one moves everybody's files.
         const body = await readBody(req);
         if (req.method === 'POST') return json(res, 200, { folder: library.addFolder(body.folder, user.id) });
         if (req.method === 'PATCH') return json(res, 200, { folder: library.renameFolder(body.from, body.to, user.id) });

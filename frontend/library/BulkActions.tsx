@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { moveWarning } from './folders';
+import type { LibraryInfo } from './folders';
 import { ShareFields } from './ShareDialog';
 import type { Person } from './ShareDialog';
 import type { LibraryItem, ShareLevel } from './types';
@@ -109,13 +111,17 @@ export function BulkBar({
 export function BulkDialog({
   task,
   items,
+  all,
   folders,
+  info,
   close,
   done,
 }: {
   task: Task;
   items: LibraryItem[];
+  all: LibraryItem[];
   folders: string[];
+  info: LibraryInfo;
   close: () => void;
   done: (message: string) => void;
 }) {
@@ -172,6 +178,7 @@ export function BulkDialog({
       setBusy(false);
     }
   };
+  const warning = task === 'move' ? moveWarning(info, targets, all, folder) : '';
   const title = { move: 'Move {{count}} files', tag: 'Tag {{count}} files', share: 'Share {{count}} files' }[task];
   return (
     <Modal titleId="lib-bulk-title" onClose={close} busy={busy}>
@@ -189,6 +196,11 @@ export function BulkDialog({
               ))}
             </select>
           </label>
+        )}
+        {warning && (
+          <p className="dlg-hint warn" role="status">
+            {warning}
+          </p>
         )}
         {task === 'tag' && (
           <>

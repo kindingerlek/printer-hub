@@ -3,25 +3,39 @@ import { useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { folderWarning, moveWarning, noInfo } from './folders';
+import type { LibraryInfo } from './folders';
 import { noFolder } from './types';
 import type { LibraryItem } from './types';
+
+// As the server reads it: "Magnets / Oval" is "Magnets/Oval".
+const tidy = (folder: string) =>
+  folder
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('/');
 
 export function EditDialog({
   item,
   items,
   folders,
+  info = noInfo,
   close,
 }: {
   item: LibraryItem;
   items: LibraryItem[];
   folders: string[];
+  info?: LibraryInfo;
   close: () => void;
 }) {
   const mine = !item.access || item.access === 'owner';
   const ext = /\.[^.]+$/.exec(item.name)?.[0] || '';
   const [tags, setTags] = useState((item.tags || []).join(', ')),
+    [folder, setFolder] = useState(item.folder || ''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const warning = mine ? moveWarning(info, [item], items, tidy(folder)) : '';
   const selected = new Set(tags.split(',').map((tag) => tag.trim().toLowerCase()));
   const suggestions = [
     ...new Map(items.flatMap((entry) => (entry.tags || []).map((tag) => [tag.toLowerCase(), tag] as const))).values(),
@@ -41,7 +55,7 @@ export function EditDialog({
             try {
               await api(`/api/library/${encodeURIComponent(item.id)}`, 'PATCH', {
                 name: `${data.get('name')}${ext}`,
-                ...(mine ? { folder: data.get('folder') } : {}),
+                ...(mine ? { folder } : {}),
                 tags: tags.split(','),
               });
               close();
@@ -77,7 +91,8 @@ export function EditDialog({
                   name="folder"
                   list="lib-folder-options"
                   placeholder={i18n.t('No folder')}
-                  defaultValue={item.folder || ''}
+                  value={folder}
+                  onChange={(event) => setFolder(event.target.value)}
                 />
                 <datalist id="lib-folder-options">
                   {folders.map((folder) => (
@@ -88,6 +103,11 @@ export function EditDialog({
               <p className="dlg-hint">
                 {i18n.t('Pick one or type a new name. Use / for a subfolder, like Magnets/Oval.')}
               </p>
+              {warning && (
+                <p className="dlg-hint warn" role="status">
+                  {warning}
+                </p>
+              )}
             </>
           )}
           <label>
@@ -133,17 +153,26 @@ export function EditDialog({
 export function FolderDialog({
   existing,
   folder,
+  folders = [],
+  items = [],
+  info = noInfo,
   close,
   saved,
 }: {
   existing: string | null;
   folder: string;
+  folders?: string[];
+  items?: LibraryItem[];
+  info?: LibraryInfo;
   close: () => void;
   saved: (folder: string) => void;
 }) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const parent = existing ? existing.split('/').slice(0, -1).join('/') : folder === noFolder ? '' : folder;
+  const [name, setName] = useState(existing?.split('/').pop() || '');
+  const warning =
+    existing && name.trim() ? folderWarning(info, folders, items, existing, tidy([parent, name].join('/'))) : '';
   return (
     <Modal titleId="lib-folder-title" onClose={close} busy={busy}>
       <Modal.Body className="form">
@@ -154,7 +183,6 @@ export function FolderDialog({
         <form
           onSubmit={async (event) => {
             event.preventDefault();
-            const name = new FormData(event.currentTarget).get('folder');
             const path = [parent, name].filter(Boolean).join('/');
             setBusy(true);
             setError('');
@@ -174,8 +202,20 @@ export function FolderDialog({
         >
           <label>
             {i18n.t('Folder name')}{' '}
-            <input name="folder" required maxLength={300} autoFocus defaultValue={existing?.split('/').pop() || ''} />
+            <input
+              name="folder"
+              required
+              maxLength={300}
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
           </label>
+          {warning && (
+            <p className="dlg-hint warn" role="status">
+              {warning}
+            </p>
+          )}
           {error && (
             <p className="err" role="alert">
               {error}

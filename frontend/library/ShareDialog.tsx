@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { sharesOver } from './folders';
+import type { Grants, LibraryInfo } from './folders';
 import type { LibraryItem, ShareLevel } from './types';
 
 export type Person = { id: string; username: string; library: boolean };
@@ -58,17 +60,33 @@ export function ShareFields({
   );
 }
 
-export function ShareDialog({ item, close }: { item: LibraryItem; close: () => void }) {
+function AccessDialog({
+  name,
+  ownerId,
+  shares,
+  hint,
+  viaFolder,
+  save,
+  close,
+}: {
+  name: string;
+  ownerId?: string;
+  shares?: Grants;
+  hint?: string;
+  viaFolder?: Grants;
+  save: (shares: { everyone: ShareLevel | null; users: Record<string, ShareLevel> }) => Promise<unknown>;
+  close: () => void;
+}) {
   const [people, setPeople] = useState<Person[] | null>(null),
-    [everyone, setEveryone] = useState<ShareLevel | ''>(item.shares?.everyone || ''),
-    [users, setUsers] = useState<Record<string, ShareLevel>>(item.shares?.users || {}),
+    [everyone, setEveryone] = useState<ShareLevel | ''>(shares?.everyone || ''),
+    [users, setUsers] = useState<Record<string, ShareLevel>>(shares?.users || {}),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
     api<Person[]>('/api/library/people')
       .then((list) => {
-        if (active) setPeople(list.filter((person) => person.id !== item.ownerId));
+        if (active) setPeople(list.filter((person) => person.id !== ownerId));
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
@@ -76,16 +94,30 @@ export function ShareDialog({ item, close }: { item: LibraryItem; close: () => v
     return () => {
       active = false;
     };
-  }, [item.ownerId]);
+  }, [ownerId]);
+  const through = viaFolder
+    ? viaFolder.everyone
+      ? i18n.t('everyone')
+      : (people || [])
+          .filter((person) => viaFolder.users[person.id])
+          .map((person) => person.username)
+          .join(', ')
+    : '';
   return (
     <Modal titleId="lib-share-title" onClose={close} busy={busy}>
       <Modal.Body>
-        <h3 id="lib-share-title">{i18n.t('Share {{name}}', { name: item.name })}</h3>
+        <h3 id="lib-share-title">{i18n.t('Share {{name}}', { name })}</h3>
+        {hint && <p className="dlg-hint">{hint}</p>}
         <p className="dlg-hint">
           {i18n.t(
             'View and use opens the current version, to download, slice or print as their permissions allow. Collaborate also adds versions and shows the full history.'
           )}
         </p>
+        {through && (
+          <p className="dlg-hint">
+            {i18n.t('Also open through a shared folder, whatever you choose here: {{names}}.', { names: through })}
+          </p>
+        )}
         {people && (
           <ShareFields
             people={people}
@@ -113,10 +145,7 @@ export function ShareDialog({ item, close }: { item: LibraryItem; close: () => v
               setBusy(true);
               setError('');
               try {
-                await api(`/api/library/${encodeURIComponent(item.id)}/shares`, 'PUT', {
-                  everyone: everyone || null,
-                  users,
-                });
+                await save({ everyone: everyone || null, users });
                 close();
               } catch (err) {
                 setError((err as Error).message);
@@ -129,5 +158,39 @@ export function ShareDialog({ item, close }: { item: LibraryItem; close: () => v
         </Modal.Actions>
       </Modal.Body>
     </Modal>
+  );
+}
+
+export const ShareDialog = ({ item, close }: { item: LibraryItem; close: () => void }) => (
+  <AccessDialog
+    name={item.name}
+    ownerId={item.ownerId}
+    shares={item.shares}
+    viaFolder={item.viaFolder}
+    save={(shares) => api(`/api/library/${encodeURIComponent(item.id)}/shares`, 'PUT', shares)}
+    close={close}
+  />
+);
+
+export function FolderShareDialog({ folder, info, close }: { folder: string; info: LibraryInfo; close: () => void }) {
+  const above = sharesOver(info, folder.split('/').slice(0, -1).join('/'));
+  return (
+    <AccessDialog
+      name={folder}
+      shares={info.mine.find((share) => share.folder === folder)}
+      hint={i18n.t(
+        'Opens everything in this folder and its subfolders, including what you add later. Files moved out stop being shared, unless shared on their own.'
+      )}
+      viaFolder={
+        above.length
+          ? {
+              everyone: above.find((share) => share.everyone)?.everyone,
+              users: Object.assign({}, ...above.map((share) => share.users)),
+            }
+          : undefined
+      }
+      save={(shares) => api('/api/library/folders/shares', 'PUT', { folder, ...shares })}
+      close={close}
+    />
   );
 }

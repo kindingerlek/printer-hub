@@ -30,6 +30,14 @@ the app's top bar.
 - **Add to the home screen.** The hub has an icon and opens as an app of its own
   on phones and tablets. Browsers offer to install it only over HTTPS.
 - **Move up and Move down in the print queue**, besides dragging.
+- **Share library folders.** Choose **Share folder…** to open everything in a
+  folder and its subfolders, now and later, with **View and use** or
+  **Collaborate**. Others find it under **Shared with me**. The hub warns you when
+  moving a file changes who can open it.
+- **Library limit per user.** Set how many MB each person's library can take under
+  **Settings → Users**. Older versions and sliced G-code count. A full library
+  refuses new files and deletes nothing. The Library and Storage pages show the
+  space used and left.
 - **Print from the queue.** **Print…** on an approved request sends exactly the
   file that was approved to the printer you choose and opens the print dialog.
   The request leaves the queue when the printer accepts the print, and keeps its

@@ -1,4 +1,5 @@
 import type { UploadProgressState } from '../components/UploadProgress';
+import type { Grants, LibraryInfo } from './folders';
 export const extensions = '.gcode,.gx,.3mf,.bgcode,.stl,.obj,.step,.stp,.amf';
 export type ShareLevel = 'use' | 'edit';
 export interface LibraryVersion {
@@ -40,7 +41,11 @@ export interface LibraryItem {
   // How the signed-in user got to see it; 'all' is through their permissions.
   access?: 'owner' | 'edit' | 'use' | 'all';
   can?: { edit: boolean; share: boolean; versions: boolean; addVersion: boolean };
-  shares?: { everyone?: ShareLevel; users: Record<string, ShareLevel> };
+  shares?: Grants;
+  // Who gets to it through the folders it's in, for those who may share it.
+  viaFolder?: Grants;
+  // Where it is in a folder someone else shared: `path` is below that folder.
+  sharedFolder?: { id: string; name: string; path: string };
   printerModel?: string;
   slicedFor?: string;
   sentTo?: string[];
@@ -77,7 +82,7 @@ export interface Slicer {
 declare global {
   interface Window {
     LibraryBridge: {
-      snapshot: () => { library: LibraryItem[]; folders: string[]; slicer: Slicer };
+      snapshot: () => { library: LibraryItem[]; folders: string[]; info?: LibraryInfo; slicer: Slicer };
       upload: (url: string, file: File, onProgress: (value: UploadProgressState) => void) => Promise<LibraryItem>;
       slice: (item: LibraryItem) => void;
       preview: (item: LibraryItem) => void;
@@ -96,8 +101,13 @@ export const inScope = (item: LibraryItem, scope: LibraryScope) =>
 export const thumbUrl = (item: Pick<LibraryItem, 'id' | 'version'>) =>
   `/api/library/${encodeURIComponent(item.id)}/thumb?v=${item.version || 1}`;
 export const noFolder = '\0';
+// Folders shared by others go by the id of the shared folder instead of a name.
+export const folderOf = (item: LibraryItem) =>
+  item.folder || (item.sharedFolder ? [item.sharedFolder.id, item.sharedFolder.path].filter(Boolean).join('/') : '');
+export const folderName = (item: LibraryItem) =>
+  item.folder || (item.sharedFolder ? [item.sharedFolder.name, item.sharedFolder.path].filter(Boolean).join('/') : '');
 export const within = (item: LibraryItem, folder: string) =>
-  item.folder === folder || !!item.folder?.startsWith(`${folder}/`);
+  folderOf(item) === folder || folderOf(item).startsWith(`${folder}/`);
 export const bytes = (value = 0) =>
   value >= 1073741824
     ? `${(value / 1073741824).toFixed(1)} GB`
@@ -139,7 +149,7 @@ export function selectItems(items: LibraryItem[], folder: string, tags: Set<stri
       (!folder || (folder === noFolder ? !item.folder : within(item, folder))) &&
       [...tags].every((tag) => (item.tags || []).some((value) => value.toLowerCase() === tag)) &&
       (!q ||
-        [item.name, item.printerModel, item.folder, item.ownerName, ...(item.tags || [])].some((value) =>
+        [item.name, item.printerModel, folderName(item), item.ownerName, ...(item.tags || [])].some((value) =>
           (value || '').toLowerCase().includes(q)
         ))
   );

@@ -3,6 +3,7 @@
 const Files = (() => {
   let library = [];
   let folders = [];
+  let info = { mine: [], shared: [], names: {} };
   const enc = encodeURIComponent;
   const t = (key, values) => window.HubTranslate ? window.HubTranslate(key, values) : key.replace(/{{(\w+)}}/g, (_, name) => values?.[name] ?? '');
   const printerName = (id) => cards.get(id)?.state.name || id;
@@ -112,9 +113,10 @@ const Files = (() => {
   function renderLibrary() { drawNextModelThumb(); }
   function setLibrary(items) { library = items; storageInfo(true).catch(() => {}); window.dispatchEvent(new Event('hub:library')); drawNextModelThumb(); }
   function setFolders(list) { folders = list; window.dispatchEvent(new Event('hub:library')); }
+  function setInfo(value) { info = value; window.dispatchEvent(new Event('hub:library')); }
 
   window.LibraryBridge = {
-    snapshot: () => ({ library, folders, slicer }),
+    snapshot: () => ({ library, folders, info, slicer }),
     upload,
     slice: openSlice,
     preview: (item) => /\.(gcode|bgcode|3mf|stl)$/i.test(item.name) || /\.gcode\.3mf$/i.test(item.name) ? window.Preview.open(item) : showImage(item),
@@ -124,5 +126,5 @@ const Files = (() => {
   // Once the user is known, and again every minute.
   window.addEventListener('hub:chrome', function first() { if (!window.HubChrome.snapshot().user) return; window.removeEventListener('hub:chrome', first); refreshSlicer(); });
   document.addEventListener('DOMContentLoaded', () => { refreshSlicer(); setInterval(refreshSlicer, 60000); });
-  return { openPrinterFiles, openPrint, setLibrary, setFolders, renderLibrary, uploadToPrinter, showImage };
+  return { openPrinterFiles, openPrint, setLibrary, setFolders, setInfo, renderLibrary, uploadToPrinter, showImage };
 })();
