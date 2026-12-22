@@ -714,6 +714,7 @@ test('an upload that breaks off closes its file', async () => {
     }
     assert.equal(opened.length, 1);
     assert.equal(opened[0].destroyed, true);
+    assert.equal(opened[0].closed, true, 'the file is closed before its folder is removed');
     assert.equal(lib.list().length, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

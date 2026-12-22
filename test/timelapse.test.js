@@ -92,13 +92,13 @@ test('printers that report no layers get a frame every interval', async () => {
 });
 
 test('the hub records a simulated print and serves the video with Range', { skip: !HAS_FFMPEG && 'needs FFmpeg' }, async () => {
-  const net = require('node:net');
+  const { freePort } = require('./free-port');
   const { spawn } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-hub-'));
   const configPath = path.join(dir, 'config.json');
   // A fast simulator: done in a few polls.
   fs.writeFileSync(configPath, JSON.stringify({ pollIntervalMs: 150, printers: [{ id: 'sim', name: 'Sim', type: 'mock', startPrinting: true, speed: 30 }] }));
-  const port = await new Promise((r) => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), '--config', configPath], {
     env: { ...process.env, PORT: String(port), DATA_DIR: path.join(dir, 'data'), SLICER_URL: '' },
   });
