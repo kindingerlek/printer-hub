@@ -4,13 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
-const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { fakeBroker, until, quiet } = require('./fake-broker');
+const { freePort } = require('./free-port');
 const { HomeAssistantBridge, configFromEnv, stateOf } = require('../lib/homeassistant');
 
-const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
 const printing = {
   id: 'ad5m', name: 'Adventurer 5M', type: 'flashforge', online: true, status: 'printing', error: null,
@@ -76,7 +75,7 @@ test('announces each printer as a device, with a last will and retained state', 
     assert.equal(will.topic, 'printer-hub/status');
     assert.equal(will.payload.toString(), 'offline');
     assert.ok(will.retain);
-    assert.equal(broker.get('printer-hub/status'), 'online');
+    await until(() => broker.get('printer-hub/status') === 'online', 2000, 'online status');
 
     bridge.update(printing);
     await until(() => broker.get('printer-hub/ad5m/state'), 2000, 'state');

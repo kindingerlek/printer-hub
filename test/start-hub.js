@@ -1,18 +1,10 @@
 // Starts the hub in its own process for integration tests.
 const fs = require('node:fs');
 const os = require('node:os');
-const net = require('node:net');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const s = net.createServer().listen(0, () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
+const { freePort } = require('./free-port');
 
 // A real server with simulated printers. Pass `dir` to start again on the same data.
 async function startHub({ printers = ['sim'], dir = null, env = {} } = {}) {
