@@ -108,6 +108,9 @@ the app's top bar.
 - Turning Home Assistant's buttons off removes them from Home Assistant.
 
 ### Security
+- **Imported presets and sliced projects can't fill the memory.** Unpacking stops
+  at 8 MB per preset and 64 MB per file, whatever sizes the file states. The
+  models in a project are no longer unpacked to read its settings or G-code.
 - **The job log's CSV export can't carry spreadsheet formulas.** Text starting
   with `=`, `+`, `-` or `@` gets a leading apostrophe. Numbers stay as they are.
 - **Printer check codes, API keys, passwords and push keys** are saved readable

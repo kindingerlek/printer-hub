@@ -2030,5 +2030,6 @@
   "Unknown job": "Impressão desconhecida",
   "The filament of this print was already charged under Spools, so there is nothing left to close here.": "O filamento desta impressão já foi cobrado em Bobinas, então não há mais nada a fechar aqui.",
   "Unrecorded roll": "Bobina não registrada",
-  "Roll without Spoolman": "Bobina fora do Spoolman"
+  "Roll without Spoolman": "Bobina fora do Spoolman",
+  "That file is too big once unpacked": "O arquivo fica grande demais ao ser descompactado"
 }

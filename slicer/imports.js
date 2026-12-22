@@ -9,7 +9,8 @@ const crypto = require('node:crypto');
 
 const KINDS = ['process', 'filament'];
 const MAX_FILE = 64 * 1024 * 1024;
-const MAX_ENTRY = 8 * 1024 * 1024;
+const MAX_ENTRY = 8 * 1024 * 1024; // one preset, unpacked
+const MAX_UNPACKED = 64 * 1024 * 1024; // all the presets of a file
 const NAME_MAX = 120;
 // Settings an imported preset may not carry. post_process runs programs on the
 // slicer's machine; the rest are the preset's identity, which the import sets.
@@ -20,27 +21,53 @@ const DROP = new Set([
   'inherits_group', 'different_settings_to_system', 'renamed_from', 'user_id', 'updated_time',
 ]);
 
-// Every file in a zip, by name (only small ones; presets are a few KB).
-function readZip(file, maxEntry = MAX_ENTRY) {
-  const buf = fs.readFileSync(file);
+// Where the files of a zip are, from its index. Nothing is unpacked yet.
+function listZip(buf) {
   const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < 0) throw new Error('Not a zip file');
-  const entries = new Map();
+  const entries = [];
   let p = buf.readUInt32LE(end + 16);
   const count = buf.readUInt16LE(end + 10);
   for (let i = 0; i < count && buf.readUInt32LE(p) === 0x02014b50; i++) {
-    const method = buf.readUInt16LE(p + 10);
-    const packed = buf.readUInt32LE(p + 20);
     const nameLen = buf.readUInt16LE(p + 28);
     const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
-    const offset = buf.readUInt32LE(p + 42);
+    if (!name.endsWith('/')) entries.push({ name, method: buf.readUInt16LE(p + 10), packed: buf.readUInt32LE(p + 20), offset: buf.readUInt32LE(p + 42) });
     p += 46 + nameLen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
-    if (packed > maxEntry || name.endsWith('/')) continue;
-    const start = offset + 30 + buf.readUInt16LE(offset + 26) + buf.readUInt16LE(offset + 28);
-    const data = buf.subarray(start, start + packed);
-    entries.set(name, method === 8 ? zlib.inflateRawSync(data) : data);
   }
   return entries;
+}
+// Unpacks one file, stopping at `max` bytes: the size a zip states can't be trusted.
+function unpack(buf, { method, packed, offset }, max) {
+  const tooBig = () => new Error('That file is too big once unpacked');
+  const start = offset + 30 + buf.readUInt16LE(offset + 26) + buf.readUInt16LE(offset + 28);
+  const data = buf.subarray(start, start + packed);
+  if (max < 1 || (method !== 8 && data.length > max)) throw tooBig();
+  if (method !== 8) return data;
+  try {
+    return zlib.inflateRawSync(data, { maxOutputLength: max });
+  } catch (err) {
+    throw err.code === 'ERR_BUFFER_TOO_LARGE' ? tooBig() : err;
+  }
+}
+// The files of a zip whose name is `wanted`, by name. The rest, like the models of
+// a project, stay packed, so their size doesn't matter.
+function readZip(file, wanted, { maxEntry = MAX_ENTRY, maxTotal = MAX_UNPACKED } = {}) {
+  const buf = fs.readFileSync(file);
+  const files = new Map();
+  let left = maxTotal;
+  for (const entry of listZip(buf)) {
+    if (!wanted(entry.name)) continue;
+    const data = unpack(buf, entry, Math.min(maxEntry, left));
+    left -= data.length;
+    files.set(entry.name, data);
+  }
+  return files;
+}
+// The G-code of a sliced project, or null unless it has exactly one plate.
+function readPlate(file, max) {
+  const buf = fs.readFileSync(file);
+  const plates = listZip(buf).filter(({ name }) => /^Metadata\/plate_\d+\.gcode$/.test(name));
+  return plates.length === 1 ? unpack(buf, plates[0], max) : null;
 }
 
 // process / filament / machine, from Orca's own markers.
@@ -96,9 +123,10 @@ function readPresets(file, originalName) {
     const j = parse(fs.readFileSync(file), 'The file');
     return (Array.isArray(j) ? j : [j]).map((p) => fromPresetJson(p, label));
   }
-  const zip = readZip(file);
-  if (ext === '.3mf' || zip.has('Metadata/project_settings.config')) {
-    const raw = zip.get('Metadata/project_settings.config');
+  const PROJECT = 'Metadata/project_settings.config';
+  const zip = readZip(file, (name) => name === PROJECT || (ext !== '.3mf' && name.endsWith('.json')));
+  if (ext === '.3mf' || zip.has(PROJECT)) {
+    const raw = zip.get(PROJECT);
     if (!raw) throw new Error('This 3MF has no slicer settings in it, only the model');
     return fromProject(parse(raw, 'The project settings'), label);
   }
@@ -180,4 +208,4 @@ function removePreset(store, userDir, { vendor, kind, name }) {
   store.reload();
 }
 
-module.exports = { importPresets, removePreset, readPresets, readZip };
+module.exports = { importPresets, removePreset, readPresets, readZip, readPlate };
