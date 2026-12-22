@@ -25,6 +25,18 @@ the app's top bar.
   On phones it has a layout of its own, upright and on its side, and works by
   touch. See [Using the hub](docs/using.md#fullscreen-camera).
 
+- **Reload camera.** A button below **No camera** connects to the camera again.
+
+### Fixed
+- Cameras no longer freeze or disappear until the page is refreshed. The hub and
+  the browser notice a stream that ended, broke or went quiet and reconnect by
+  themselves, with still pictures in the meantime, and go back to live video
+  when it returns.
+- The picture no longer disappears when a timelapse starts or stops recording,
+  or after cropping.
+- Klipper and OctoPrint: a camera that couldn't be found when the hub started is
+  looked for again.
+
 ### Changed
 - Models added to a shared plate must be ones the user can open in the library.
 - Turning Home Assistant's buttons off removes them from Home Assistant.

@@ -65,6 +65,7 @@ Turn on LAN Mode on the printer (Settings → Network).
 ## Camera
 
 **"No camera" on a printer that has one.**
+- The hub keeps trying to reconnect by itself. **Reload camera** tries right away.
 - Klipper: the camera must be set up in Mainsail/Fluidd (Moonraker's webcam
   settings), or enter its stream URL in the printer's settings.
 - OctoPrint: the webcam must be enabled in OctoPrint's settings.

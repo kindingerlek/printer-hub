@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { CameraEmpty } from '../camera/CameraEmpty';
 import { CameraOverlay } from '../camera/CameraOverlay';
 import type { ControlPrinter } from './types';
 
@@ -61,8 +62,9 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
   };
   return (
     <div className="ctl-cam-wrap">
-      <div ref={cam} className={`cam ctl-cam${crop ? ' editing-crop' : ''}`}>
-        <div className="cam-empty">{i18n.t('No camera')}</div>
+      {/* app.js keeps its own classes on this element, so className must never change. */}
+      <div ref={cam} className="cam ctl-cam" data-editing-crop={crop ? '' : undefined}>
+        <CameraEmpty onReload={() => window.ControlBridge.reloadCamera()} />
         <FullscreenButton onClick={() => window.ControlBridge.fullscreen()} />
         {may('printers:manage') && (
           <button

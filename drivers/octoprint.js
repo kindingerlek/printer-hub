@@ -54,7 +54,11 @@ class OctoPrintDriver extends PrinterDriver {
 
   async poll() {
     if (!this.version) this.version = await this.request('/api/version');
-    if (this.webcam === undefined) this.webcam = await this.findWebcam();
+    // None found: the lookup may have failed, or a camera may be added later.
+    if (!this.webcam && Date.now() >= (this.webcamCheckAt || 0)) {
+      this.webcamCheckAt = Date.now() + 60000;
+      this.webcam = await this.findWebcam();
+    }
     const printer = await this.request('/api/printer?exclude=sd', { allow: [409] });
     if (printer.status === 409) {
       // OctoPrint answers, but isn't connected to the printer's serial port.

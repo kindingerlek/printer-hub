@@ -228,7 +228,8 @@ body {
 }
 .cam > :is(img, video) { width: 100%; height: 100%; object-fit: contain; display: block; grid-area: 1 / 1; }
 .cam:not(.has-feed) > :is(img, video) { visibility: hidden; } /* no broken-image icon/alt text while a feed is failing */
-.cam-empty { color: #7c8594; font-size: 13px; grid-area: 1 / 1; }
+.cam > .cam-pending { position: absolute; inset: 0; visibility: hidden; } /* connecting, behind the current picture */
+.cam-empty { display: grid; justify-items: center; gap: 10px; color: #7c8594; font-size: 13px; grid-area: 1 / 1; }
 .cam.has-feed .cam-empty { display: none; }
 .cam-full {
   position: absolute; top: 10px; right: 10px;
@@ -251,7 +252,7 @@ body.cam-window-full { overflow: hidden; }
 
 /* Over the fullscreen camera: the print's timeline (bottom) and the current layer (right). */
 .cam-info { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #fff; font-size: 13px; text-align: left; }
-.cam.editing-crop .cam-info { display: none; }
+.cam[data-editing-crop] .cam-info { display: none; }
 .cam-glass {
   background: rgb(22 25 30 / 0.55); border: 1px solid rgb(255 255 255 / 0.16); border-radius: 14px;
   -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
@@ -1112,7 +1113,7 @@ dialog.printer-settings-dialog { max-height: min(760px, calc(100dvh - 32px)); }
   cursor: pointer; opacity: 0; transition: opacity 0.15s;
 }
 .cam.has-feed:hover .cam-crop, .cam-crop:focus-visible { opacity: 1; }
-.cam:not(.has-feed) .cam-crop, .cam.editing-crop :is(.cam-crop, .cam-full) { display: none; }
+.cam:not(.has-feed) .cam-crop, .cam[data-editing-crop] :is(.cam-crop, .cam-full) { display: none; }
 .crop-editor { position: absolute; inset: 0; cursor: crosshair; touch-action: none; background: rgb(0 0 0 / 0.25); }
 .crop-box { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.45); border-radius: 2px; pointer-events: none; }
 .crop-bar {
@@ -1144,7 +1145,7 @@ dialog.printer-settings-dialog { max-height: min(760px, calc(100dvh - 32px)); }
 dialog.video-dlg { width: min(960px, calc(100vw - 32px)); }
 dialog.video-dlg video { width: 100%; max-height: 70vh; background: #000; border-radius: var(--r); margin-top: 8px; }
 /* Recording a timelapse: a small badge on the camera. */
-.cam.rec::before {
+.cam[data-rec]::before {
   content: "● REC"; position: absolute; right: 10px; bottom: 10px; z-index: 1; padding: 2px 8px; border-radius: var(--r);
   background: rgb(0 0 0 / 0.55); color: #ff6b6b; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
 }

@@ -94,7 +94,11 @@ class MoonrakerDriver extends PrinterDriver {
     const remaining = meta?.estimate ? Math.max(0, meta.estimate - elapsed)
       : progress > 1 ? Math.round(elapsed / (progress / 100) - elapsed) : null;
     this.thumb = meta?.thumb || null;
-    if (this.webcam === undefined) this.webcam = await this.findWebcam();
+    // None found: the lookup may have failed, or a camera may be added later.
+    if (!this.webcam && Date.now() >= (this.webcamCheckAt || 0)) {
+      this.webcamCheckAt = Date.now() + 60000;
+      this.webcam = await this.findWebcam();
+    }
 
     this.update({
       online: true,

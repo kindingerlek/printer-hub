@@ -69,6 +69,7 @@ declare global {
       detach: (element: HTMLElement) => void;
       fullscreen: () => void;
       editingCrop: (editing: boolean) => void;
+      reloadCamera: () => Promise<boolean>;
       applyCrop: (crop: ControlPrinter['cameraCrop']) => void;
       savedCrop: (crop: ControlPrinter['cameraCrop']) => void;
       spools: () => Spool[];
