@@ -50,6 +50,9 @@ class PrinterDriver extends EventEmitter {
   async clear() {}
   async setLight() { throw new Error('light control not supported'); }
   async listFiles() { return []; }
+  // Where the hub can fetch the file being printed ({ url, headers }), or null
+  // for printers that don't hand their files out.
+  gcodeSource() { return null; }
   // { colors: [{index, color, material, slot}], slots: [{index, color, type, ready}], options: [{key, label, default}] }
   async printOptions() { return { colors: [], slots: [], options: [] }; }
   async startPrint() { throw new Error('starting prints not supported'); }

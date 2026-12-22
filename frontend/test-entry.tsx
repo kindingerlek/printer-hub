@@ -42,6 +42,13 @@ export { describeChange } from './account/PermissionsEditor';
 import { GROUPS } from '../lib/permissions';
 import type { Claims, Permissions } from '../lib/permissions';
 export { frameBounds } from './control/CameraPanel';
+export { timeline, frameOf } from './camera/timeline';
+export { clockTime, layoutFor } from './camera/CameraOverlay';
+import { HoverCard, LayerPanel } from './camera/CameraOverlay';
+import type { OverlayPrinter } from './camera/CameraOverlay';
+import { timeline as makeTimeline } from './camera/timeline';
+import type { LayerInfo } from './camera/timeline';
+import type { Spool } from './control/types';
 import { UploadProgress } from './components/UploadProgress';
 export { isOutsideDialog } from './components/Modal';
 export { moveQueueItem, dropIndex } from './queue/ApprovedQueue';
@@ -444,4 +451,21 @@ import { EventTable } from './notifications/NotificationSettings';
 import type { Pref } from './notifications/NotificationSettings';
 export function renderEvents(prefs: Pref[]) {
   return renderToStaticMarkup(<EventTable prefs={prefs} busy={false} save={() => {}} />);
+}
+
+export function renderCameraOverlay(
+  printer: OverlayPrinter,
+  info: LayerInfo | null,
+  point: number,
+  now: number,
+  spools: Spool[] = [],
+  layout: 'wide' | 'short' | 'tall' = 'wide'
+) {
+  const line = makeTimeline(info, printer.job!, now);
+  return {
+    card: renderToStaticMarkup(<HoverCard id={printer.id} info={info} line={line} point={point} now={now} />),
+    panel: renderToStaticMarkup(
+      <LayerPanel printer={printer} info={info} line={line} spools={spools} now={now} layout={layout} shown />
+    ),
+  };
 }

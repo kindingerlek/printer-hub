@@ -1130,3 +1130,84 @@ test('Home Assistant button messages from the server are translated', () => {
   assert.ok(messages.length >= 14, String(messages.length));
   for (const text of messages) assert.ok(pt[text], text);
 });
+
+test('the camera timeline places layers by time, with real times for printed ones', () => {
+  const { timeline, frameOf } = componentModule.exports;
+  const now = Date.UTC(2026, 11, 22, 12);
+  // The last layer takes half the print.
+  const plan = { layers: 3, time: [0, 100, 200, 400], z: [0.2, 0.4, 0.6], used: { 0: [0, 10, 20, 30] }, roughGrams: false };
+  const info = { job: 'j', status: 'ready', plan, frames: 3, done: 3, times: [[2, now - 60000]], startedAt: now - 200000 };
+  const line = timeline(info, { progress: 40, layer: 2, totalLayers: 3, remaining: 480 }, now);
+  assert.equal(line.position, 0.4);
+  assert.equal(line.grams, 16);
+  assert.deepEqual([line.at(0.1).layer, line.at(0.45).layer, line.at(0.9).layer], [1, 2, 3]);
+  const past = line.at(0.3);
+  assert.deepEqual([past.printed, past.recorded, past.at], [true, true, now - 60000]);
+  const next = line.at(0.75);
+  assert.deepEqual([next.printed, next.recorded, next.layer, next.grams], [false, false, 3, 30]);
+  // 0.1 of the 0.6 that's left, at the printer's own pace.
+  assert.equal(Math.round((next.at - now) / 1000), 80);
+  assert.deepEqual([frameOf(1, 1342, 300), frameOf(1342, 1342, 300), frameOf(2, 3, 3)], [0, 299, 1]);
+});
+
+test('without the G-code the camera timeline goes by what the printer reports', () => {
+  const { timeline } = componentModule.exports;
+  const now = Date.now();
+  const line = timeline({ job: 'j', status: 'none', grams: 40, startedAt: now - 1000000 }, { progress: 50, layer: 50, totalLayers: 100, remaining: 1000 }, now);
+  const at = line.at(0.75);
+  assert.deepEqual([at.layer, at.grams, at.roughGrams], [75, 30, true]);
+  assert.equal(Math.round((at.at - now) / 1000), 480);
+  const bare = timeline(null, { progress: 0 }, now);
+  assert.deepEqual([bare.current, bare.at(0.5).layer, bare.at(0.5).at], [null, null, null]);
+});
+
+test('the camera overlay shows the layer, the machine and whether the roll is enough', async () => {
+  const { renderCameraOverlay, testI18n } = componentModule.exports;
+  await testI18n.changeLanguage('pt-BR');
+  try {
+    const now = Date.now();
+    const plan = { layers: 2, time: [0, 100, 200], z: [0.2, 0.28], used: { 0: [0, 10, 20] }, roughGrams: false };
+    const info = { job: 'j', status: 'ready', plan, frames: 2, done: 2, times: [[1, now - 7200000]], filament: [{ slot: 1, grams: 20 }] };
+    const printer = {
+      id: 'p', status: 'printing', online: true, temps: { nozzle: { cur: 219.6, target: 220 } }, fans: { part: 80, aux: null },
+      slots: [{ index: 1, color: [1, 2, 3], type: 'PLA', ready: true }],
+      job: { progress: 50, layer: 1, totalLayers: 2, elapsed: 100, remaining: 100, filamentTelemetry: { slot: 1 } },
+    };
+    const roll = (remainingGrams, spoolmanId) => [{ printerId: 'p', slot: 1, material: 'PETG', remainingGrams, spoolmanId }];
+    const { card, panel } = renderCameraOverlay(printer, info, 0.2, now, roll(12));
+    assert.match(card, /Camada 1 de 2/);
+    assert.match(card, /layers\/0\?job=j/);
+    assert.match(card, /Impressa às/);
+    assert.match(card, /há 2h 0m/);
+    assert.match(card, /10 \/ 20 g/);
+    assert.match(panel, /0,2 \/ 0,28 mm/);
+    assert.match(panel, /220°<small> \/ 220°/);
+    assert.match(panel, /Suficiente para terminar/);
+    // Spoolman still counts what this print has used: 12 g is only 2 g more.
+    assert.match(renderCameraOverlay(printer, info, 0.2, now, roll(12, 7)).panel, /Insuficiente para terminar/);
+    const none = renderCameraOverlay(printer, { job: 'j', status: 'none' }, 0.9, now);
+    assert.doesNotMatch(none.card, /<img|cam-layer-picture/);
+    assert.match(none.card, /Horário estimado/);
+  } finally {
+    await testI18n.changeLanguage('en');
+  }
+});
+
+test('the camera overlay has layouts for phones, with what matters most first', () => {
+  const { layoutFor, renderCameraOverlay } = componentModule.exports;
+  assert.deepEqual(
+    [[390, 844], [844, 390], [820, 1180], [1440, 810], [600, 500]].map(([w, h]) => layoutFor(w, h)),
+    ['tall', 'short', 'wide', 'wide', 'short']
+  );
+  const now = Date.now();
+  const plan = { layers: 2, time: [0, 100, 200], z: [0.2, 0.4], used: { 0: [0, 10, 20] }, roughGrams: false };
+  const info = { job: 'j', status: 'ready', plan, frames: 2, done: 2, times: [], filament: [{ slot: 0, grams: 20 }] };
+  const printer = { id: 'p', status: 'printing', online: true, job: { progress: 50, layer: 1, totalLayers: 2, remaining: 600 } };
+  const roll = [{ printerId: 'p', slot: 0, material: 'PLA', remainingGrams: 100 }];
+  const panel = (layout) => renderCameraOverlay(printer, info, 0.2, now, roll, layout).panel;
+  assert.match(panel('wide'), /cam-layer-picture/);
+  const short = panel('short');
+  assert.doesNotMatch(short, /cam-layer-picture/);
+  assert.ok(short.indexOf('Enough to finish') < short.indexOf('Height'));
+  assert.doesNotMatch(panel('tall'), /cam-layer-picture|<header>/);
+});

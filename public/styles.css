@@ -244,6 +244,106 @@ body {
 .cam.window-full .cam-full { opacity: 1; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
 .cam.window-full .cam-crop { top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 40px); }
 body.cam-window-full { overflow: hidden; }
+/* Fit the picture to the screen, also when that is wider than the camera's. */
+.cam.window-full { grid-template-rows: 100%; }
+.cam:fullscreen { grid-template-rows: 100%; }
+.cam:-webkit-full-screen { grid-template-rows: 100%; }
+
+/* Over the fullscreen camera: the print's timeline (bottom) and the current layer (right). */
+.cam-info { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #fff; font-size: 13px; text-align: left; }
+.cam.editing-crop .cam-info { display: none; }
+.cam-glass {
+  background: rgb(22 25 30 / 0.55); border: 1px solid rgb(255 255 255 / 0.16); border-radius: 14px;
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+.cam-timeline, .cam-panel { position: absolute; opacity: 0; visibility: hidden; transition: opacity 0.18s, transform 0.18s, visibility 0.18s; }
+.cam-timeline.shown, .cam-panel.shown { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+.cam-timeline {
+  left: 0; right: 0; bottom: 0; transform: translateY(12px);
+  padding: 48px max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.7));
+}
+.cam-track { position: relative; padding: 12px 0; touch-action: none; }
+.cam-rail { position: relative; height: 4px; border-radius: 4px; background: rgb(255 255 255 / 0.28); overflow: hidden; transition: height 0.12s; }
+.cam-track:hover .cam-rail { height: 7px; }
+.cam-rail > div { position: absolute; inset: 0 auto 0 0; }
+.cam-hovered { background: rgb(255 255 255 / 0.35); }
+.cam-done { background: var(--accent); }
+.cam-summary { display: flex; justify-content: space-between; gap: 16px; margin: 0; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
+.cam-summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-summary span + span { flex: none; }
+.cam-card { position: absolute; bottom: 100%; transform: translateX(-50%); max-width: 100%; padding: 10px 12px; pointer-events: none; }
+.cam-layer-picture { display: grid; place-items: center; aspect-ratio: 4 / 3; margin-bottom: 8px; border-radius: 9px; background: rgb(255 255 255 / 0.08); color: rgb(255 255 255 / 0.7); }
+.cam-layer-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cam-card-title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 0 6px; }
+.cam-card-title strong { font-size: 16px; }
+.cam-info dl { display: grid; gap: 4px; margin: 0; font-variant-numeric: tabular-nums; }
+.cam-info dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.cam-info dt { color: rgb(255 255 255 / 0.72); }
+.cam-info dd { margin: 0; font-weight: 600; text-align: right; }
+.cam-info small { color: rgb(255 255 255 / 0.72); font-size: inherit; font-weight: 400; }
+/* Below the camera's buttons; above the timeline when a tap shows both. */
+.cam-panel {
+  top: 56px; right: max(14px, env(safe-area-inset-right)); width: 300px; max-width: calc(100% - 28px);
+  max-height: calc(100% - 56px - 14px); overflow-y: auto; padding: 14px 16px; transform: translateX(16px);
+}
+.cam-timeline.shown + .cam-panel { max-height: calc(100% - 56px - 100px); }
+.cam-panel .cam-layer-picture { aspect-ratio: auto; height: 140px; }
+.cam-panel .cam-layer-picture img { height: 140px; }
+.cam-panel header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; font-weight: 600; }
+.cam-panel header strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.cam-panel section + section { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.14); }
+.cam-panel h4 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.cam-filament { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.cam-swatch { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.5); }
+.cam-enough, .cam-short { margin: 6px 0 0; font-weight: 600; }
+.cam-enough { color: #8fe3b0; }
+.cam-short { color: #ffb4a8; }
+.cam-knob { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); pointer-events: none; }
+.cam-foot { display: flex; align-items: center; gap: 14px; }
+.cam-foot .cam-summary { flex: 1; min-width: 0; }
+.cam-details {
+  flex: none; min-height: 44px; padding: 0 16px; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 22px;
+  background: rgb(255 255 255 / 0.14); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+}
+.cam-details[aria-expanded="true"] { background: rgb(255 255 255 / 0.3); }
+/* Fingers need more room, and phones less blur over live video. */
+.cam-info:is([data-touch], [data-layout="tall"]) .cam-track { padding: 20px 0; }
+.cam-info:is([data-touch], [data-layout="tall"]) .cam-rail { height: 7px; }
+.cam-info[data-touch] .cam-timeline { padding-bottom: 20px; }
+.cam-info:is([data-touch], [data-layout="tall"], [data-layout="short"]) .cam-glass { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); background: rgb(22 25 30 / 0.72); }
+/* A phone on its side. */
+.cam-info[data-layout="short"] .cam-card { display: flex; gap: 12px; align-items: center; }
+.cam-info:is([data-layout="short"], [data-layout="tall"]) :is(.cam-card, .cam-slot) .cam-layer-picture { flex: none; width: 116px; margin: 0; font-size: 11px; text-align: center; }
+.cam-card-text { flex: 1; min-width: 0; }
+/* Details take the whole side, and only the line of the timeline stays next to them. */
+.cam:has(.cam-info[data-docked]), .cam-info[data-layout="short"] { --dock: min(300px, 45%); }
+.cam-info[data-layout="short"] .cam-panel {
+  top: 0; right: 0; bottom: 0; width: var(--dock); max-width: none; max-height: none; box-sizing: border-box;
+  padding: 12px 16px; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; transform: translateX(100%);
+}
+.cam-info[data-layout="short"] .cam-panel.shown { transform: none; }
+.cam-info[data-layout="short"] .cam-panel header { align-items: center; gap: 12px; }
+.cam-info[data-layout="short"] .cam-panel header strong { margin-left: auto; }
+.cam-panel-close { flex: none; width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; background: none; color: #fff; font-size: 16px; cursor: pointer; }
+.cam-info[data-docked] .cam-timeline { right: var(--dock); padding-top: 0; padding-bottom: 4px; background: none; }
+.cam:has(.cam-info[data-docked]) .cam-full { right: calc(var(--dock) + 10px); }
+.cam:has(.cam-info[data-docked]) .cam-crop { right: calc(var(--dock) + 50px); }
+.cam-panel dl + dl, .cam-panel p + dl { margin-top: 4px; }
+.cam-panel { overscroll-behavior: contain; }
+/* An upright phone: picture, card, timeline, details. */
+.cam[data-stage] > :is(img, video) { align-self: start; height: var(--stage); }
+.cam-info[data-layout="tall"] { display: flex; flex-direction: column; padding-top: var(--stage, 0); font-size: 15px; }
+.cam-info[data-layout="tall"] .cam-slot { flex: none; display: flex; gap: 14px; align-items: center; min-height: 116px; padding: 14px 16px 0; }
+.cam-info[data-layout="tall"] .cam-timeline { position: relative; flex: none; padding: 4px 20px; background: none; }
+.cam-info[data-layout="tall"] .cam-panel {
+  position: relative; top: 0; right: 0; flex: 1; min-height: 0; width: auto; max-width: none; max-height: none;
+  margin: 0 10px 10px; padding: 14px 16px;
+}
+.cam-info[data-layout="tall"] .cam-panel h4 { font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .cam-timeline, .cam-panel, .cam-rail { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .cam-glass { background: rgb(22 25 30 / 0.95); } }
 
 .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
 .card .body { flex: 1; }
@@ -875,7 +975,7 @@ input[type="color"] { padding: 2px; height: 36px; width: 100%; cursor: pointer; 
 .switch:disabled { cursor: default; }
 .lib-name-btn:disabled { color: inherit; cursor: default; text-decoration: none; }
 
-@media (max-width: 820px) {
+@media (max-width: 900px) {
   .ctl { padding: 16px; }
   .ctl-top, .ctl-bottom { grid-template-columns: 1fr; }
   .ctl-cam { min-height: 0; aspect-ratio: 16 / 9; height: auto; }
@@ -895,11 +995,14 @@ input[type="color"] { padding: 2px; height: 36px; width: 100%; cursor: pointer; 
   .map-row select { grid-column: 1 / -1; }
 }
 
-@media (max-width: 820px) {
+/* The menu gets a row of its own before it runs off the side, as on phones held sideways. */
+@media (max-width: 1000px) {
   .topbar { flex-wrap: wrap; }
   .menu-bar { order: 3; width: 100%; margin-left: 0; flex-wrap: wrap; }
-  .tiles { grid-template-columns: repeat(2, 1fr); }
   .me { margin-left: auto; }
+}
+@media (max-width: 820px) {
+  .tiles { grid-template-columns: repeat(2, 1fr); }
   .form-row.three { grid-template-columns: 1fr; }
 }
 

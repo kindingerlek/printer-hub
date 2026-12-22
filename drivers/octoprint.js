@@ -124,6 +124,10 @@ class OctoPrintDriver extends PrinterDriver {
     return out.sort((a, b) => (b.date || 0) - (a.date || 0)).map(({ date, ...f }) => f);
   }
 
+  gcodeSource(file) {
+    return { url: `${this.base}/downloads/files/local/${file.split('/').map(encodeURIComponent).join('/')}`, headers: { 'X-Api-Key': this.cfg.apiKey || '' } };
+  }
+
   async startPrint(file) {
     const path = file.split('/').map(encodeURIComponent).join('/');
     await this.request(`/api/files/local/${path}`, { method: 'POST', body: { command: 'select', print: true } });

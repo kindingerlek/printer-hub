@@ -7,6 +7,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { PowerControls, type PowerPrinter } from './PowerControls';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { CameraOverlay } from '../camera/CameraOverlay';
 
 interface Printer {
   id: string;
@@ -121,6 +122,7 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
       <div className={`cam${recording ? ' rec' : ''}`}>
         <div className="cam-empty">{i18n.t('No camera')}</div>
         <FullscreenButton onClick={() => window.PrinterDashboard.fullscreen(printer.id)} />
+        <CameraOverlay printer={printer} />
       </div>
       <div className="body">
         <div className="head">

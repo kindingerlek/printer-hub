@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
 import { FullscreenButton } from '../components/FullscreenButton';
+import { CameraOverlay } from '../camera/CameraOverlay';
 import type { ControlPrinter } from './types';
 
 type Crop = { x: number; y: number; w: number; h: number };
@@ -84,6 +85,7 @@ export function CameraPanel({ printer }: { printer: ControlPrinter }) {
             {i18n.t('Crop')}
           </button>
         )}
+        {!crop && <CameraOverlay printer={printer} />}
         {crop && frame && (
           <div
             className="crop-editor"

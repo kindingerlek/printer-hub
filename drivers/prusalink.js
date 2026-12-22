@@ -90,6 +90,7 @@ class PrusaLinkDriver extends PrinterDriver {
     const job = s.job ? await this.request('/api/v1/job') : null;
     this.jobId = job?.id ?? s.job?.id ?? null;
     this.thumb = job?.file?.refs?.thumbnail || null;
+    this.download = job?.file?.refs?.download || null;
     this.storage = (s.storage?.path || this.storage || '/usb').replace(/\/+$/, '');
 
     this.update({
@@ -159,6 +160,10 @@ class PrusaLinkDriver extends PrinterDriver {
 
   cameraSource() { return this.cfg.cameraUrl ? { url: this.cfg.cameraUrl } : null; }
   snapshotSource() { return this.cfg.cameraUrl ? { url: this.cfg.cameraUrl.replace('action=stream', 'action=snapshot') } : null; }
+
+  gcodeSource() {
+    return this.download ? { url: this.base + this.download, headers: this.authHeader('GET', this.download) } : null;
+  }
 
   thumbSource() {
     return this.thumb ? { url: this.base + this.thumb, headers: this.authHeader('GET', this.thumb) } : null;
