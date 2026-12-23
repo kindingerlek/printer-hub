@@ -1,4 +1,4 @@
-import { Person } from '../components/Avatar';
+import { ColorPreview, Person } from '../components/Avatar';
 import i18n from '../i18n';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
@@ -10,31 +10,8 @@ import { roleLabels as labels } from './PermissionsEditor';
 import { UserEditPage, userHref, userSections } from './UserEditPage';
 import type { AccountUser } from './UserEditPage';
 import { day, when } from './SessionsTable';
+import { suggestUsername } from './suggestUsername';
 import type { User } from '../types';
-
-function suggestUsername(name: string, taken: string[]) {
-  const parts = name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .split(/\s+/)
-    .map((part) => part.replace(/[^a-z]/g, ''))
-    .filter(Boolean);
-  if (!parts.length) return '';
-  const first = parts[0],
-    last = parts.length > 1 ? parts[parts.length - 1] : '';
-  const middle = parts.slice(1, -1).join('');
-  const base = (prefix: string) => (first + (last ? '.' + prefix + last : '')).slice(0, 32);
-  for (let i = 0; i <= middle.length; i++) {
-    const candidate = base(middle.slice(0, i));
-    if (!taken.includes(candidate)) return candidate;
-  }
-  for (let i = 0; i < 256; i++) {
-    const candidate = base(middle).slice(0, 29) + '-' + i.toString(16).padStart(2, '0');
-    if (!taken.includes(candidate)) return candidate;
-  }
-  return '';
-}
 
 // "#settings/users/<id>/<section>" edits one account.
 const target = () => {
@@ -52,7 +29,6 @@ export function UsersPage() {
   const [newRole, setNewRole] = useState('operator');
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
-  const [usernameEdited, setUsernameEdited] = useState(false);
   const [me, setMe] = useState<User | null>(null),
     [users, setUsers] = useState<AccountUser[]>([]),
     [error, setError] = useState(''),
@@ -105,6 +81,12 @@ export function UsersPage() {
       .filter(Boolean)
       .join(' · ');
   };
+  // Used unless another username is typed; clearing the field goes back to it.
+  const suggested = suggestUsername(
+    newName,
+    users.map((u) => u.username)
+  );
+  const username = newUsername.trim() || suggested;
   if (id) {
     const user = users.find((entry) => entry.id === id);
     return (
@@ -152,13 +134,16 @@ export function UsersPage() {
                 data = new FormData(form);
               setBusy(true);
               try {
-                await api('/api/users', 'POST', { ...Object.fromEntries(data), partner: data.has('partner') });
+                await api('/api/users', 'POST', {
+                  ...Object.fromEntries(data),
+                  username,
+                  partner: data.has('partner'),
+                });
                 form.reset();
                 setNewRole('operator');
                 setNewName('');
                 setNewUsername('');
-                setUsernameEdited(false);
-                setNotice(i18n.t('Added {{name}}', { name: String(data.get('username')) }));
+                setNotice(i18n.t('Added {{name}}', { name: username }));
                 setError('');
                 reload();
               } catch (e) {
@@ -168,44 +153,30 @@ export function UsersPage() {
               }
             }}
           >
-            <div className="form-row three">
+            <div className="form-row">
               <label>
                 {i18n.t('Name')}{' '}
-                <input
-                  name="name"
-                  required
-                  value={newName}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setNewName(value);
-                    if (!usernameEdited)
-                      setNewUsername(
-                        suggestUsername(
-                          value,
-                          users.map((u) => u.username)
-                        )
-                      );
-                  }}
-                />
-              </label>
-              <label>
-                {i18n.t('Username')}{' '}
-                <input
-                  name="username"
-                  value={newUsername}
-                  onChange={(event) => {
-                    setUsernameEdited(true);
-                    setNewUsername(event.target.value.toLowerCase());
-                  }}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                />
+                <input name="name" required value={newName} onChange={(event) => setNewName(event.target.value)} />
               </label>
               <label>
                 {i18n.t('Password')}{' '}
                 <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+              </label>
+              <label>
+                {i18n.t('Username')}{' '}
+                <span className="username-field">
+                  <ColorPreview username={username} />
+                  <input
+                    name="username"
+                    value={newUsername}
+                    placeholder={suggested}
+                    onChange={(event) => setNewUsername(event.target.value.toLowerCase())}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required={!suggested}
+                  />
+                </span>
               </label>
               {grants && (
                 <label>

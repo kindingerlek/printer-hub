@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/Button';
+import { suggestUsername } from '../account/suggestUsername';
 
 function redirect() {
   const next = new URLSearchParams(location.search).get('next') || '';
@@ -12,7 +13,10 @@ export function LoginPage() {
   const { t } = useTranslation();
   const [setup, setSetup] = useState<boolean | null>(null),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [name, setName] = useState('');
+  // The first account gets this username unless another is typed.
+  const suggested = setup ? suggestUsername(name) : '';
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     let active = true;
@@ -59,7 +63,12 @@ export function LoginPage() {
               return;
             }
             const body = setup
-              ? { code: data.get('code'), name: data.get('name'), username: data.get('username'), password }
+              ? {
+                  code: data.get('code'),
+                  name: data.get('name'),
+                  username: String(data.get('username')).trim() || suggested,
+                  password,
+                }
               : { username: data.get('username'), password, remember: data.get('remember') === 'on' };
             setBusy(true);
             try {
@@ -110,24 +119,7 @@ export function LoginPage() {
           )}
           {setup && (
             <label>
-              {t('Name')}{' '}
-              <input
-                name="name"
-                required
-                onChange={(event) => {
-                  const username = form.current?.querySelector<HTMLInputElement>('[name=username]');
-                  if (username && !username.dataset.edited) {
-                    const parts = event.target.value
-                      .normalize('NFD')
-                      .replace(/[\u0300-\u036f]/g, '')
-                      .toLowerCase()
-                      .split(/\s+/)
-                      .map((part) => part.replace(/[^a-z]/g, ''))
-                      .filter(Boolean);
-                    username.value = parts.length > 1 ? parts[0] + '.' + parts[parts.length - 1] : parts[0] || '';
-                  }
-                }}
-              />
+              {t('Name')} <input name="name" required onChange={(event) => setName(event.target.value)} />
             </label>
           )}
           <label>
@@ -137,10 +129,8 @@ export function LoginPage() {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              onChange={(event) => {
-                if (setup) event.currentTarget.dataset.edited = 'true';
-              }}
-              required
+              placeholder={suggested || undefined}
+              required={!suggested}
             />
           </label>
           <label>
