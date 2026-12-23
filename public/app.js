@@ -42,10 +42,10 @@ function setCrop(cam, crop) {
 }
 
 function layoutCrop(cam) {
-  const media = cam.querySelector(':scope > img, :scope > video');
+  const media = cam.querySelector(':scope > img, :scope > video, :scope > canvas');
   if (!media) return;
   const crop = cam.crop;
-  const sw = media.naturalWidth || media.videoWidth, sh = media.naturalHeight || media.videoHeight;
+  const sw = media.naturalWidth || media.videoWidth || media.width, sh = media.naturalHeight || media.videoHeight || media.height;
   if (!crop || !sw || !sh) { media.removeAttribute('style'); return; }
   // On an upright phone the picture only gets the top of the screen (CameraOverlay).
   const cw = cam.clientWidth, ch = cam.stage || cam.clientHeight;
@@ -67,7 +67,7 @@ function stopCamera(card) {
   const cam = card.el.querySelector('.cam');
   card.player?.destroy();
   card.player = null;
-  cam.querySelectorAll('img, video').forEach(stopMedia);
+  cam.querySelectorAll('img, video, canvas').forEach(stopMedia);
   cam.classList.remove('has-feed');
   card.camKind = undefined;
 }
@@ -83,7 +83,7 @@ function mountCamera(card) {
   if (!state.camera) return;
 
   card.player = CameraFeed.start(cam, {
-    id: state.id, name: state.name, kind: state.camera, stopMedia, layout: () => layoutCrop(cam),
+    id: state.id, name: state.name, kind: state.camera, state: () => card.state, stopMedia, layout: () => layoutCrop(cam),
   });
 }
 

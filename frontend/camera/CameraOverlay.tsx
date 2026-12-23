@@ -94,11 +94,15 @@ function useLayout(root: RefObject<HTMLElement | null>, on: boolean) {
     if (!on || !cam) return;
     const check = () => {
       const { clientWidth: width, clientHeight: height } = cam;
-      const media = cam.querySelector<HTMLImageElement | HTMLVideoElement>(':scope > img, :scope > video');
+      const media = cam.querySelector<HTMLImageElement | HTMLVideoElement | HTMLCanvasElement>(
+        ':scope > img, :scope > video, :scope > canvas'
+      );
       const [w, h] =
         media instanceof HTMLVideoElement
           ? [media.videoWidth, media.videoHeight]
-          : [media?.naturalWidth || 0, media?.naturalHeight || 0];
+          : media instanceof HTMLCanvasElement
+            ? [media.width, media.height]
+            : [media?.naturalWidth || 0, media?.naturalHeight || 0];
       const ratio = w && h ? (h * (cam.crop?.h || 1)) / (w * (cam.crop?.w || 1)) : 9 / 16;
       const next = {
         layout: layoutFor(width, height),
