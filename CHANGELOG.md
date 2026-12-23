@@ -98,6 +98,9 @@ the app's top bar.
   changes by itself.
 
 ### Fixed
+- The simulator's print timeline and layer pictures show the part being printed,
+  instead of the same vase for every sample file, and its layer agrees with its
+  progress.
 - Cameras no longer freeze or disappear until the page is refreshed. The hub and
   the browser notice a stream that ended, broke or went quiet and reconnect by
   themselves, with still pictures in the meantime, and go back to live video

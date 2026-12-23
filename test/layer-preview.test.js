@@ -7,6 +7,8 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
+const { MockDriver } = require('../drivers/mock');
+const { FILES } = require('../drivers/sample-gcode');
 const { LayerPreviews, readPlan, drawFrames, reader } = require('../lib/layer-preview');
 const { MoonrakerDriver } = require('../drivers/moonraker');
 const { OctoPrintDriver } = require('../drivers/octoprint');
@@ -164,6 +166,21 @@ test('Klipper and OctoPrint hand out the file being printed', () => {
   const source = octo.gcodeSource('a.gcode');
   assert.match(source.url, /\/downloads\/files\/local\/a\.gcode$/);
   assert.equal(source.headers['X-Api-Key'], 'x');
+});
+
+test('the simulator prints the part its file is named after, and its layer matches its progress', async () => {
+  const sim = new MockDriver({ id: 'sim' }, {});
+  const sources = FILES.map((file) => sim.gcodeSource(file).data);
+  assert.equal(new Set(sources).size, FILES.length, 'each file is another part');
+  for (const [i, file] of FILES.entries()) {
+    const { plan } = planOf(sources[i].split('\n'));
+    await sim.startPrint(file);
+    Object.assign(sim.sim, { status: 'paused', progress: 50 });
+    sim.tick();
+    const { layer, totalLayers } = sim.state.job, half = plan.time[plan.layers] / 2;
+    assert.equal(totalLayers, plan.layers);
+    assert.ok(plan.time[layer - 1] <= half && plan.time[layer] >= half, file);
+  }
 });
 
 test('the hub serves the layers of a running print and forgets them when it’s cancelled', async (t) => {
