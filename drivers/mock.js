@@ -2,34 +2,20 @@
 const { PrinterDriver } = require('./base');
 const { png } = require('../slicer/thumbnail');
 const { readPlan } = require('../lib/layer-preview');
+const { FILES, sampleGcode } = require('./sample-gcode');
 
 const LAYERS = 240;
 const SECONDS_PER_PERCENT = 54;
 
-// A twisted vase with a floor, for files that only exist on the pretend printer.
-function sampleGcode() {
-  const out = [
-    '; estimated printing time (normal mode) = 1h 30m 0s', '; filament used [g] = 20', '; filament_colour = #E0883A', 'M83', 'G90',
-    ';TYPE:Custom', 'G1 X10 Y5 Z0.2 F3000', 'G1 X90 E8',
-  ];
-  for (let layer = 1; layer <= LAYERS; layer++) {
-    const t = layer / LAYERS, z = (layer * 0.2).toFixed(2);
-    const point = (i, inset) => {
-      const a = (i / 60) * 2 * Math.PI;
-      const r = 16 + 7 * Math.sin(t * Math.PI * 1.5) + 2.5 * Math.cos(5 * (a + t * 1.6)) - inset;
-      return `X${(110 + r * Math.cos(a)).toFixed(3)} Y${(110 + r * Math.sin(a)).toFixed(3)}`;
-    };
-    out.push(';LAYER_CHANGE', `;Z:${z}`, `G1 Z${z} F600`);
-    const rings = layer <= 5 ? 24 : 2;
-    for (let ring = 0; ring < rings; ring++) {
-      out.push(layer <= 5 && ring > 1 ? ';TYPE:Bottom surface' : ';TYPE:Outer wall', `G1 ${point(0, ring * 0.8)} F9000`);
-      for (let i = 1; i <= 60; i++) out.push(`G1 ${point(i, ring * 0.8)} E.08${i === 1 ? ' F2400' : ''}`);
-    }
+// Read once for all simulators: it takes a moment.
+const samplePlans = new Map();
+function samplePlan(file) {
+  if (!samplePlans.has(file)) {
+    const lines = sampleGcode(file).split('\n');
+    samplePlans.set(file, readPlan(() => lines).plan);
   }
-  return out.join('\n');
+  return samplePlans.get(file);
 }
-
-const FILES = ['benchy.gcode', 'calibration_cube.gcode', 'phone_stand.3mf', 'cable_clip_x8.gcode'];
 
 class MockDriver extends PrinterDriver {
   static meta = {
@@ -96,7 +82,7 @@ class MockDriver extends PrinterDriver {
       s.progress = Math.min(100, s.progress + 0.4 * (this.cfg.speed || 1));
       if (s.progress >= 100) s.status = 'completed';
     }
-    const plan = this.plans.get(s.file);
+    const plan = this.plans.get(s.file) || (FILES.includes(s.file) ? samplePlan(s.file) : null);
     const total = plan?.layers || LAYERS;
     const share = s.progress / 100;
     this.update({
@@ -147,7 +133,7 @@ class MockDriver extends PrinterDriver {
   async cancel() { Object.assign(this.sim, { status: 'idle', file: null, progress: 0 }); this.tick(); }
   async setLight(on) { this.sim.light = on; this.tick(); }
   async listFiles() { return this.files.map((name) => ({ name })); }
-  gcodeSource(file) { return FILES.includes(file) && !this.plans.has(file) ? { data: sampleGcode() } : null; }
+  gcodeSource(file) { return FILES.includes(file) && !this.plans.has(file) ? { data: sampleGcode(file) } : null; }
   async printOptions(file) {
     if (!this.cfg.multiColor) return { colors: [], slots: [], options: [{ key: 'autoLevel', label: 'Auto-level before printing', default: false }] };
     const slots = [
