@@ -1,3 +1,4 @@
+import { SpoolSelect } from './components/SpoolSelect';
 export { default as testI18n } from './i18n';
 export { supportsFilePreview, createFilePreview } from './components/FileDrop';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -532,3 +533,62 @@ export { describeCharges, everyCharge, findCharges, groupCharges } from './spool
 export const renderSpoolUsage = (props: Parameters<typeof SpoolUsage>[0]) =>
   renderToStaticMarkup(<SpoolUsage {...props} />);
 export { typeAhead } from './components/Select';
+
+export function renderFilamentWeight(remainingGrams: number | null, percent: number | null) {
+  return renderToStaticMarkup(
+    <FilamentPanel
+      printer={{ id: 'sim', name: 'Simulator', status: 'idle', online: true }}
+      spools={[
+        {
+          id: 'r',
+          printerId: 'sim',
+          slot: 0,
+          remainingGrams,
+          percent,
+          capacityGrams: 1000,
+          usedGrams: 0,
+          liveGrams: 0,
+          baseAt: 0,
+          spoolmanId: 2,
+          spoolmanUpdatedAt: 1,
+        },
+      ]}
+      readOnly
+      refresh={() => {}}
+    />
+  );
+}
+
+export function renderSpoolWeightOptions() {
+  return renderToStaticMarkup(
+    <SpoolSelect
+      value="2"
+      options={[{ value: '2', name: 'PLA', remaining: 216.10000000000002 }]}
+      change={() => {}}
+      label="Spool"
+    />
+  );
+}
+
+export function renderRollAdjustment() {
+  return renderToStaticMarkup(
+    <RollDialog
+      request={{
+        mode: 'adjust',
+        state: { id: 'sim', name: 'Simulator', online: true, status: 'idle' },
+        slot: { index: 0, ready: true, single: true },
+        roll: {
+          id: 'r',
+          printerId: 'sim',
+          slot: 0,
+          remainingGrams: 216.10000000000002,
+          capacityGrams: 1000,
+          usedGrams: 0,
+          liveGrams: 0,
+          baseAt: 0,
+        },
+      }}
+      close={() => {}}
+    />
+  );
+}

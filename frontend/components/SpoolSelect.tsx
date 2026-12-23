@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 
 export type SpoolOption = {
   value: string;
@@ -52,7 +53,7 @@ export function SpoolSelect({
         <strong>{option.name}</strong>
         {option.detail && <small>{option.detail}</small>}
       </span>
-      {option.remaining != null && <span className="roll-result-meta">{option.remaining} g</span>}
+      {option.remaining != null && <span className="roll-result-meta">{formatNumber(option.remaining)} g</span>}
     </>
   );
   return (
