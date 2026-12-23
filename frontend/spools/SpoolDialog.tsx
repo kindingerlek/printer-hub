@@ -7,6 +7,7 @@ import { Modal } from '../components/Modal';
 import { Wizard } from '../components/Wizard';
 import type { Stage } from '../components/Wizard';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { SlidingThumb } from '../components/SlidingThumb';
 import type { User } from '../types';
 import { formatMoney as money } from '../currency';
@@ -343,7 +344,7 @@ export function SpoolDialog({
             )}
             {existing && (
               <p className="finance-caption">
-                {t('Remaining stock')} · {grams} g · {money(existing.cents)}
+                {t('Remaining stock')} · {formatNumber(grams)} g · {money(existing.cents)}
               </p>
             )}
             <div className={selectBuyer ? 'contribution-grid with-buyer' : 'contribution-grid'}>
@@ -563,7 +564,7 @@ export function SpoolDialog({
                 />
               </span>
               <strong>
-                {r.remaining / 1000} g · {money(r.paid)}
+                {formatNumber(r.remaining / 1000)} g · {money(r.paid)}
               </strong>
             </div>
           ))}

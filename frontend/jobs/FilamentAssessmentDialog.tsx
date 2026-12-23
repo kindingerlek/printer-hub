@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { api } from '../api';
 import { formatMoney, useCurrency } from '../currency';
 import { Button } from '../components/Button';
@@ -62,7 +63,8 @@ export function FilamentAssessmentDialog({ job, close }: { job: Job; close: () =
               <ul>
                 {data.lines.map((line, index) => (
                   <li key={index}>
-                    {line.slot == null ? i18n.t('Unassigned slot') : `Slot ${line.slot + 1}`} · {line.grams} g ·{' '}
+                    {line.slot == null ? i18n.t('Unassigned slot') : `Slot ${line.slot + 1}`} ·{' '}
+                    {formatNumber(line.grams)} g ·{' '}
                     {line.spool?.spoolmanId ? `Spoolman #${line.spool.spoolmanId}` : i18n.t('Spool unknown')}{' '}
                     {line.spool?.material || ''} {line.uncertain ? `· ${i18n.t('Needs review')}` : ''}
                   </li>

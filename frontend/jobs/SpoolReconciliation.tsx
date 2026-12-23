@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import type { Job } from './model';
@@ -118,7 +119,7 @@ export function SpoolReconciliation({
       {debits.map((item) => (
         <div className="filament-debit" key={item.spoolId}>
           <strong>
-            Spoolman #{item.spoolId} · {item.grams} g · {i18n.t(`Debit status ${item.status}`)}
+            Spoolman #{item.spoolId} · {formatNumber(item.grams)} g · {i18n.t(`Debit status ${item.status}`)}
           </strong>
           {item.status === 'prepared' && (
             <Button disabled={busy} onClick={() => void act(`${base}/spool-debits/${item.spoolId}/send`, {})}>

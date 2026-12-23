@@ -1,5 +1,6 @@
 import { PersonSelect } from '../components/PersonSelect';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
 import { api } from '../api';
@@ -157,8 +158,8 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               })
             : i18n.t('{{where}}: estimated {{remaining}} g left of {{capacity}} g.', {
                 where,
-                remaining: roll?.remainingGrams,
-                capacity: roll?.capacityGrams,
+                remaining: formatNumber(roll?.remainingGrams),
+                capacity: formatNumber(roll?.capacityGrams),
               })}
         </p>
         <form

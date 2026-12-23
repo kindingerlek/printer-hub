@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { may } from '../permissions';
@@ -626,7 +627,7 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
                           </span>
                           {slot.roll?.remainingGrams != null && (
                             <span className="roll-result-meta">
-                              {slot.roll.remainingGrams} g
+                              {formatNumber(slot.roll.remainingGrams)} g
                               <small>
                                 {i18n.t('read at {{time}}', {
                                   time: new Date(
@@ -732,8 +733,8 @@ function Dialog({ request, close }: { request: PrintTarget; close: () => void })
                 >
                   {i18n.t('Slot {{slot}} needs {{needed}} g, but the roll has {{available}} g.', {
                     slot: shortage.slot + 1,
-                    needed: shortage.requiredGrams,
-                    available: shortage.remainingGrams,
+                    needed: formatNumber(shortage.requiredGrams, 6),
+                    available: formatNumber(shortage.remainingGrams, 6),
                   })}{' '}
                   {i18n.t(
                     singleShortage

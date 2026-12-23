@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 import { Button } from '../components/Button';
 import type { ControlPrinter, Slot, Spool } from './types';
+import { formatNumber } from '../number';
 
 export function FilamentPanel({
   printer,
@@ -36,8 +37,8 @@ export function FilamentPanel({
               ? i18n.t(
                   '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
                   {
-                    remaining: roll.remainingGrams,
-                    capacity: roll.capacityGrams,
+                    remaining: formatNumber(roll.remainingGrams),
+                    capacity: formatNumber(roll.capacityGrams),
                     used: Math.round(roll.usedGrams),
                     date: new Date(roll.baseAt).toLocaleDateString(i18n.language),
                     current: Math.round(roll.liveGrams)
@@ -77,10 +78,10 @@ export function FilamentPanel({
               )}
               <span className="spool-left">
                 {roll?.spoolmanId && (roll.remainingGrams == null || roll.percent == null)
-                  ? `${roll.remainingGrams ?? '—'} g`
+                  ? `${formatNumber(roll.remainingGrams)} g`
                   : roll
                     ? i18n.t('{{remaining}} g left · {{percent}}%', {
-                        remaining: roll.remainingGrams,
+                        remaining: formatNumber(roll.remainingGrams),
                         percent: roll.percent,
                       })
                     : slot.ready

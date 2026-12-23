@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { Button } from '../components/Button';
 import { rollName } from './rollName';
 import { brlCents, parseDecimal } from '../requests/costText';
@@ -92,7 +93,7 @@ export function ClosingView({
                 {roll.shared && ` · ${i18n.t('Shared roll, charged at what its owners paid')}`}
               </small>
             </span>
-            <span>{roll.grams} g</span>
+            <span>{formatNumber(roll.grams)} g</span>
           </li>
         ))}
         {energy && (

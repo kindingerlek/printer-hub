@@ -1548,3 +1548,18 @@ test('consumption adds up by person or spool, apart from what was not charged', 
   assert.match(mine, /ana.*#statement\/detail/);
   assert.doesNotMatch(mine, /diego/); // only part of what others used is known
 });
+
+
+test('filament panel formats floating-point spool weights', () => {
+  const { renderFilamentWeight } = componentModule.exports;
+  assert.match(renderFilamentWeight(216.10000000000002, 22), /216\.1 g left/);
+  assert.match(renderFilamentWeight(216.10000000000002, null), /216\.1 g/);
+  assert.match(renderFilamentWeight(null, null), /— g/);
+});
+
+
+test('spool selection and adjustment format fractional weights', () => {
+  const { renderSpoolWeightOptions, renderRollAdjustment } = componentModule.exports;
+  assert.match(renderSpoolWeightOptions(), /216\.1 g/);
+  assert.match(renderRollAdjustment(), /estimated 216\.1 g left of 1,000 g/);
+});

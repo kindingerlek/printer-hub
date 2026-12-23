@@ -3,6 +3,7 @@ import { Person } from '../components/Avatar';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { Panel } from '../components/Panel';
 import type { User } from '../types';
 import { money } from './types';
@@ -46,7 +47,8 @@ function shares(owners: Party[]) {
   return owners.map((p, i) => (
     <span key={p.id}>
       {i > 0 && ' / '}
-      {p.username} · {p.mg != null ? p.mg / 1000 + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum)}
+      {p.username} ·{' '}
+      {p.mg != null ? formatNumber(p.mg / 1000) + ' g' : percent(p.percent ?? (100 * Number(p.weight)) / sum)}
     </span>
   ));
 }

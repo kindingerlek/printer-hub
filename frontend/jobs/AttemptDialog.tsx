@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
+import { formatNumber } from '../number';
 import { may } from '../permissions';
 import { ClosingPanel } from './ClosingPanel';
 import { Button } from '../components/Button';
@@ -119,13 +120,13 @@ export function AttemptDialog({ id, close }: { id: string; close: () => void }) 
             <h3>{t(data.reconciled ? 'Reconciled usage' : 'Estimated usage')}</h3>
             {data.rolls.map((r) => (
               <p key={r.roll}>
-                {rollName(r.roll)} · {r.grams ?? '—'} g · {t(r.source)}
+                {rollName(r.roll)} · {formatNumber(r.grams)} g · {t(r.source)}
                 {r.reason && ` · ${r.reason}`}
               </p>
             ))}
             {data.unassigned.map((r, i) => (
               <p key={i}>
-                {t('Unassigned')} · {r.grams ?? '—'} g
+                {t('Unassigned')} · {formatNumber(r.grams)} g
               </p>
             ))}
             {data.issues.map((s) => (
