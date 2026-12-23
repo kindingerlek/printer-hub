@@ -11,7 +11,8 @@ const matches = (filter, topic) => {
   return f.length === t.length;
 };
 
-function fakeBroker() {
+// onPublish(topic, payload) sees what clients publish, after it is delivered.
+function fakeBroker({ host = '127.0.0.1', port = 0, onPublish = () => {} } = {}) {
   const retained = new Map();
   const published = []; // every PUBLISH from a client: { topic, payload, retain }
   const connects = [];
@@ -34,7 +35,8 @@ function fakeBroker() {
           published.push({ topic: p.topic, payload: p.payload.toString(), retain: p.retain });
           if (p.retain) store(p.topic, p.payload);
           if (p.qos === 1) s.send({ cmd: 'puback', messageId: p.messageId });
-          return deliver(p.topic, p.payload, false);
+          deliver(p.topic, p.payload, false);
+          return onPublish(p.topic, p.payload.toString());
         case 'subscribe':
           s.subs.push(...p.subscriptions.map((x) => x.topic));
           s.send({ cmd: 'suback', messageId: p.messageId, granted: p.subscriptions.map(() => 0) });
@@ -56,7 +58,7 @@ function fakeBroker() {
       }
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+  return new Promise((resolve) => server.listen(port, host, () => resolve({
     url: `mqtt://127.0.0.1:${server.address().port}`,
     retained, published, connects, sessions,
     // Sends a message to subscribed clients as another client would.

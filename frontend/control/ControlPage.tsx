@@ -10,6 +10,7 @@ import type { UploadProgressState } from '../components/UploadProgress';
 import { MotionPanel } from './MotionPanel';
 import { ThermalPanel } from './ThermalPanel';
 import { FilamentPanel } from './FilamentPanel';
+import { LightButton } from '../printers/DeviceButtons';
 import { PowerControls } from '../printers/PowerControls';
 import { CameraPanel } from './CameraPanel';
 import { ControlTabs, sectionId, tabId, usePhone } from './ControlTabs';
@@ -330,50 +331,44 @@ function ControlView({
               </dl>
             </>
           )}
-          <div className="actions" id="ctl-actions">
-            {!printBar && printActions}
-            {canControl && printer.online && status === 'completed' && (
-              <Button
-                title={i18n.t('The plate is clear: mark the printer ready for the next print')}
-                onClick={() => void run('clear')}
-              >
-                {i18n.t('Clear')}
-              </Button>
-            )}
-            {printer.online && printer.capabilities?.light && printer.light != null && (
-              <button
-                className="switch"
-                type="button"
-                role="switch"
-                aria-checked={!!printer.light}
-                disabled={!may('printers:light') || lightBusy}
-                title={
-                  printer.light
-                    ? i18n.t('Light is on. Click to turn it off.')
-                    : i18n.t('Light is off. Click to turn it on.')
-                }
-                onClick={async () => {
-                  setLightBusy(true);
-                  await run('light', { on: !printer.light });
-                  setLightBusy(false);
-                }}
-              >
-                <span className="switch-track" aria-hidden="true" />
-                {i18n.t('Light')}
-              </button>
-            )}
-            {ctl.motorsOff && may('printers:move') && (
-              <Button
-                variant="ghost"
-                disabled={busy || !printer.online}
-                title={i18n.t('Disable stepper motors')}
-                onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
-              >
-                {i18n.t('Motors off')}
-              </Button>
-            )}
-          </div>
-          <PowerControls printer={printer} user={currentUser()} />
+          <PowerControls
+            printer={printer}
+            user={currentUser()}
+            actions={
+              <>
+                {!printBar && printActions}
+                {canControl && printer.online && status === 'completed' && (
+                  <Button
+                    title={i18n.t('The plate is clear: mark the printer ready for the next print')}
+                    onClick={() => void run('clear')}
+                  >
+                    {i18n.t('Clear')}
+                  </Button>
+                )}
+                {ctl.motorsOff && may('printers:move') && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy || !printer.online}
+                    title={i18n.t('Disable stepper motors')}
+                    onClick={() => void send({ action: 'motorsOff' }, i18n.t('Motors off'))}
+                  >
+                    {i18n.t('Motors off')}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <LightButton
+              printer={printer}
+              allowed={may('printers:light')}
+              busy={lightBusy}
+              onToggle={async (on) => {
+                setLightBusy(true);
+                await run('light', { on });
+                setLightBusy(false);
+              }}
+            />
+          </PowerControls>
           {printer.error && <p className="err">{printer.error}</p>}
           {!printBar && notice}
         </aside>

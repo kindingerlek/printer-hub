@@ -6,6 +6,7 @@ const os = require('node:os');
 const http = require('node:http');
 const path = require('node:path');
 const { HomeActions } = require('../lib/home-actions');
+const { fakeHomeAssistant } = require('./fake-home-assistant');
 const { startHub } = require('./start-hub');
 const { fakeBroker, until, quiet } = require('./fake-broker');
 
@@ -296,4 +297,35 @@ test('a plug that is off ends its schedule, and an unreachable printer on it is 
     Object.assign(s.state, { online: false, status: 'offline' });
     assert.equal(s.actions.active(s.state), false);
   } finally { s.done(); }
+});
+
+test('the power button switches a printer off and on through a fake Home Assistant, by webhook and MQTT', async () => {
+  const ha = await fakeHomeAssistant({ plugs: ['sim'] });
+  const hub = await startHub({ printers: [{ id: 'sim', name: 'Sim', type: 'mock', plugUrl: `${ha.url}/plugs/sim` }], env: { HA_MQTT_URL: ha.broker.url } });
+  try {
+    const sim = async () => (await hub.call('/api/printers', { cookie: hub.admin })).data.find((p) => p.id === 'sim');
+    const settles = async (online) => {
+      for (let i = 0; i < 100; i++) {
+        const p = await sim();
+        if (p.online === online && p.power?.on === online) return;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      assert.fail(`the printer didn't turn ${online ? 'on' : 'off'}: ${JSON.stringify((await sim()).power)}`);
+    };
+    await until(() => ha.broker.sessions.size > 0);
+    for (const target of [{ via: 'webhook', target: `${ha.url}/api/webhook/sim-power` }, { via: 'mqtt', target: 'plugs/sim/set' }]) {
+      const power = { sim: { ...target, state: { via: 'mqtt', topic: 'plugs/sim/state' } } };
+      assert.equal((await hub.call(URL_, { method: 'PUT', cookie: hub.admin, body: { power, automations: [] } })).status, 200);
+      await settles(true);
+      for (const action of ['off', 'on']) {
+        const res = await hub.call('/api/printers/sim/power', { cookie: hub.admin, body: { action } });
+        assert.equal(res.status, 200, JSON.stringify(res.data));
+        await settles(action === 'on');
+      }
+    }
+    assert.deepEqual(ha.calls.map((c) => c.action), ['power_off', 'power_on']);
+  } finally {
+    await hub.stop();
+    await ha.close();
+  }
 });

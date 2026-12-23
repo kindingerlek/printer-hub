@@ -410,8 +410,7 @@ body.cam-window-full { overflow: hidden; }
 .dlg .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.ghost { background: transparent; }
 .btn.ghost[aria-pressed="true"] { background: var(--surface-2); }
-.act-light { margin-left: auto; }
-/* On/off switch (the printer light): shows the printer's reported state. */
+/* On/off switch. */
 .switch {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r);
   font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: transparent; border: 0; cursor: pointer;
@@ -975,7 +974,8 @@ select.small { padding: 4px 8px; font-size: 13px; max-width: 150px; }
 .ctl-facts dt { font-size: 12px; color: var(--muted); }
 .ctl-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ctl-react[data-s="paused"] .fill, .ctl-react[data-s="pausing"] .fill { background: var(--warn); }
-.ctl-status .actions { margin-top: auto; }
+.ctl-status .printer-actions { margin-top: auto; }
+.ctl-react:not(.phone) .ctl-status .printer-actions { flex-direction: column; } /* a narrow panel */
 
 .motion-grid { display: grid; grid-template-columns: minmax(150px, 210px) auto auto; gap: 14px; align-items: center; justify-content: start; }
 .jog { width: 100%; height: auto; user-select: none; }
@@ -1125,7 +1125,7 @@ input[type="color"] { padding: 2px; height: 36px; width: 100%; cursor: pointer; 
 .phone .ctl-status { gap: 10px; }
 .phone .ctl-status .head { align-items: center; }
 .phone .ctl-status .head select { flex: 1; min-width: 0; font-weight: 650; }
-.phone .ctl-status .actions { margin-top: 0; }
+.phone .ctl-status .printer-actions { margin-top: 0; }
 .ctl-tabs { display: flex; align-self: stretch; }
 .ctl-tabs button { flex: 1 1 auto; padding-inline: 6px; font-size: 13px; }
 .ctl-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -1303,16 +1303,12 @@ dialog.printer-settings-dialog { max-height: min(760px, calc(100dvh - 32px)); }
 .ps-result { margin: 0; font-size: 14px; padding: 8px 12px; border-radius: var(--r); }
 .ps-result.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .ps-result.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
-/* Narrow cards: the print's buttons share one row, light and controls the next. */
+/* Narrow cards: the device's buttons on one row, the print's share the next. */
 .card .body { container-type: inline-size; }
 @container (max-width: 400px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
-  .card-footer > .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .card-footer > .actions > .btn { text-align: center; justify-content: center; }
-  .card-footer > .actions > .act-light { grid-column: 1; margin-left: 0; }
-  .card-footer > .actions > .act-controls { grid-column: 2; }
-  .card-footer > .actions:not(:has(> .act-light)) > .act-controls,
-  .card-footer > .actions > .btn:first-child:has(+ :is(.act-light, .act-controls)) { grid-column: 1 / -1; }
+  .card-footer .printer-actions { flex-direction: column; align-items: stretch; }
+  .card-footer .printer-actions > .actions > .btn { flex: 1 1 auto; text-align: center; }
 }
 @media (min-width: 768px) and (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Phone held sideways: the camera beside the status instead of filling the screen. */
@@ -2374,15 +2370,28 @@ dialog.lib-versions-modal { width: min(760px, calc(100vw - 24px)); }
 .request-target { border-radius: var(--r-lg); }
 
 /* Home Assistant power and automation buttons */
-.power-switch { color: var(--danger); }
-.power-switch svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.power-switch .switch-track { border-color: var(--danger); }
-.power-switch .switch-track::after { background: var(--danger); }
-.power-switch[aria-checked="true"] .switch-track { background: var(--danger); border-color: var(--danger); }
-.power-switch[aria-checked="true"] .switch-track::after { background: #fff; }
-.power-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.power-controls .dlg-hint, .power-controls .err { margin: 0; font-size: 13px; }
 .power-scheduled { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.power-scheduled.dlg-hint { margin: 0; font-size: 13px; }
+/* The device's buttons come first, always in the same order, so the print's never move them. */
+.printer-actions { display: flex; align-items: flex-start; gap: 8px; }
+.printer-actions > .actions { flex: 1; min-width: 0; }
+.printer-actions .act-print { margin-left: auto; } /* at the card's right edge */
+.printer-actions > .actions:empty, .printer-actions:not(:has(button, a)) { display: none; }
+.device-actions { display: flex; flex: none; gap: 8px; }
+.device-btn {
+  display: grid; place-items: center; box-sizing: border-box; width: 38px; height: 38px; padding: 0; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer;
+}
+.device-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.device-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2) 88%, var(--text)); }
+.device-btn:disabled { opacity: 0.5; cursor: default; }
+.device-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.act-power { color: var(--danger); }
+.act-power[aria-checked="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+.act-light { color: var(--accent); }
+.act-light[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.act-light[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+.act-power[aria-checked="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 88%, black); }
 .home-actions fieldset { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
 .home-actions legend { padding: 0 6px; font-weight: 600; }
 .home-actions .form-row, .home-automation { width: 100%; }
@@ -2466,6 +2475,7 @@ dialog.side-panel .btn { justify-content: center; color: var(--text); }
   .print-dialog :is(.print-rolls-heading, .print-roll-actions) { min-height: 44px; }
   .lib-share select.small { max-width: 55vw; }
   .btn.icon { min-width: 44px; }
+  .device-btn { width: 44px; height: 44px; }
   .notice-actions { gap: 0; }
   .notice-actions .btn.icon { width: 44px; height: 44px; }
   .notification-toggle { min-height: 44px; }
