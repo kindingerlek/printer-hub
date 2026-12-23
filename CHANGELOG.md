@@ -6,6 +6,10 @@ the app's top bar.
 ## Unreleased
 
 ### Added
+- **A virtual camera for the simulator.** Its camera now shows a 3D printer at
+  work: the bed and toolhead move, and the part grows with the print's progress.
+  Multi-color simulators are an open printer, the others an enclosed one. Its
+  timelapses show the same scene.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
 - **Cost closing per print.** People who manage ownership close a finished print

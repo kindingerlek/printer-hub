@@ -225,7 +225,7 @@ body {
   display: flex;
   flex-direction: column;
 }
-.card.offline .cam > :is(img, video) { opacity: 0.35; }
+.card.offline .cam > :is(img, video, canvas) { opacity: 0.35; }
 
 .cam {
   position: relative;
@@ -234,8 +234,8 @@ body {
   display: grid;
   place-items: center;
 }
-.cam > :is(img, video) { width: 100%; height: 100%; object-fit: contain; display: block; grid-area: 1 / 1; }
-.cam:not(.has-feed) > :is(img, video) { visibility: hidden; } /* no broken-image icon/alt text while a feed is failing */
+.cam > :is(img, video, canvas) { width: 100%; height: 100%; object-fit: contain; display: block; grid-area: 1 / 1; }
+.cam:not(.has-feed) > :is(img, video, canvas) { visibility: hidden; } /* no broken-image icon/alt text while a feed is failing */
 .cam > .cam-pending { position: absolute; inset: 0; visibility: hidden; } /* connecting, behind the current picture */
 .cam-empty { display: grid; justify-items: center; gap: 10px; color: #7c8594; font-size: 13px; grid-area: 1 / 1; }
 .cam.has-feed .cam-empty { display: none; }
@@ -345,7 +345,7 @@ body.cam-window-full { overflow: hidden; }
 .cam-panel dl + dl, .cam-panel p + dl { margin-top: 4px; }
 .cam-panel { overscroll-behavior: contain; }
 /* An upright phone: picture, card, timeline, details. */
-.cam[data-stage] > :is(img, video) { align-self: start; height: var(--stage); }
+.cam[data-stage] > :is(img, video, canvas) { align-self: start; height: var(--stage); }
 .cam-info[data-layout="tall"] { display: flex; flex-direction: column; padding-top: var(--stage, 0); font-size: 15px; }
 .cam-info[data-layout="tall"] .cam-slot { flex: none; display: flex; gap: 14px; align-items: center; min-height: 116px; padding: 14px 16px 0; }
 .cam-info[data-layout="tall"] .cam-timeline { position: relative; flex: none; padding: 4px 20px; background: none; }

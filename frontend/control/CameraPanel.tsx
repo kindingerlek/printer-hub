@@ -21,7 +21,11 @@ export function frameBounds(width: number, height: number, containerWidth: numbe
   };
 }
 export function cameraFrame(element: HTMLElement) {
-  const media = element.querySelector<HTMLImageElement | HTMLVideoElement>(':scope > img, :scope > video');
+  const media = element.querySelector<HTMLImageElement | HTMLVideoElement | HTMLCanvasElement>(
+    ':scope > img, :scope > video, :scope > canvas'
+  );
+  if (media instanceof HTMLCanvasElement)
+    return frameBounds(media.width, media.height, element.clientWidth, element.clientHeight);
   const width = media instanceof HTMLImageElement ? media.naturalWidth : media?.videoWidth;
   const height = media instanceof HTMLImageElement ? media.naturalHeight : media?.videoHeight;
   return frameBounds(width || 0, height || 0, element.clientWidth, element.clientHeight);

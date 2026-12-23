@@ -1,7 +1,8 @@
 // Simulated printer for trying the dashboard without hardware (npm run demo).
 const { PrinterDriver } = require('./base');
-const { png } = require('../slicer/thumbnail');
 const { readPlan } = require('../lib/layer-preview');
+const { partFor } = require('../lib/virtual-printer');
+const { drawFrame } = require('../lib/virtual-frame');
 
 const LAYERS = 240;
 const SECONDS_PER_PERCENT = 54;
@@ -28,6 +29,13 @@ function sampleGcode() {
   }
   return out.join('\n');
 }
+
+const SLOTS = [
+  { index: 0, color: [241, 240, 237], type: 'PLA High Speed', ready: true, percent: 100 },
+  { index: 1, color: [239, 96, 163], type: 'PLA Matte', ready: true, percent: 72 },
+  { index: 2, color: [255, 194, 244], type: 'PLA Matte', ready: false, percent: null },
+  { index: 3, color: [158, 166, 180], type: 'PLA+', ready: true, percent: 35 },
+];
 
 const FILES = ['benchy.gcode', 'calibration_cube.gcode', 'phone_stand.3mf', 'cable_clip_x8.gcode'];
 
@@ -106,7 +114,8 @@ class MockDriver extends PrinterDriver {
       model: 'Simulator',
       firmware: 'mock-1.0',
       light: s.light,
-      camera: 'mjpeg',
+      camera: 'virtual',
+      scene: this.scene(),
       temps: {
         nozzle: { cur: s.nozzle, target: nozzleTarget },
         bed: { cur: s.bed, target: bedTarget },
@@ -117,12 +126,7 @@ class MockDriver extends PrinterDriver {
           ? { kind: 'mode', value: this.manual.speed, options: [{ value: 1, label: 'Silent' }, { value: 2, label: 'Standard' }, { value: 3, label: 'Sport' }] }
           : { kind: 'percent', value: this.manual.speed, min: 50, max: 150 })
         : null,
-      slots: this.cfg.multiColor ? [
-        { index: 0, color: [241, 240, 237], type: 'PLA High Speed', ready: true, percent: 100 },
-        { index: 1, color: [239, 96, 163], type: 'PLA Matte', ready: true, percent: 72 },
-        { index: 2, color: [255, 194, 244], type: 'PLA Matte', ready: false, percent: null },
-        { index: 3, color: [158, 166, 180], type: 'PLA+', ready: true, percent: 35 },
-      ] : null,
+      slots: this.cfg.multiColor ? SLOTS : null,
       job: s.file && s.status !== 'idle' ? {
         file: s.file,
         progress: Math.round(s.progress * 10) / 10,
@@ -186,48 +190,38 @@ class MockDriver extends PrinterDriver {
     if (plan) this.plans.set(name, plan);
   }
 
-  // Streams a moving SVG test pattern as multipart/x-mixed-replace, like an MJPEG camera.
-  // A still for timelapses (the live view is SVG, which FFmpeg can't read):
-  // the bed, the part growing with progress, and the toolhead.
-  captureFrame() {
-    const w = 640, h = 360, img = Buffer.alloc(w * h * 4);
-    const rect = (x, y, rw, rh, [r, g, b]) => {
-      for (let j = Math.max(0, Math.floor(y)); j < Math.min(h, y + rh); j++) {
-        for (let i = Math.max(0, Math.floor(x)); i < Math.min(w, x + rw); i++) {
-          const o = (j * w + i) * 4;
-          img[o] = r; img[o + 1] = g; img[o + 2] = b; img[o + 3] = 255;
-        }
-      }
-    };
-    const s = this.sim, part = s.progress * 0.8, head = 200 + Math.sin(Date.now() / 900) * 120;
-    rect(0, 0, w, h, [29, 33, 39]);
-    rect(120, 250, 400, 18, [58, 65, 80]);
-    rect(290, 250 - part, 60, part, [224, 136, 58]);
-    rect(head, 150 - part * 0.4, 60, 40, [139, 147, 161]);
-    rect(head + 26, 190 - part * 0.4, 8, Math.max(4, 60 - part * 0.6), [201, 206, 214]);
-    return { data: png(w, h, img), type: 'image/png' };
+  // What the virtual camera shows: the printer, the ready-made part that suits the
+  // file's name, and its filament's color.
+  scene() {
+    const { file, status } = this.sim;
+    const slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
+    return { kind: this.cfg.multiColor ? 'open' : 'enclosed', part: file && status !== 'idle' ? partFor(file) : null, color: slot?.color || [224, 136, 58] };
   }
 
+  // The browser draws the live picture itself (frontend/camera/virtual-camera.js).
+  // This draws the same scene for timelapses, with the head parked, as printers do.
+  captureFrame({ still = true } = {}) {
+    const { progress, status, light, nozzle, bed } = this.sim;
+    const data = drawFrame({
+      scene: this.scene(), progress, light, finished: status === 'completed', still: still || status !== 'printing',
+      temps: { nozzle: { cur: nozzle }, bed: { cur: bed } },
+    });
+    return { data, type: 'image/png' };
+  }
+
+  // For browsers without WebGL: a picture every few seconds, as multipart/x-mixed-replace.
   serveCamera(req, res) {
     const boundary = 'mockframe';
     res.writeHead(200, { 'Content-Type': `multipart/x-mixed-replace; boundary=${boundary}`, 'Cache-Control': 'no-store' });
-    let x = 0;
     const frame = () => {
-      x = (x + 8) % 640;
-      const s = this.sim;
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
-<rect width="640" height="360" fill="#1d2127"/>
-<rect x="120" y="250" width="400" height="18" rx="3" fill="#3a4150"/>
-<rect x="${200 + Math.sin(x / 60) * 120}" y="150" width="60" height="40" rx="4" fill="#8b93a1"/>
-<rect x="${226 + Math.sin(x / 60) * 120}" y="190" width="8" height="${Math.max(4, 58 - s.progress * 0.4)}" fill="#c9ced6"/>
-<rect x="290" y="${250 - s.progress * 0.8}" width="60" height="${s.progress * 0.8}" fill="#e0883a"/>
-<text x="16" y="28" fill="#c9ced6" font-family="monospace" font-size="14">${this.state.name} · simulated camera</text>
-<text x="16" y="344" fill="#8b93a1" font-family="monospace" font-size="12">${new Date().toLocaleTimeString()}</text>
-</svg>`;
-      res.write(`--${boundary}\r\nContent-Type: image/svg+xml\r\nContent-Length: ${Buffer.byteLength(svg)}\r\n\r\n${svg}\r\n`);
+      if (res.writableNeedDrain) return;
+      const { data, type } = this.captureFrame({ still: false });
+      res.write(`--${boundary}\r\nContent-Type: ${type}\r\nContent-Length: ${data.length}\r\n\r\n`);
+      res.write(data);
+      res.write('\r\n');
     };
     frame();
-    const t = setInterval(frame, 250);
+    const t = setInterval(frame, 2000);
     req.on('close', () => clearInterval(t));
   }
 }

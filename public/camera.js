@@ -256,9 +256,23 @@ const CameraFeed = (() => {
     return { close() { clearTimeout(timer); img.onload = img.onerror = null; box.remove(img); } };
   }
 
-  // kind: 'mjpeg' or 'flv'. Returns { retryNow, destroy }.
-  function start(cam, { id, name, kind, layout, stopMedia }) {
+  // The simulator's camera: a 3D scene drawn here (frontend/camera/virtual-camera.js).
+  function openVirtual(box, alt, state) {
+    const canvas = document.createElement('canvas');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', alt);
+    const view = window.VirtualCamera?.open(canvas, { state, onPicture: () => box.show(canvas), onResize: () => box.layout() });
+    if (!view) return null;
+    box.add(canvas);
+    return { retryNow() {}, destroy() { view.close(); box.remove(canvas); box.blank(); } };
+  }
+
+  // kind: 'mjpeg', 'flv' or 'virtual'; `state` gives a virtual one the printer's latest. Returns { retryNow, destroy }.
+  function start(cam, { id, name, kind, state, layout, stopMedia }) {
     const box = mediaBox(cam, { layout, stopMedia });
+    // Without WebGL, the hub's own pictures of the scene come as MJPEG.
+    const virtual = kind === 'virtual' && openVirtual(box, `${name} camera`, state);
+    if (virtual) return virtual;
     const base = `/api/printers/${encodeURIComponent(id)}`;
     // Browsers that can't play FLV (iPhones before iOS 17.1) get still pictures.
     const live = kind === 'flv'
