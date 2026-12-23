@@ -527,6 +527,14 @@ test('spool accounts restrict registration and expose only the member’s own re
     assert.deepEqual(rolls.data.spools.map((r) => r.id), [1]);
     assert.doesNotMatch(JSON.stringify(rolls.data), /private note|Shelf|price/);
     assert.equal((await hub.call(url + '/spools')).status, 401);
+    const closed = await hub.call(url, { cookie: hub.admin, body: { action: 'close', job: job.id, spool: 1, request: askedToo, version: 1 } });
+    assert.equal(closed.status, 200);
+    const charge = async (cookie) => (await hub.call(url, { cookie })).data.usage[0];
+    assert.equal((await charge(hub.admin)).print.title, 'The same vase');
+    assert.equal((await charge(hub.admin)).print.listed, true);
+    assert.equal((await charge(other)).print.own, true);
+    const lent = await hub.call(url, { cookie });
+    assert.doesNotMatch(JSON.stringify(lent.data.usage), /vase|print/); // someone else's print
   } finally {
     inventory.close();
     hub.stop();

@@ -1411,3 +1411,68 @@ test('usage awaiting assignment names the filament and the print instead of thei
   assert.match(loose, /Printed without a linked request/);
   assert.deepEqual(search(['Vaso Espiral bia', 'Suporte bia'], 'BIA espirál', (t) => t), ['Vaso Espiral bia']);
 });
+
+test('charges name and link the spool and the print, and can be filtered and sorted', () => {
+  const { describeCharges, everyCharge, findCharges, renderSpoolUsage } = componentModule.exports;
+  const now = new Date(2026, 11, 22, 12).getTime(), day = 86400000;
+  const row = (job, spool, consumer, owner, mg, cents, age, print) => ({
+    job, spool, consumer, consumerName: consumer, owner, ownerName: owner, mg, cents, created: now - age * day, print,
+  });
+  const usage = [
+    { ...row('job-1', 4, 'ana', 'admin', 52400, 497, 1, { title: 'Star', file: 'star.gcode', printer: 'Kobra X', own: false, listed: true }), request: 'req-1', version: 2 },
+    row('job-2', 3, 'ana', 'ana', 36750, 404, 10, { own: false, listed: false }),
+    row('job-3', 10, 'carla', 'admin', 4000, 1200, 40),
+  ];
+  const rolls = [{ id: 4, filament: { id: 1, name: 'Océano', material: 'PLA' } }, { id: 3, archived: true, filament: { id: 2, name: 'Red', material: 'PETG' } }];
+  const rows = describeCharges(usage, rolls);
+  const jobs = (view) => findCharges(rows, { ...everyCharge, ...view }, now).map((r) => r.job);
+  assert.deepEqual(jobs({}), ['job-1', 'job-2', 'job-3']);
+  assert.deepEqual(jobs({ sort: 'cost' }), ['job-3', 'job-1', 'job-2']);
+  assert.deepEqual(jobs({ sort: 'charge', desc: false }), ['job-2', 'job-1', 'job-3']); // own filament costs nothing
+  assert.deepEqual(jobs({ query: 'oceano star' }), ['job-1']);
+  assert.deepEqual(jobs({ consumer: 'ana', owner: 'admin' }), ['job-1']);
+  assert.deepEqual(jobs({ spool: '3' }), ['job-2']);
+  assert.deepEqual(jobs({ period: '30' }), ['job-1', 'job-2']);
+  const html = signedIn('admin', () => renderSpoolUsage({ usage, rolls, listed: (id) => id === 4 }));
+  assert.match(html, /href="#spools\/filaments\/4">PLA · Océano<.*Spool #4.*href="#jobs\/print\/job-1">Star<.*Kobra X.*href="#request\/req-1">Request v2</);
+  assert.match(html, /PETG · Red.*Print removed from the log/);
+  assert.match(html, /Someone else’s print/);
+  assert.doesNotMatch(html, /filaments\/3|print\/job-[23]|>job-/);
+  assert.match(html, /aria-sort="descending"/);
+  assert.doesNotMatch(html, /<select/);
+  assert.match(html, />Consumer<\/button><span aria-hidden="true">\/<.*>Reserve owner<\/button><\/span><\/th>.*>Material cost<\/button><span aria-hidden="true">\/<.*>Original charge<\/button><\/span><\/th>/);
+  assert.match(html, /role="combobox"[^>]*aria-label="Consumer"[^>]*>.*?All consumers.*role="option" aria-selected="true".*?All consumers/);
+  assert.match(html, /<tfoot.*93\.15 g/);
+});
+
+test('typing in a list goes to the next option that starts with it', () => {
+  const { typeAhead } = componentModule.exports;
+  const options = ['Todos', 'Ágata', 'admin', 'ana.souza'].map((text) => ({ id: text, text }));
+  assert.equal(typeAhead(options, 'a', 1), 1);
+  assert.equal(typeAhead(options, 'a', 4), 1); // around the end
+  assert.equal(typeAhead(options, 'AN', 1), 3);
+  assert.equal(typeAhead(options, 'z', 0), -1);
+});
+
+test('consumption adds up by person or spool, apart from what was not charged', () => {
+  const { describeCharges, groupCharges, renderSpoolUsage } = componentModule.exports;
+  const row = (job, spool, consumer, owner, mg, cents, more) => ({
+    job, spool, consumer, consumerName: consumer, owner, ownerName: owner, mg, cents, created: 1, partner: true, print: { title: job, own: consumer === 'ana', listed: true }, ...more,
+  });
+  const free = { free: true, partner: false };
+  const usage = [
+    row('one', 3, 'ana', 'admin', 30000, 300), row('one', 3, 'ana', 'ana', 10000, 100), row('two', 4, 'ana', 'admin', 5000, 0, { free: true }),
+    row('three', 3, 'diego', 'admin', 20000, 0, free), row('three', 3, 'diego', 'ana', 20000, 0, free),
+  ];
+  const brief = (by) => groupCharges(describeCharges(usage, []), by).map((g) => [g.key, g.prints, g.mg, g.own, g.cents, g.charge, g.free, g.allFree]);
+  assert.deepEqual(brief('consumer'), [['ana', 2, 45000, 10000, 400, 300, 1, false], ['diego', 1, 40000, 0, 0, 0, 1, true]]);
+  assert.deepEqual(brief('spool'), [['3', 2, 80000, 10000, 400, 300, 1, false], ['4', 1, 5000, 0, 0, 0, 1, true]]);
+  const all = signedIn('admin', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
+  const summary = all.slice(all.indexOf('summary-table'), all.indexOf('charges-table'));
+  assert.match(summary, /aria-expanded="false" aria-label="Spools used by ana\. Own filament: 10 g · Other people’s filament: 35 g".*1 not charged.*#statement\/general\/ana">View statement<.*diego.*No charge.*Total.*>3<.*85 g/);
+  assert.doesNotMatch(summary, /general\/diego/); // not a partner, so there's no statement
+  const own = signedIn('member', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
+  const mine = own.slice(own.indexOf('summary-table'), own.indexOf('charges-table'));
+  assert.match(mine, /ana.*#statement\/detail/);
+  assert.doesNotMatch(mine, /diego/); // only part of what others used is known
+});

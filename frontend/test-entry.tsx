@@ -520,3 +520,8 @@ export function renderClosing(data: Closing) {
 export function renderFinalCosts(list: FinalCost[]) {
   return renderToStaticMarkup(<FinalCosts list={list} />);
 }
+import { SpoolUsage } from './spools/SpoolUsage';
+export { describeCharges, everyCharge, findCharges, groupCharges } from './spools/charges';
+export const renderSpoolUsage = (props: Parameters<typeof SpoolUsage>[0]) =>
+  renderToStaticMarkup(<SpoolUsage {...props} />);
+export { typeAhead } from './components/Select';

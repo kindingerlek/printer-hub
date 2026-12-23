@@ -1,6 +1,7 @@
 import { Person } from '../components/Avatar';
 import { FilamentInventory } from './FilamentInventory';
 import { PendingUsage } from './PendingUsage';
+import { SpoolUsage } from './SpoolUsage';
 import { SpoolDetails, SpoolStock, SpoolSummary } from './SpoolDetails';
 import { ExpenseDialog } from '../finance/ExpenseDialog';
 import { ExpenseHistory } from '../finance/ExpenseHistory';
@@ -36,6 +37,10 @@ export type Report = {
     created: number;
     request?: string;
     version?: number;
+    // Missing on someone else's print; without a title once it's gone from the log.
+    print?: { title?: string; file?: string; printer?: string; own: boolean; listed: boolean };
+    free?: boolean; // closed without charging anyone
+    partner?: boolean; // whether the consumer has a statement
   })[];
   pending: {
     job: string;
@@ -69,6 +74,11 @@ export type Report = {
 
 type Section = 'filaments' | 'usage' | 'expenses';
 const sectionFromHash = () => (typeof location === 'undefined' ? '' : location.hash.slice(1).split('/')[1]) || '';
+// #spools/filaments/4 opens that spool.
+const spoolFromHash = () => {
+  const id = typeof location === 'undefined' ? undefined : /^#spools\/filaments\/(\d+)$/.exec(location.hash)?.[1];
+  return id && 'spool-' + id;
+};
 
 export function SpoolsPage() {
   const admin = may('costs:assets'),
@@ -76,12 +86,16 @@ export function SpoolsPage() {
     canExpense = may('costs:expenses');
   const [section, setSection] = useState(sectionFromHash);
   useEffect(() => {
-    const route = () => setSection(sectionFromHash());
+    const route = () => {
+      setSection(sectionFromHash());
+      const linked = spoolFromHash();
+      if (linked) setExpanded(linked);
+    };
     window.addEventListener('hashchange', route);
     return () => window.removeEventListener('hashchange', route);
   }, []);
   const newSpool = useRef<number | undefined>(undefined);
-  const [expanded, setExpanded] = useState<string>();
+  const [expanded, setExpanded] = useState(spoolFromHash);
   function disclosure(row: string) {
     return {
       'aria-expanded': expanded === row,
@@ -112,6 +126,7 @@ export function SpoolsPage() {
   }, [admin]);
   const [dialog, setDialog] = useState<{ preset?: InventorySpool['filament'] }>();
   const [inventory, setInventory] = useState<InventorySpool[]>([]);
+  const [rolls, setRolls] = useState<InventorySpool[]>([]);
   const [inventoryLoaded, setInventoryLoaded] = useState(false);
   const [inventoryError, setInventoryError] = useState('');
   useEffect(() => {
@@ -122,6 +137,7 @@ export function SpoolsPage() {
       api<{ configured: boolean; spools: InventorySpool[] }>(stock ? '/api/spoolman' : '/api/spool-accounts/spools')
         .then((result) => {
           if (!active || current !== version) return;
+          setRolls(result.spools);
           setInventory(result.spools.filter((s) => !s.archived));
           setInventoryLoaded(result.configured);
           setInventoryError(result.configured ? '' : i18n.t('Spoolman is not configured'));
@@ -236,7 +252,7 @@ export function SpoolsPage() {
           registered={(id) => {
             if (id) {
               newSpool.current = id;
-              setExpanded('inventory-' + id);
+              setExpanded('spool-' + id);
               if (tab !== 'filaments') location.hash = '#spools/filaments';
             }
             setDialog(undefined);
@@ -268,11 +284,11 @@ export function SpoolsPage() {
             add={buyers.length ? (preset) => setDialog({ preset }) : undefined}
           >
             {(s) => {
-              const row = 'inventory-' + s.id;
+              const row = 'spool-' + s.id;
 
               return (
                 <div key={row}>
-                  <div className="finance-debt-row inventory-row">
+                  <div className="finance-debt-row inventory-row" data-link={`#spools/filaments/${s.id}`}>
                     <button
                       type="button"
                       className="inventory-details"
@@ -303,10 +319,10 @@ export function SpoolsPage() {
             <Panel.Title>{i18n.t('Other spools with reserves')}</Panel.Title>
           </Panel.Header>
           {others.map((id) => {
-            const row = 'reserve-' + id;
+            const row = 'spool-' + id;
             return (
               <div key={id}>
-                <div className="finance-debt-row inventory-row">
+                <div className="finance-debt-row inventory-row" data-link={`#spools/filaments/${id}`}>
                   <button type="button" className="inventory-details" {...disclosure(row)}>
                     <strong>{i18n.t('Spool number', { id })}</strong>
                   </button>
@@ -338,72 +354,12 @@ export function SpoolsPage() {
           ))}
         </Panel>
       )}
-      {tab === 'usage' && !!report?.totals.length && (
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>{i18n.t('Consumption and material cost')}</Panel.Title>
-          </Panel.Header>
-          {report.totals.map((r) => (
-            <div key={r.spool + ':' + r.consumer} className="finance-debt-row">
-              <span>
-                #{r.spool} · <Person name={r.consumerName} id={r.consumer} />
-              </span>
-              <strong>
-                {r.mg / 1000} g · {money(r.cents)}
-              </strong>
-            </div>
-          ))}
-        </Panel>
-      )}
       {tab === 'usage' && !!report?.usage.length && (
-        <Panel>
-          <Panel.Header>
-            <Panel.Title>{i18n.t('Original charges by owner')}</Panel.Title>
-          </Panel.Header>
-          <div className="table-wrap">
-            <table className="table finance-table">
-              <thead>
-                <tr>
-                  {[
-                    i18n.t('Date'),
-                    i18n.t('Spool / job'),
-                    i18n.t('Consumer'),
-                    i18n.t('Reserve owner'),
-                    'g',
-                    i18n.t('Material cost'),
-                    i18n.t('Original charge'),
-                  ].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {report.usage.map((r) => (
-                  <tr key={JSON.stringify([r.job, r.spool, r.owner])}>
-                    <td data-label={i18n.t('Date')}>{new Date(r.created).toLocaleString(i18n.language)}</td>
-                    <td data-label={i18n.t('Spool / job')}>
-                      #{r.spool} · {r.job}
-                      {r.request && (
-                        <small className="finance-entry-id">
-                          {r.request} · v{r.version}
-                        </small>
-                      )}
-                    </td>
-                    <td data-label={i18n.t('Consumer')}>
-                      <Person name={r.consumerName} id={r.consumer} />
-                    </td>
-                    <td data-label={i18n.t('Reserve owner')}>
-                      <Person name={r.ownerName} id={r.owner} />
-                    </td>
-                    <td data-label="g">{r.mg / 1000}</td>
-                    <td data-label={i18n.t('Material cost')}>{money(r.cents)}</td>
-                    <td data-label={i18n.t('Original charge')}>{money(r.owner === r.consumer ? 0 : r.cents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+        <SpoolUsage
+          usage={report.usage}
+          rolls={rolls}
+          listed={(id) => inventory.some((s) => s.id === id) || others.includes(id)}
+        />
       )}
       {tab === 'expenses' && <ExpenseHistory revision={revision} spools />}
     </>

@@ -1060,6 +1060,24 @@ function printSummary({ job: id, request }) {
   };
 }
 
+// Names the prints behind the charges someone sees. Whoever only lent the
+// filament isn't told what others printed with it.
+function nameCharges(usage, user, all) {
+  const byId = new Map(jobs.jobs.map((j) => [j.id, j]));
+  const listed = new Set(jobsFor(user).map((j) => j.id));
+  const titles = new Map();
+  const free = new Set(expenses.db.prepare('SELECT job_id FROM attempt_closings WHERE charged = 0').all().map((c) => c.job_id));
+  for (const r of usage) {
+    const own = r.consumer === user.id;
+    if (!r.cents && free.has(r.job)) r.free = true;
+    if (!all && !own) continue;
+    r.partner = isPartner(r.consumer);
+    if (r.request && !titles.has(r.request)) titles.set(r.request, printRequests.get(r.request)?.title);
+    const job = byId.get(r.job);
+    r.print = { title: titles.get(r.request) || job?.item, file: job?.file, printer: job?.printerName, own, listed: listed.has(r.job) };
+  }
+}
+
 // The requests that asked for what a print made.
 function requestsLike(id) {
   const job = jobs.jobs.find((j) => j.id === id);
@@ -2190,7 +2208,7 @@ async function handle(req, res) {
     if (!spoolman.url) return json(res, 200, { configured: false, spools: [] });
     const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
     try {
-      const spools = (await spoolman.list()).filter((s) => !s.archived && seen.has(s.id)).map(spoolOutline);
+      const spools = (await spoolman.list()).filter((s) => seen.has(s.id)).map(spoolOutline);
       return json(res, 200, { configured: true, spools });
     } catch {
       return json(res, 503, { error: 'Spoolman is unavailable' });
@@ -2199,6 +2217,7 @@ async function handle(req, res) {
   if (parts[1] === 'spool-accounts' && parts.length === 2) {
     if (req.method === 'GET') {
       const result = expenses.spools.report(costViewer, memberName);
+      nameCharges(result.usage, user, allCosts);
       // Pending usage and request titles are only for the person assigning them.
       if (can(user, 'costs:assets')) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));

@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { useMenuPlacement } from './useMenuPlacement';
 
 export type PickerOption = { id: string; text: string; group?: string; content: ReactNode };
 
@@ -49,25 +50,7 @@ export function SearchPicker({
   const matches = open ? search(options, query, (option) => option.text) : [];
   const current = Math.min(active, matches.length - 1);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      if (!button.current || !menu.current) return;
-      const at = button.current.getBoundingClientRect(),
-        size = menu.current.getBoundingClientRect();
-      const below = at.bottom + 4 + size.height <= innerHeight || at.top < innerHeight - at.bottom;
-      menu.current.style.top = `${Math.max(8, below ? at.bottom + 4 : at.top - 4 - size.height)}px`;
-      menu.current.style.left = `${Math.max(8, Math.min(at.left, innerWidth - size.width - 8))}px`;
-    };
-    place();
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-    };
-  }, [open, matches.length]);
-
+  useMenuPlacement(button, menu, open, matches.length);
   useEffect(() => {
     if (open) menu.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [open, current]);

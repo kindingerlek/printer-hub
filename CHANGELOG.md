@@ -23,6 +23,12 @@ the app's top bar.
   see everyone's requests.
 - **Filter requests by status.** **Request review** and **My requests** have a
   button for each status, with how many there are, and show ten requests per page.
+- **Find a filament charge.** **Original charges by owner** names the spool and
+  the print and links to both, and to the request. Sort by any column, search,
+  filter by spool, consumer, owner or period, and see the total of what's shown.
+- **Consumption by person or spool.** Adds up prints, weight, cost and charges
+  under the same filters, shows whose filament it was and which prints weren't
+  charged. Pick a row to filter the charges, or open the statement.
 - **Follow a print from the start.** Confirming a print opens the control page of
   the printer it was sent to.
 - **Request timeline.** Reviews, queue changes, starts and prints of a request, in
