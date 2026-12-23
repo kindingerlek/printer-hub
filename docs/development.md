@@ -32,14 +32,42 @@ for each printer:
 ### Fill the Docker demo with sample data
 
 ```bash
-scripts/demo-seed/reset.sh --yes
+npm ci
+scripts/demo-seed/reset.sh --yes --project printer-hub
 ```
 
-This **deletes everything** in the demo of `compose.demo.yaml`, including its
-Spoolman, and fills it with seven weeks of fictional use: people, filament,
-files, requests, prints, timelapses, maintenance and shared costs. It takes a few
-minutes. All accounts get the password in `DEMO_PASSWORD`, or a random
-6-digit PIN shown at the end. Worktrees that share this Spoolman lose its data too.
+This **deletes everything** in that demo, including its Spoolman, and tells the
+same story in it again. `--project` is the demo's name in `docker compose ls`.
+Worktrees that share its Spoolman lose that data too. For a separate demo, use a
+new name and free ports:
+
+```bash
+HUB_DEMO_PORT=3004 SPOOLMAN_DEMO_PORT=7913 scripts/demo-seed/reset.sh --yes --project my-demo
+```
+
+Every run gives the same people, events, values and times of day; only the dates
+move, so that the story ends the day before it runs. [What happens in the
+demo](demo-story.md) lists each event in order.
+
+#### Demo accounts
+
+| Username | Name | Role | Shares costs | Password |
+| --- | --- | --- | --- | --- |
+| `admin` | Workshop Admin | Admin | Yes | `123456` |
+| `alice.carter` | Alice Carter | Operator | Yes | `123456` |
+| `ben.walker` | Ben Walker | Operator | Yes | `123456` |
+| `chloe.morgan` | Chloe Morgan | Member | Yes | `123456` |
+| `daniel.reed` | Daniel Reed | Member, Kobra X only | No | `123456` |
+| `emma.stone` | Emma Stone | Viewer | No | `123456` |
+
+These passwords are public, so keep the demo on your own machine or network.
+
+The story is `scripts/demo-seed/story.spec.js`. Playwright runs it through the
+hub's API, without a browser, and writes `demo-story.md` from it. The seed prints
+a fingerprint of the data: two runs on the same day must give the same one. Across
+days it can differ, as monthly installments fall 28 to 31 days apart.
+Only one thing is written straight to a database, as no API can: when Spoolman
+registered each roll.
 
 ## How it works
 
