@@ -66,7 +66,11 @@ export function Ledger({
   revision: number;
   balance?: number | null;
 }) {
-  const [selected, setSelected] = useState<string[]>([]);
+  // #statement/general/ID opens the statement of one partner.
+  const [selected, setSelected] = useState<string[]>(() => {
+    const id = general && typeof location !== 'undefined' && location.hash.split('/')[2];
+    return id ? [decodeURIComponent(id)] : [];
+  });
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState('createdAt');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');

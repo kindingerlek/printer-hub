@@ -14,7 +14,8 @@ import { StatementPage } from './finance/StatementPage';
 import { SpoolDialog, type InventorySpool } from './spools/SpoolDialog';
 import { FilamentDetails } from './spools/FilamentDetails';
 import { FilamentInventory } from './spools/FilamentInventory';
-import { SpoolDetails } from './spools/SpoolDetails';
+import { SpoolDetails, SpoolStock } from './spools/SpoolDetails';
+import { SpoolsPage } from './spools/SpoolsPage';
 import { ExpenseDialog, parseAmount } from './finance/ExpenseDialog';
 export { parseAmount };
 import { Panel } from './components/Panel';
@@ -388,6 +389,14 @@ export function renderSlotProblem(material: string | null, ready: boolean, repor
   );
 }
 
+import { PendingUsage } from './spools/PendingUsage';
+export { search } from './components/SearchPicker';
+export const renderPendingUsage = (props: Omit<Parameters<typeof PendingUsage>[0], 'busy' | 'confirm'>) =>
+  renderToStaticMarkup(<PendingUsage {...props} busy={false} confirm={() => {}} />);
+export { reserveShares } from './spools/SpoolReserves';
+export const renderSpoolStock = (spool: InventorySpool) => renderToStaticMarkup(<SpoolStock spool={spool} />);
+export const renderSpoolsPage = () => renderToStaticMarkup(<SpoolsPage />);
+
 export function renderStatementControls(users: User[]) {
   return {
     settings: renderToStaticMarkup(<SettingsTabs current="settings" />),
@@ -517,3 +526,8 @@ export function renderFinalCosts(list: FinalCost[]) {
   return renderToStaticMarkup(<FinalCosts list={list} />);
 }
 export { suggestUsername } from './account/suggestUsername';
+import { SpoolUsage } from './spools/SpoolUsage';
+export { describeCharges, everyCharge, findCharges, groupCharges } from './spools/charges';
+export const renderSpoolUsage = (props: Parameters<typeof SpoolUsage>[0]) =>
+  renderToStaticMarkup(<SpoolUsage {...props} />);
+export { typeAhead } from './components/Select';

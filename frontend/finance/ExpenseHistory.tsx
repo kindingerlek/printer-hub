@@ -27,7 +27,7 @@ export type RecordItem = {
   applied: Share[];
 };
 export function ExpenseHistory({ revision, spools = false }: { revision: number; spools?: boolean }) {
-  const [items, setItems] = useState<RecordItem[]>([]);
+  const [items, setItems] = useState<RecordItem[]>();
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
@@ -46,7 +46,8 @@ export function ExpenseHistory({ revision, spools = false }: { revision: number;
     };
   }, [revision, spools]);
   if (error) return <p role="alert">{error}</p>;
-  if (!items.length) return null;
+  if (!items) return <p role="status">{i18n.t('Loading…')}</p>;
+  if (!items.length) return <p className="finance-caption">{i18n.t('No spool expenses recorded yet.')}</p>;
   return (
     <Panel>
       <Panel.Title>{i18n.t('Shared expense history')}</Panel.Title>

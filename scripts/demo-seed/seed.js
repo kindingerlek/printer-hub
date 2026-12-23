@@ -298,9 +298,17 @@ const pay = (from, to, cents, text) => post('admin', '/api/financial-entries', {
   await go(6, 12); await done(pBelt, { notes: 'Impressora ocupada, verificação adiada.' }, 'skip');
   await go(5, 12);
   x = await flow('ana.souza', 'bruno.lima', { title: 'Lembrancinhas de Natal (x4)', file: 'lembrancinhas_x4.gcode', shape: 'star', grams: 52.4, min: 180 }, 'ad5m', [0]); await close(x.job);
+  // Two people ask for the same file; it's printed once below, without saying for whom.
+  const coaster = { file: 'porta_copos.gcode', shape: 'hex', grams: 26.4, min: 90 };
+  await go(4, 12);
+  for (const [who, title] of [['carla.mendes', 'Porta-copos para a sala'], ['bruno.lima', 'Porta-copos da oficina']])
+    await approve('admin', await request(who, { ...coaster, title }), { id: 'ad5m', enqueue: false });
   await go(3, 12);
   x = await flow('carla.mendes', 'admin', { title: 'Estrela para árvore de Natal', file: 'estrela_natal.gcode', shape: 'star', grams: 34.9, min: 120 }, 'kobrax', [0]); // left to close
   await go(2, 12); await libraryPrint('ana.souza', lib.vaso, 'ad5m'); // left without an owner
+  await go(2, 17);
+  await file('coaster', 'ana.souza', coaster.file, coaster, 'Decoração', ['pla']);
+  await libraryPrint('ana.souza', lib.coaster, 'ad5m'); // could be for either request
   // ---- Open requests -------------------------------------------------------------------
   await go(1, 12);
   const q = [];

@@ -20,6 +20,7 @@ const { Spoolman, describePurchase } = require('./lib/spoolman');
 const { SpoolmanSync } = require('./lib/spoolman-sync');
 const { AuthStore, allowed } = require('./lib/auth');
 const { ExpenseStore } = require('./lib/expenses');
+const { spoolOutline } = require('./lib/spool-accounts');
 const { PrintRequests } = require('./lib/print-requests');
 const { RequestCosts } = require('./lib/request-costs');
 const { Attempts } = require('./lib/attempts');
@@ -1038,6 +1039,52 @@ function sameOrigin(req) {
   } catch {
     return false;
   }
+}
+
+// What was printed, for whoever says who a usage was for.
+function printSummary({ job: id, request }) {
+  const job = jobs.jobs.find((j) => j.id === id);
+  if (!job) return null;
+  const file = job.libraryFile || library.findByName(job.file);
+  const asked = request && printRequests.get(request);
+  return {
+    item: job.item,
+    file: job.file,
+    printer: job.printerName,
+    startedAt: job.startedAt,
+    endedAt: job.endedAt,
+    seconds: job.printSeconds,
+    outcome: job.outcome,
+    library: file && { id: file.id, version: file.version || 1 },
+    request: asked && { id: asked.id, title: asked.title, version: asked.version, fileName: asked.fileName },
+  };
+}
+
+// Names the prints behind the charges someone sees. Whoever only lent the
+// filament isn't told what others printed with it.
+function nameCharges(usage, user, all) {
+  const byId = new Map(jobs.jobs.map((j) => [j.id, j]));
+  const listed = new Set(jobsFor(user).map((j) => j.id));
+  const titles = new Map();
+  const free = new Set(expenses.db.prepare('SELECT job_id FROM attempt_closings WHERE charged = 0').all().map((c) => c.job_id));
+  for (const r of usage) {
+    const own = r.consumer === user.id;
+    if (!r.cents && free.has(r.job)) r.free = true;
+    if (!all && !own) continue;
+    r.partner = isPartner(r.consumer);
+    if (r.request && !titles.has(r.request)) titles.set(r.request, printRequests.get(r.request)?.title);
+    const job = byId.get(r.job);
+    r.print = { title: titles.get(r.request) || job?.item, file: job?.file, printer: job?.printerName, own, listed: listed.has(r.job) };
+  }
+}
+
+// The requests that asked for what a print made.
+function requestsLike(id) {
+  const job = jobs.jobs.find((j) => j.id === id);
+  if (!job) return [];
+  const printed = library.items.find((i) => i.id === job.libraryFile?.id) || library.findByName(job.file);
+  const model = printed?.modelId && library.items.find((i) => i.id === printed.modelId);
+  return attempts.matching(id, [{ name: job.file }, printed, model].filter(Boolean));
 }
 
 // /api/auth/* and /api/users/*. Returns true when it handled the request.
@@ -2162,17 +2209,27 @@ async function handle(req, res) {
       }
     }
   }
+  // The rolls behind what someone may see of the costs, without the rest of the inventory.
+  if (parts[1] === 'spool-accounts' && parts[2] === 'spools' && parts.length === 3 && req.method === 'GET') {
+    if (!spoolman.url) return json(res, 200, { configured: false, spools: [] });
+    const seen = expenses.spools.spoolIds(can(user, 'costs:expenses') ? null : costViewer);
+    try {
+      const spools = (await spoolman.list()).filter((s) => seen.has(s.id)).map(spoolOutline);
+      return json(res, 200, { configured: true, spools });
+    } catch {
+      return json(res, 503, { error: 'Spoolman is unavailable' });
+    }
+  }
   if (parts[1] === 'spool-accounts' && parts.length === 2) {
     if (req.method === 'GET') {
       const result = expenses.spools.report(costViewer, memberName);
-      if (!allCosts && can(user, 'costs:expenses'))
-        result.spoolIds = expenses.db
-          .prepare('SELECT DISTINCT spool FROM spool_reserves ORDER BY spool')
-          .all()
-          .map((r) => r.spool);
+      nameCharges(result.usage, user, allCosts);
       // Pending usage and request titles are only for the person assigning them.
       if (can(user, 'costs:assets')) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));
+        for (const p of result.pending) p.print = printSummary(p);
+        for (const p of result.pending) if (!p.consumer) p.matches = requestsLike(p.job);
+        result.requests = result.requests.filter((r) => result.pending.some((p) => p.matches?.includes(r.id)));
         result.expenses = expenses.db
           .prepare(
             `SELECT CAST(c.asset AS INTEGER) spool, s.user_id member, SUM(s.cents) cents

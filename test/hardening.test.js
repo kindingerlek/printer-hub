@@ -441,7 +441,16 @@ test('print requests keep files private and decisions bind to the submitted vers
 });
 
 test('spool accounts restrict registration and expose only the member’s own reserves', async () => {
-  const hub = await startHub();
+  const roll = (id, archived = false) => ({
+    id, archived, price: 99, location: 'Shelf', comment: 'private note', initial_weight: 1000, remaining_weight: 900,
+    filament: { id: 3, name: 'Ocean', material: 'PLA', vendor: { id: 1, name: 'Example', comment: 'private note' } },
+  });
+  const inventory = require('node:http').createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(req.url.startsWith('/api/v1/spool') ? [roll(1), roll(2), roll(3, true)] : []));
+  });
+  await new Promise((resolve) => inventory.listen(0, '127.0.0.1', resolve));
+  const hub = await startHub({ env: { SPOOLMAN_URL: `http://127.0.0.1:${inventory.address().port}` } });
   try {
     const users = [];
     for (const username of ['owner-a', 'owner-b']) {
@@ -481,16 +490,53 @@ test('spool accounts restrict registration and expose only the member’s own re
       },
     });
     assert.equal(expense.status, 201);
+    await hub.call('/api/jobs', { cookie: hub.admin, body: { file: 'vase.gcode', printerId: 'sim' } });
+    const other = (await hub.call('/api/auth/login', { body: { username: users[1].username, password: 'member-password' } })).cookie;
+    const ask = async (title, fileName, cookie) => {
+      const fileBase64 = Buffer.from('G1 X1 ; ' + title).toString('base64');
+      const { data: item } = await hub.call('/api/print-requests', { cookie, body: { title, notes: '', fileName, fileBase64 } });
+      await hub.call(`/api/print-requests/${item.id}/decision`, { cookie: hub.admin, body: { decision: 'approved', reason: '', version: 1, enqueue: false, cost: { pending: true } } });
+      return item.id;
+    };
+    const asked = await ask('A vase', 'vase.gcode', cookie);
+    const askedToo = await ask('The same vase', 'vase.gcode', other);
+    await ask('Something else', 'box.gcode', cookie);
+    const [job] = (await hub.call('/api/jobs', { cookie: hub.admin })).data.filter((j) => j.file === 'vase.gcode');
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(hub.dir, 'data', 'kobra-x.sqlite'));
+    db.prepare("INSERT INTO spool_debits VALUES (?,1,12,'applied','op',1,'confirmed',1,'demo')").run(job.id);
+    db.close();
     const overview = (await hub.call(url, { cookie: hub.admin })).data;
+    assert.equal(overview.pending.length, 1);
+    assert.equal(overview.pending[0].print.file, 'vase.gcode');
+    assert.equal(overview.pending[0].print.printer, 'Sim');
+    assert.deepEqual(overview.pending[0].matches.toSorted(), [asked, askedToo].toSorted()); // two people asked for it
+    assert.deepEqual(overview.requests.map((r) => r.title).toSorted(), ['A vase', 'The same vase']); // only what matches a pending print
+    assert.equal(overview.pending[0].print.startedAt, job.startedAt);
     assert.equal(overview.reserves.length, 2);
     assert.equal(overview.expenses.length, 2);
     assert.ok(overview.expenses.every((e) => e.spool === 1 && e.cents === 750));
     const report = (await hub.call(url, { cookie })).data;
     assert.equal(report.reserves.length, 1);
     assert.equal(report.reserves[0].ownerName, 'owner-a');
+    assert.deepEqual(report.pending, []);
     assert.equal(report.reserves[0].remaining, 500000);
     assert.equal(JSON.stringify(report).includes(users[1].id), false);
+    const rolls = await hub.call(url + '/spools', { cookie });
+    assert.equal(rolls.status, 200);
+    assert.deepEqual(rolls.data.spools.map((r) => r.id), [1]);
+    assert.doesNotMatch(JSON.stringify(rolls.data), /private note|Shelf|price/);
+    assert.equal((await hub.call(url + '/spools')).status, 401);
+    const closed = await hub.call(url, { cookie: hub.admin, body: { action: 'close', job: job.id, spool: 1, request: askedToo, version: 1 } });
+    assert.equal(closed.status, 200);
+    const charge = async (cookie) => (await hub.call(url, { cookie })).data.usage[0];
+    assert.equal((await charge(hub.admin)).print.title, 'The same vase');
+    assert.equal((await charge(hub.admin)).print.listed, true);
+    assert.equal((await charge(other)).print.own, true);
+    const lent = await hub.call(url, { cookie });
+    assert.doesNotMatch(JSON.stringify(lent.data.usage), /vase|print/); // someone else's print
   } finally {
+    inventory.close();
     hub.stop();
   }
 });
