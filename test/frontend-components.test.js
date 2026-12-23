@@ -1469,7 +1469,7 @@ test('consumption adds up by person or spool, apart from what was not charged', 
   assert.deepEqual(brief('spool'), [['3', 2, 80000, 10000, 400, 300, 1, false], ['4', 1, 5000, 0, 0, 0, 1, true]]);
   const all = signedIn('admin', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
   const summary = all.slice(all.indexOf('summary-table'), all.indexOf('charges-table'));
-  assert.match(summary, /aria-expanded="false" aria-label="Spools used by ana\. Own filament: 10 g · Other people’s filament: 35 g".*1 not charged.*#statement\/general\/ana">View statement<.*diego.*No charge.*Total.*>3<.*85 g/);
+  assert.match(summary, /aria-expanded="false" aria-label="Spools used by ana\. 10 g came from people’s own filament and 35 g from filament other people paid for\.".*1 not charged.*#statement\/general\/ana">View statement<.*diego.*No charge.*Total.*>3<.*85 g/);
   assert.doesNotMatch(summary, /general\/diego/); // not a partner, so there's no statement
   const own = signedIn('member', () => renderSpoolUsage({ usage, rolls: [], listed: () => true }));
   const mine = own.slice(own.indexOf('summary-table'), own.indexOf('charges-table'));

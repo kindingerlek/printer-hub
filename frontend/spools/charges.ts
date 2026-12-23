@@ -137,4 +137,16 @@ export function groupCharges(rows: Charge[], by: Grouping): Group[] {
   }).sort((a, b) => b.mg - a.mg);
 }
 
+// What the amounts of a row add up.
+export type Sum = 'person' | 'spool' | 'both' | 'list';
+const sums: Record<Sum, string> = {
+  person: 'this person’s prints',
+  spool: 'the prints made with this spool',
+  both: 'this person’s prints with this spool',
+  list: 'every print in the list',
+};
+export const costHint = (sum: Sum) => i18n.t('Spent on filament hint', { prints: i18n.t(sums[sum]) });
+export const chargeHint = (sum: Sum, onlyOwn = false) =>
+  onlyOwn ? i18n.t('Only own filament hint') : i18n.t('Charged for filament hint', { prints: i18n.t(sums[sum]) });
+
 export const grams = (mg: number) => (mg / 1000).toLocaleString(i18n.language) + ' g';

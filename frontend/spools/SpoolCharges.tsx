@@ -9,7 +9,7 @@ import { pageSize } from '../finance/types';
 import i18n from '../i18n';
 import { may } from '../permissions';
 import { Hint, ItemLink, SpoolName, type Spools } from './ChargeParts';
-import { columns, grams, numeric, type Charge, type ChargeView, type Column } from './charges';
+import { chargeHint, columns, costHint, grams, numeric, type Charge, type ChargeView, type Column } from './charges';
 
 // What shares a column, one per line.
 const headings: Column[][] = [['date'], ['spool'], ['print'], ['consumer', 'owner'], ['grams'], ['cost', 'charge']];
@@ -17,7 +17,7 @@ const headings: Column[][] = [['date'], ['spool'], ['print'], ['consumer', 'owne
 function PairLine({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
   return (
     <span data-label={label}>
-      <Hint className="charge-value" text={`${label}: ${hint}`}>
+      <Hint className="charge-value" text={hint}>
         {children}
       </Hint>
     </span>
@@ -121,10 +121,10 @@ export function SpoolCharges({
                     </span>
                   </td>
                   <td role="cell" className="charge-pair">
-                    <PairLine label={label.consumer} hint={i18n.t('Who the print was for')}>
+                    <PairLine label={label.consumer} hint={i18n.t('Consumer hint')}>
                       <Person name={r.consumerName} id={r.consumer} />
                     </PairLine>
-                    <PairLine label={label.owner} hint={i18n.t('Whose filament was used')}>
+                    <PairLine label={label.owner} hint={i18n.t('Reserve owner hint')}>
                       <Person name={r.ownerName} id={r.owner} />
                     </PairLine>
                   </td>
@@ -132,22 +132,15 @@ export function SpoolCharges({
                     {grams(r.mg)}
                   </td>
                   <td role="cell" className="charge-pair num">
-                    <PairLine
-                      label={label.cost}
-                      hint={r.free ? i18n.t('The material was not charged') : i18n.t('Value of the filament used')}
-                    >
+                    <PairLine label={label.cost} hint={i18n.t(r.free ? 'Not charged hint' : 'Print cost hint')}>
                       {r.free ? i18n.t('No charge') : money(r.cents)}
                     </PairLine>
                     <PairLine
                       label={label.charge}
                       hint={
                         r.free
-                          ? i18n.t('The material was not charged')
-                          : i18n.t(
-                              r.owner === r.consumer
-                                ? 'Nothing: the filament was their own'
-                                : 'What the consumer owes the reserve owner'
-                            )
+                          ? i18n.t('Not charged hint')
+                          : i18n.t(r.owner === r.consumer ? 'Own filament hint' : 'Print charge hint')
                       }
                     >
                       {r.free ? i18n.t('No charge') : money(r.charge)}
@@ -167,10 +160,10 @@ export function SpoolCharges({
                   {grams(sum((r) => r.mg))}
                 </td>
                 <td role="cell" className="charge-pair num">
-                  <PairLine label={label.cost} hint={i18n.t('Value of the filament used')}>
+                  <PairLine label={label.cost} hint={costHint('list')}>
                     {money(sum((r) => r.cents))}
                   </PairLine>
-                  <PairLine label={label.charge} hint={i18n.t('What consumers owe reserve owners')}>
+                  <PairLine label={label.charge} hint={chargeHint('list')}>
                     {money(sum((r) => r.charge))}
                   </PairLine>
                 </td>

@@ -8,7 +8,17 @@ import i18n from '../i18n';
 import { may } from '../permissions';
 import { FilamentColor } from './FilamentInventory';
 import { Hint, ItemLink, SpoolName, type Spools } from './ChargeParts';
-import { grams, groupCharges, type Charge, type ChargeView, type Group, type Grouping } from './charges';
+import {
+  chargeHint,
+  costHint,
+  grams,
+  groupCharges,
+  type Sum,
+  type Charge,
+  type ChargeView,
+  type Group,
+  type Grouping,
+} from './charges';
 
 // The name filters the charges below by this person or spool, or stops doing it.
 function FilterButton({
@@ -23,7 +33,7 @@ function FilterButton({
   children: ReactNode;
 }) {
   const { props, tooltip, hide } = useTooltip(
-    i18n.t(on ? 'Stop filtering by {{tag}}' : 'Show only {{name}}', { tag: name, name })
+    i18n.t(on ? 'Show all charges hint' : 'Show only charges hint', { name })
   );
   return (
     <>
@@ -47,13 +57,11 @@ function FilterButton({
 // Whose filament it was. With `toggle`, opens what the row is made of.
 function SourceBar({ group, most, toggle }: { group: Group; most: number; toggle?: Toggle }) {
   const others = group.mg - group.own;
-  const figures = [
-    group.own > 0 && `${i18n.t('Own filament')}: ${grams(group.own)}`,
-    others > 0 && `${i18n.t('Other people’s filament')}: ${grams(others)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const { props, tooltip } = useTooltip(toggle ? `${figures}. ${toggle.hint}` : figures);
+  const figures = i18n.t(!others ? 'Source own hint' : group.own ? 'Source mixed hint' : 'Source others hint', {
+    own: grams(group.own),
+    others: grams(others),
+  });
+  const { props, tooltip } = useTooltip(toggle ? `${figures} ${toggle.hint}` : figures);
   const bar = (
     <span className="summary-bar">
       {group.own > 0 && <span className="summary-own" style={{ width: `${(100 * group.own) / most}%` }} />}
@@ -85,12 +93,12 @@ function SourceBar({ group, most, toggle }: { group: Group; most: number; toggle
 }
 
 type Toggle = { expanded: boolean; label: string; hint: string; run: () => void };
-function Figures({ group, most, toggle }: { group: Group; most: number; toggle?: Toggle }) {
+function Figures({ group, most, sum, toggle }: { group: Group; most: number; sum: Sum; toggle?: Toggle }) {
   const amount = (cents: number, hint: string) =>
     group.allFree ? (
-      <Hint text={i18n.t('The material was not charged')}>{i18n.t('No charge')}</Hint>
+      <Hint text={i18n.t('Not charged hint')}>{i18n.t('No charge')}</Hint>
     ) : (
-      <Hint text={i18n.t(hint)}>{money(cents)}</Hint>
+      <Hint text={hint}>{money(cents)}</Hint>
     );
   return (
     <>
@@ -104,14 +112,14 @@ function Figures({ group, most, toggle }: { group: Group; most: number; toggle?:
         <SourceBar group={group} most={most} toggle={toggle} />
       </td>
       <td role="cell" className="num" data-label={i18n.t('Material cost')}>
-        {amount(group.cents, 'Value of the filament used')}
+        {amount(group.cents, costHint(sum))}
       </td>
       <td role="cell" className="num" data-label={i18n.t('Original charge')}>
         <span>
-          {amount(group.charge, 'What consumers owe reserve owners')}
+          {amount(group.charge, chargeHint(sum, group.own === group.mg))}
           {!group.allFree && group.free > 0 && (
             <small>
-              <Hint text={i18n.t('The material was not charged')}>{i18n.t('Free prints', { count: group.free })}</Hint>
+              <Hint text={i18n.t('Some not charged hint')}>{i18n.t('Free prints', { count: group.free })}</Hint>
             </small>
           )}
         </span>
@@ -216,6 +224,7 @@ export function ConsumptionSummary({
                     <Figures
                       group={group}
                       most={most}
+                      sum={by === 'spool' ? 'spool' : 'person'}
                       toggle={{
                         expanded,
                         label: i18n.t(by === 'spool' ? 'People who used {{name}}' : 'Spools used by {{name}}', {
@@ -250,7 +259,7 @@ export function ConsumptionSummary({
                             <Person name={part.first.consumerName} id={part.key} />
                           )}
                         </td>
-                        <Figures group={part} most={most} />
+                        <Figures group={part} most={most} sum="both" />
                         {by === 'consumer' && <td role="cell" className="summary-blank" />}
                       </tr>
                     ))}
@@ -270,10 +279,10 @@ export function ConsumptionSummary({
                 </td>
                 <td role="cell" className="summary-blank" />
                 <td role="cell" className="num" data-label={i18n.t('Material cost')}>
-                  {money(sum((g) => g.cents))}
+                  <Hint text={costHint('list')}>{money(sum((g) => g.cents))}</Hint>
                 </td>
                 <td role="cell" className="num" data-label={i18n.t('Original charge')}>
-                  {money(sum((g) => g.charge))}
+                  <Hint text={chargeHint('list')}>{money(sum((g) => g.charge))}</Hint>
                 </td>
                 {by === 'consumer' && <td role="cell" className="summary-blank" />}
               </tr>
