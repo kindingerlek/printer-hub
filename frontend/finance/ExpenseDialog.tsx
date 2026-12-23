@@ -7,6 +7,7 @@ import { askConfirm } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import i18n from '../i18n';
 import { money } from './types';
+import { categoryName } from './labels';
 
 type Kind = 'none' | 'printer' | 'spool';
 type Member = { id: string; weight: string };
@@ -55,12 +56,17 @@ function CategoryPicker({
     if (
       item &&
       !(await askConfirm({
-        message: i18n.t('Delete {{name}}? Existing entries will keep this category.', { name: item.name }),
+        message: i18n.t('Delete {{name}}? Existing entries will keep this category.', {
+          name: categoryName(item.name),
+        }),
         action: i18n.t('Delete'),
         danger: true,
       }))
     )
       return;
+    // Typing the name of one that exists picks it, also when it's shown translated.
+    const same = !item && visible.find((c) => categoryName(c.name).toLowerCase() === search.trim().toLowerCase());
+    if (same) return select(same.id);
     setBusy(true);
     setError('');
     try {
@@ -87,7 +93,7 @@ function CategoryPicker({
       }}
     >
       <summary>
-        {i18n.t('Category')} · {selected?.name || i18n.t('Select a category')}
+        {i18n.t('Category')} · {selected ? categoryName(selected.name) : i18n.t('Select a category')}
       </summary>
       <div className="category-menu">
         <input
@@ -102,16 +108,16 @@ function CategoryPicker({
         />
         <div className="category-list">
           {visible
-            .filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()))
+            .filter((c) => categoryName(c.name).toLowerCase().includes(search.trim().toLowerCase()))
             .map((c) => (
               <div key={c.id}>
                 <button type="button" disabled={busy} aria-pressed={value === c.id} onClick={() => select(c.id)}>
-                  {c.name}
+                  {categoryName(c.name)}
                 </button>
                 <button
                   type="button"
                   disabled={busy}
-                  aria-label={i18n.t('Delete {{name}}', { name: c.name })}
+                  aria-label={i18n.t('Delete {{name}}', { name: categoryName(c.name) })}
                   onClick={() => change(c)}
                 >
                   <svg

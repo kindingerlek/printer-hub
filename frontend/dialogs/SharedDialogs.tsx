@@ -757,7 +757,7 @@ export function RollDialog({ request, close }: { request: Roll; close: () => voi
               )}
             </>
           ) : roll?.spoolmanId ? (
-            <p>O saldo desta bobina é gerenciado no Spoolman.</p>
+            <p>{i18n.t('This roll’s balance is managed in Spoolman.')}</p>
           ) : (
             <>
               <label>

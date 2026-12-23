@@ -2,6 +2,7 @@ import { FileDrop } from '../components/FileDrop';
 import { PersonSelect } from '../components/PersonSelect';
 import { useRef, useState } from 'react';
 import i18n from '../i18n';
+import { categoryName } from '../finance/labels';
 import { api } from '../api';
 import { useCurrency } from '../currency';
 import { Button } from '../components/Button';
@@ -189,7 +190,7 @@ export function RecordDialog({
                   >
                     {overview.categories?.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {categoryName(c.name)}
                       </option>
                     ))}
                   </select>

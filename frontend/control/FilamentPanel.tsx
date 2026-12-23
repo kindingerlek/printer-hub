@@ -31,7 +31,7 @@ export function FilamentPanel({
           const roll = spools.find((spool) => spool.printerId === printer.id && spool.slot === slot.index),
             color = roll?.color || slot.color;
           const title = roll?.spoolmanId
-            ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? 'Saldo desatualizado' : 'Atualizado'} · ${roll.spoolmanUpdatedAt ? new Date(roll.spoolmanUpdatedAt).toLocaleString(i18n.language) : '—'}`
+            ? `Spoolman #${roll.spoolmanId} · ${roll.stale ? i18n.t('Balance out of date') : i18n.t('Up to date')} · ${roll.spoolmanUpdatedAt ? new Date(roll.spoolmanUpdatedAt).toLocaleString(i18n.language) : '—'}`
             : roll
               ? i18n.t(
                   '{{remaining}} g of {{capacity}} g left (estimated from {{used}} g printed since {{date}}{{current}})',
@@ -65,7 +65,7 @@ export function FilamentPanel({
               </span>
               <span className="spool-meta">
                 {roll?.spoolmanId
-                  ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? 'Desatualizado' : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}`
+                  ? `Spoolman #${roll.spoolmanId} · ${roll.spoolmanMissing || roll.spoolmanArchived ? i18n.t('Unavailable') : roll.stale ? i18n.t('Out of date') : new Date(roll.spoolmanUpdatedAt!).toLocaleString(i18n.language)}`
                   : slot.single
                     ? roll?.brand || i18n.t('Single extruder')
                     : `Slot ${slot.index + 1}${roll?.brand ? ` · ${roll.brand}` : ''}`}

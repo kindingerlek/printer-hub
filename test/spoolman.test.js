@@ -78,11 +78,11 @@ test('sends spool details including dates and purchaser comment', async () => {
     body = JSON.parse(options.body);
     return { ok: true, json: async () => ({ id: 3 }) };
   });
-  await client.createSpool({ filamentId: 1, initialWeight: 1000, remainingWeight: 800, spoolWeight: 127, lotNumber: 'A1', firstUsed: '2026-12-10', comment: 'Comprador: jo' });
+  await client.createSpool({ filamentId: 1, initialWeight: 1000, remainingWeight: 800, spoolWeight: 127, lotNumber: 'A1', firstUsed: '2026-12-10', comment: 'Bought by: jo' });
   assert.equal(body.spool_weight, 127);
   assert.equal(body.lot_nr, 'A1');
   assert.equal(body.first_used, '2026-12-10T12:00:00.000Z');
-  assert.equal(body.comment, 'Comprador: jo');
+  assert.equal(body.comment, 'Bought by: jo');
 });
 
 test('creates a custom filament and validates details before posting', async () => {

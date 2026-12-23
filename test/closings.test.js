@@ -60,6 +60,9 @@ test('a print is charged once, however often it is closed', async (t) => {
   assert.throws(() => hub.attempts.link(hub.ended, { to: 'user', user: 'bia', reason: 'Other owner', revision: hub.attempts.ofJob('j').revision }, 'op', partner), { status: 409 });
   assert.throws(() => hub.db.exec("UPDATE attempt_closings SET reason = 'x'"), /does not change/);
   const { expenseId } = hub.closings.get('j');
+  const [expense] = hub.store.shared.history(null, (id) => id, [expenseId]);
+  assert.equal(expense.description, `Print: ${expense.printed}`);
+  assert.ok(expense.printed);
   hub.store.record({ requestId: 'reversal-0000000001', userId: 'ana', kind: 'reversal', originalId: `expense:${expenseId}`, description: 'Wrong' }, 'admin', partner);
   assert.equal(hub.store.balance('ana'), 0);
   assert.equal(hub.closings.preview('j').closed.charged, true);

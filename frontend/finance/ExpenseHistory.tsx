@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import i18n from '../i18n';
 import { money } from './types';
+import { expenseText } from './labels';
 import { Panel } from '../components/Panel';
 import { ActivityTable } from './StatementEntries';
 import type { Entry } from './types';
@@ -15,6 +16,7 @@ export type RecordItem = {
   label: string;
   kind: string;
   description: string;
+  printed?: string | null;
   criterion: string;
   reason: string;
   created: number;
@@ -55,7 +57,7 @@ export function ExpenseHistory({ revision, spools = false }: { revision: number;
         entries={items.map((r): Entry => ({
           id: 'expense:' + r.expense,
           kind: r.kind,
-          description: [r.category, r.label, r.description].filter(Boolean).join(' · '),
+          description: expenseText(r),
           cents: r.applied.reduce((sum, share) => sum + share.cents, 0),
           createdAt: r.created,
           detail: r,
@@ -69,7 +71,7 @@ export function ExpenseDetails({ item: r }: { item: RecordItem }) {
   return (
     <div className="finance-receipt">
       <strong>
-        {[r.category, r.label, r.description].filter(Boolean).join(' · ')} · <StatementAmount debtCents={r.total} />
+        {expenseText(r)} · <StatementAmount debtCents={r.total} />
       </strong>
       <p>
         {i18n.t('Paid by')} {r.payer || '—'} · {i18n.t('Recorded by')} {r.actor} ·{' '}

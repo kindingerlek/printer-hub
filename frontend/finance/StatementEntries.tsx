@@ -7,6 +7,7 @@ import { ExpenseDetails } from './ExpenseHistory';
 import i18n from '../i18n';
 import type { Entry } from './types';
 import { pageSize } from './types';
+import { categoryName, expenseText } from './labels';
 import { Button } from '../components/Button';
 
 export function Pagination({
@@ -35,6 +36,10 @@ export function Pagination({
   );
 }
 
+// Expenses come with their parts, so they can be shown in the person's language.
+const entryText = (row: Entry) =>
+  row.detail && !('type' in row.detail) && row.detail.expense ? expenseText(row.detail) : row.description;
+
 function sourceLabel(kind: string) {
   return (
     (
@@ -48,7 +53,7 @@ function sourceLabel(kind: string) {
         payment: i18n.t('Payment'),
         reversal: i18n.t('Reversal'),
       } as Record<string, string>
-    )[kind] || kind
+    )[kind] || categoryName(kind)
   );
 }
 
@@ -234,11 +239,11 @@ export function ActivityTable({
                     <td className="finance-description" role="cell" data-label={i18n.t('Description')}>
                       {row.detail ? (
                         <button type="button" className="finance-toggle" aria-expanded={open}>
-                          {row.description}
+                          {entryText(row)}
                         </button>
                       ) : (
                         <>
-                          {row.description}
+                          {entryText(row)}
                           <small className="finance-entry-id">{row.id}</small>
                         </>
                       )}
@@ -278,7 +283,7 @@ export function EntryDetails({ row }: { row: Entry }) {
       ) : (
         <>
           <strong>
-            {row.description} · <StatementAmount debtCents={row.cents} />
+            {entryText(row)} · <StatementAmount debtCents={row.cents} />
           </strong>
           {d.type === 'payment' && (
             <>
@@ -304,7 +309,7 @@ export function EntryDetails({ row }: { row: Entry }) {
                 {i18n.t('Partner')} · {row.username}
               </p>
               <p>
-                {i18n.t('Original entry')} · {d.description} · <StatementAmount debtCents={d.cents} /> ·{' '}
+                {i18n.t('Original entry')} · {expenseText(d)} · <StatementAmount debtCents={d.cents} /> ·{' '}
                 {timestamp(d.created)}
                 <small className="finance-entry-id">{d.id}</small>
               </p>
