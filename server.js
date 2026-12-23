@@ -165,6 +165,24 @@ function jobFile(job) {
   const item = ref ? library.at(library.get(ref.id), ref.version) : library.findByName(job.file);
   return item && item.kind !== 'model' ? item : null;
 }
+// The STL a job's file was sliced from, for the simulator's camera. Files sliced
+// elsewhere are matched to their owner's model of the same name.
+const MAX_CAMERA_MODEL = 20 * 1024 * 1024;
+function jobModel(job) {
+  try {
+    const print = jobFile(job), whole = print && library.get(print.id);
+    if (!print || whole.plate || whole.copies > 1) return null;
+    const stem = print.name.toLowerCase();
+    const model = whole.modelId
+      ? library.at(library.get(whole.modelId), whole.modelVersion)
+      : library.items.find((i) => i.kind === 'model' && i.ownerId === whole.ownerId && /\.stl$/i.test(i.name) && stem.startsWith(`${i.name.slice(0, -4).toLowerCase()}_`));
+    if (!model || !/\.stl$/i.test(model.name)) return null;
+    const file = library.filePath(model);
+    return fs.statSync(file).size <= MAX_CAMERA_MODEL ? { key: `${model.id}-${model.version}`, item: model.id, file } : null;
+  } catch {
+    return null; // deleted since
+  }
+}
 const layerPreviews = new LayerPreviews(dataDir, {
   libraryFile(job) {
     try {
@@ -649,6 +667,11 @@ jobs.on('opened', (job) => {
     : library.findByName(job.file);
   if (item) job.libraryFile = { id: item.id, version: item.version };
   else if (sent?.requestId) job.libraryFile = null;
+  try {
+    printers.get(job.printerId)?.useModel?.(jobModel(job));
+  } catch (err) {
+    console.error(`Could not read the 3D model of ${job.file}:`, err.message);
+  }
   try {
     filamentAssessment.observe(job, spools.list());
   } catch (err) {
@@ -3052,6 +3075,14 @@ async function handle(req, res) {
         return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers') return json(res, 200, layersOf(printer));
+      // Seeing the camera isn't enough to get someone's model.
+      if (resource === 'model') {
+        const source = printer.modelSource?.(), item = source && library.items.find((i) => i.id === source.item);
+        if (!item || source.key !== url.searchParams.get('key') || !seesItem(user, item) || !fs.existsSync(source.file))
+          return json(res, 404, { error: 'No model' });
+        res.writeHead(200, { 'Content-Type': 'model/stl', 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
+        return void fs.createReadStream(source.file).on('error', () => res.destroy()).pipe(res);
+      }
       if (resource === 'files') return json(res, 200, await printer.listFiles());
       if (resource === 'print-options') {
         const request = url.searchParams.get('request');

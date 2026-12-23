@@ -98,9 +98,10 @@ the app's top bar.
   changes by itself.
 
 ### Fixed
-- The simulator's print timeline and layer pictures show the part being printed,
-  instead of the same vase for every sample file, and its layer agrees with its
-  progress.
+- The simulator's camera, print timeline and layer pictures show the same part at
+  the same layer. The camera shows the 3D model, cut at the height the G-code gives
+  the layer being printed. For files from the library it uses the STL they were
+  sliced from, if there is one.
 - Cameras no longer freeze or disappear until the page is refreshed. The hub and
   the browser notice a stream that ended, broke or went quiet and reconnect by
   themselves, with still pictures in the meantime, and go back to live video

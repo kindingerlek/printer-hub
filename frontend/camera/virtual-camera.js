@@ -2,7 +2,7 @@
 // One WebGL renderer draws every open camera and copies each picture to its own
 // canvas, as browsers allow only a few WebGL contexts per page.
 import * as THREE from 'three';
-import { CAMERAS, LIGHTS, glow, linear, parked, part, pose, printer } from '../../lib/virtual-printer.js';
+import { CAMERAS, LIGHTS, glow, linear, parked, part, pose, printer, stl } from '../../lib/virtual-printer.js';
 
 const FPS = 24;
 const MAX_WIDTH = 1280;
@@ -18,6 +18,7 @@ function start() {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(1);
+    renderer.localClippingEnabled = true;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Pictures drawn before a lost context comes back would be blank.
@@ -55,7 +56,8 @@ function stage(kind) {
     parts[name] = mesh;
   };
   for (const [name, mesh] of Object.entries(printer(kind))) add(name, geometry(mesh));
-  add('part', new THREE.BufferGeometry());
+  const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0));
+  add('part', new THREE.BufferGeometry(), { clippingPlanes: [plane], clipShadows: true });
   add('top', new THREE.BufferGeometry());
   parts.top.castShadow = false;
   const sky = new THREE.HemisphereLight();
@@ -70,7 +72,7 @@ function stage(kind) {
   const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 5, 4000);
   camera.position.set(...from);
   camera.lookAt(...at);
-  const made = { scene, camera, parts, sky, sun, cut: '' };
+  const made = { scene, camera, parts, sky, sun, plane, cut: '' };
   stages.set(kind, made);
   return made;
 }
@@ -83,49 +85,65 @@ function light({ sky, sun }, kind, on) {
   sun.intensity = lamp.sunPower;
 }
 
-function setPart(made, name, layer, color) {
+// The model is whole; the GPU leaves out what isn't printed yet.
+function setPart(made, model, height, color, bed) {
   const { parts } = made;
-  const model = name && layer ? part(name) : null;
-  parts.part.visible = parts.top.visible = !!model;
-  if (!model) return;
-  const shape = geometry(model.mesh);
-  shape.setDrawRange(0, model.ends[layer]);
-  parts.part.geometry = shape;
+  parts.part.visible = parts.top.visible = height > 0;
+  if (!height) return;
+  parts.part.geometry = geometry(model.mesh);
+  made.plane.constant = bed + height + (height < model.height ? 0 : 1);
   const tint = color.map((v) => linear(v / 255));
   parts.part.material.color.setRGB(...tint);
   parts.top.material.color.setRGB(...tint);
-  const cut = `${name} ${layer}`;
-  if (made.cut !== cut) {
+  if (made.model !== model || made.cut !== height) {
     parts.top.geometry.dispose();
-    parts.top.geometry = geometry(model.top(layer));
-    made.cut = cut;
+    parts.top.geometry = geometry(model.cap(height));
+    Object.assign(made, { model, cut: height });
   }
 }
 
 // ---- What each camera shows ---------------------------------------------------------
 
 const PRINTING = new Set(['printing', 'pausing']);
-const fallback = { kind: 'enclosed', part: null, color: [224, 136, 58] };
+const fallback = { kind: 'enclosed', part: null, color: [224, 136, 58], cut: 0 };
 
-// Moves a view along by `dt` seconds: the part grows evenly between the printer's
-// updates, and the head follows the outline of the layer being printed.
+// The library's model of the running print, where the hub has one the person may see.
+// Undefined while it loads, null to use the ready-made part.
+const models = new Map();
+function loaded(id, key) {
+  const url = `/api/printers/${encodeURIComponent(id)}/model?key=${encodeURIComponent(key)}`;
+  if (!models.has(url)) {
+    if (models.size > 3) {
+      const [oldest, gone] = models.entries().next().value;
+      if (gone) geometries.get(gone.mesh)?.dispose();
+      models.delete(oldest);
+    }
+    models.set(url, undefined);
+    fetch(url)
+      .then(async (res) => (res.ok ? stl(new Uint8Array(await res.arrayBuffer())) : null))
+      .catch(() => null)
+      .then((model) => models.set(url, model));
+  }
+  return models.get(url);
+}
+function modelOf(state) {
+  const { part: name, model } = state.scene || fallback;
+  if (!state.job || !name) return null; // a cleared print leaves the plate empty
+  const own = model ? loaded(state.id, model) : null;
+  return own === undefined ? null : own || part(name);
+}
+
+// Moves a view along by `dt` seconds. The part is cut at the layer the G-code says is
+// being printed, and the head follows the model's outline there.
 function advance(view, state, dt) {
   const scene = state.scene || fallback;
-  const name = state.job ? scene.part : null; // a cleared print leaves the plate empty
-  const model = name && part(name);
-  const goal = model ? Math.min(100, state.job?.progress || 0) : 0;
-  const file = state.job?.file || '';
-  const jump = view.file !== file || goal < view.progress || goal - view.progress > 8;
-  view.progress = jump ? goal : view.progress + (goal - view.progress) * Math.min(1, dt * 1.5);
-  if (goal - view.progress < 0.01) view.progress = goal;
-  view.file = file;
-  const layer = model ? Math.round((view.progress / 100) * model.layers) : 0;
-  const height = model ? model.y(layer) : 0;
+  const model = modelOf(state);
+  const height = model ? (scene.cut || 0) * model.height : 0;
   let spot = parked(scene.kind, height, state.status === 'completed');
-  const printing = model && layer && state.online && PRINTING.has(state.status);
+  const printing = height && state.online && PRINTING.has(state.status);
   if (printing) {
-    const key = `${name} ${layer}`;
-    if (view.pathKey !== key) Object.assign(view, { pathKey: key, path: model.path(layer) });
+    if (view.model !== model || view.cut !== height)
+      Object.assign(view, { model, cut: height, path: model.path(height) });
     view.along = (view.along + (dt * HEAD_SPEED) / view.path.length) % 1;
     const [x, z] = view.path.at(view.along);
     spot = { x, z, h: height };
@@ -139,7 +157,7 @@ function advance(view, state, dt) {
   }
   // The nozzle never dips into the part on its way up.
   if (printing) view.spot.h = Math.max(view.spot.h, height);
-  return { scene, name, layer };
+  return { scene, model, height };
 }
 
 function draw(view, dt) {
@@ -151,7 +169,7 @@ function draw(view, dt) {
     Math.max(320, Math.round((canvas.clientWidth * Math.min(2, devicePixelRatio)) / 16) * 16)
   );
   const height = Math.round((width * 9) / 16);
-  const { scene, name, layer } = advance(view, state, dt);
+  const { scene, model, height: cut } = advance(view, state, dt);
   const warm = glow(state.temps);
   const on = state.light !== false;
   // Nothing moved since the last picture: leave it.
@@ -160,8 +178,8 @@ function draw(view, dt) {
   const shown = [
     width,
     scene.kind,
-    name,
-    layer,
+    model ? `${state.job.file} ${scene.model}` : '',
+    cut,
     scene.color,
     on,
     heat,
@@ -173,7 +191,7 @@ function draw(view, dt) {
   const made = stage(scene.kind);
   const at = pose(scene.kind, view.spot);
   light(made, scene.kind, on);
-  setPart(made, name, layer, scene.color);
+  setPart(made, model, cut, scene.color, at.bed[1]);
   for (const key of ['bed', 'plate', 'part', 'top']) made.parts[key].position.set(...at.bed);
   made.parts.gantry.position.set(...at.gantry);
   for (const key of ['head', 'tip']) made.parts[key].position.set(...at.head);
@@ -218,7 +236,7 @@ const seen = new IntersectionObserver((entries) => {
 // without WebGL.
 function open(canvas, { state, onPicture, onResize }) {
   if (!start()) return null;
-  const view = { canvas, state, onPicture, onResize, visible: true, progress: 0, along: 0, shown: '' };
+  const view = { canvas, state, onPicture, onResize, visible: true, along: 0, shown: '' };
   views.add(view);
   seen.observe(canvas);
   if (!frame) {

@@ -65,7 +65,7 @@ function readZip(file, wanted, { maxEntry = MAX_ENTRY, maxTotal = MAX_UNPACKED }
 }
 // The G-code of a sliced project, or null unless it has exactly one plate.
 function readPlate(file, max) {
-  const buf = fs.readFileSync(file);
+  const buf = Buffer.isBuffer(file) ? file : fs.readFileSync(file);
   const plates = listZip(buf).filter(({ name }) => /^Metadata\/plate_\d+\.gcode$/.test(name));
   return plates.length === 1 ? unpack(buf, plates[0], max) : null;
 }

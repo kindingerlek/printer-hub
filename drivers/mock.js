@@ -1,12 +1,15 @@
 // Simulated printer for trying the dashboard without hardware (npm run demo).
+const fs = require('node:fs');
 const { PrinterDriver } = require('./base');
 const { readPlan } = require('../lib/layer-preview');
-const { partFor } = require('../lib/virtual-printer');
+const { part, partFor, stl } = require('../lib/virtual-printer');
+const { readPlate } = require('../slicer/imports');
 const { drawFrame } = require('../lib/virtual-frame');
 const { FILES, sampleGcode } = require('./sample-gcode');
 
 const LAYERS = 240;
 const SECONDS_PER_PERCENT = 54;
+const MAX_BYTES = 512 * 1024 * 1024;
 
 // Read once for all simulators: it takes a moment.
 const samplePlans = new Map();
@@ -90,9 +93,7 @@ class MockDriver extends PrinterDriver {
       s.progress = Math.min(100, s.progress + 0.4 * (this.cfg.speed || 1));
       if (s.progress >= 100) s.status = 'completed';
     }
-    const plan = this.plans.get(s.file) || (FILES.includes(s.file) ? samplePlan(s.file) : null);
-    const total = plan?.layers || LAYERS;
-    const share = s.progress / 100;
+    const { layer, total } = this.position();
     this.update({
       online: true,
       error: null,
@@ -116,7 +117,7 @@ class MockDriver extends PrinterDriver {
       job: s.file && s.status !== 'idle' ? {
         file: s.file,
         progress: Math.round(s.progress * 10) / 10,
-        layer: plan ? (share && plan.time.findIndex((end, n) => n && end >= share * plan.time[total])) : Math.round(share * total),
+        layer,
         totalLayers: total,
         elapsed: s.status === 'preparing' ? null : Math.round(s.progress * SECONDS_PER_PERCENT),
         remaining: s.status === 'preparing' ? null : Math.round((100 - s.progress) * SECONDS_PER_PERCENT),
@@ -130,6 +131,26 @@ class MockDriver extends PrinterDriver {
       } : null,
     });
   }
+
+  // The layer being printed and how high it is, as the G-code has it.
+  position() {
+    const { file, progress } = this.sim, share = progress / 100;
+    const plan = this.plans.get(file) || (FILES.includes(file) ? samplePlan(file) : null);
+    if (!plan) return { layer: Math.round(share * LAYERS), total: LAYERS, cut: share, height: null };
+    const total = plan.layers, height = plan.z[total - 1];
+    const layer = share && plan.time.findIndex((end, n) => n && end >= share * plan.time[total]);
+    return { layer, total, cut: layer ? plan.z[layer - 1] / height : 0, height };
+  }
+
+  // The hub hands over the 3D model a file was sliced from: { key, item, file }.
+  // It is only used if it stands as high as the G-code, so not if it was turned.
+  useModel(source) {
+    this.model = null;
+    const { height } = this.position(), solid = source && height && stl(fs.readFileSync(source.file));
+    if (solid && Math.abs(solid.height - height) <= Math.max(1, height * 0.03)) this.model = { ...source, print: this.sim.file, solid };
+  }
+
+  modelSource() { return this.model?.print === this.sim.file ? this.model : null; }
 
   async pause() { if (this.sim.status === 'printing') this.sim.status = 'paused'; this.tick(); }
   async resume() { if (this.sim.status === 'paused') this.sim.status = 'printing'; this.tick(); }
@@ -171,25 +192,28 @@ class MockDriver extends PrinterDriver {
   async upload(name, data) {
     if (!data.length) throw new Error('Empty file');
     if (!this.files.includes(name)) this.files.unshift(name);
-    const text = /\.gcode$/i.test(name) && data.toString('latin1').split('\n');
-    const plan = text && readPlan(() => text)?.plan;
+    this.plans.delete(name);
+    let text = /\.gcode$/i.test(name) ? data : null;
+    if (/\.3mf$/i.test(name)) try { text = readPlate(data, MAX_BYTES); } catch { /* not a sliced project */ }
+    const lines = text && text.toString('latin1').split('\n');
+    const plan = lines && readPlan(() => lines)?.plan;
     if (plan) this.plans.set(name, plan);
   }
 
-  // What the virtual camera shows: the printer, the ready-made part that suits the
-  // file's name, and its filament's color.
+  // What the virtual camera shows: the printer, the model the hub handed over or else
+  // the ready-made part that suits the file's name, where it is cut (0-1), and its color.
   scene() {
     const { file, status } = this.sim;
     const slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
-    return { kind: this.cfg.multiColor ? 'open' : 'enclosed', part: file && status !== 'idle' ? partFor(file) : null, color: slot?.color || [224, 136, 58] };
+    return { kind: this.cfg.multiColor ? 'open' : 'enclosed', part: file && status !== 'idle' ? partFor(file) : null, model: this.modelSource()?.key || null, cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58] };
   }
 
   // The browser draws the live picture itself (frontend/camera/virtual-camera.js).
   // This draws the same scene for timelapses, with the head parked, as printers do.
   captureFrame({ still = true } = {}) {
-    const { progress, status, light, nozzle, bed } = this.sim;
+    const { status, light, nozzle, bed } = this.sim, scene = this.scene();
     const data = drawFrame({
-      scene: this.scene(), progress, light, finished: status === 'completed', still: still || status !== 'printing',
+      scene, model: scene.part && (this.modelSource()?.solid || part(scene.part)), light, finished: status === 'completed', still: still || status !== 'printing',
       temps: { nozzle: { cur: nozzle }, bed: { cur: bed } },
     });
     return { data, type: 'image/png' };

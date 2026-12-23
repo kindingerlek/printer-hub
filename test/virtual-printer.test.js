@@ -1,8 +1,16 @@
 // The simulator's virtual printer (lib/virtual-printer.js) and its timelapse frames.
 const test = require('node:test');
 const assert = require('node:assert');
-const { part, partFor, pose, parked, printer } = require('../lib/virtual-printer');
+const { part, partFor, pose, parked, printer, stl } = require('../lib/virtual-printer');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { MockDriver } = require('../drivers/mock');
+const { FILES, sampleGcode } = require('../drivers/sample-gcode');
+const { readPlan } = require('../lib/layer-preview');
+const shapes = require('../scripts/demo-seed/shapes');
+const { startHub } = require('./start-hub');
 
 const NAMES = ['boat', 'cube', 'stand', 'clips', 'vase'];
 
@@ -13,28 +21,38 @@ test('the file name picks the part', () => {
   );
 });
 
-test('cutting a part at a layer leaves nothing above it', () => {
+test('a cut leaves nothing above it, and its top fills the outline there', () => {
   for (const name of NAMES) {
     const model = part(name), { position, normal } = model.mesh;
-    assert.equal(model.ends.length, model.layers + 1);
-    assert.equal(model.ends.at(-1), model.mesh.count);
     assert.ok(position.every(Number.isFinite) && normal.every(Number.isFinite), name);
-    for (let layer = 1; layer <= model.layers; layer++) {
-      assert.ok(model.ends[layer] > model.ends[layer - 1], `${name}: layer ${layer} adds something`);
-      for (let i = model.ends[layer - 1]; i < model.ends[layer]; i++) assert.ok(position[i * 3 + 1] <= model.y(layer) + 1e-6);
+    assert.equal(model.below(model.height), model.mesh);
+    assert.equal(model.cap(model.height).count, 0);
+    for (const share of [0.1, 0.5, 0.9]) {
+      const h = model.height * share, below = model.below(h).position, cap = model.cap(h).position;
+      assert.ok(below.length && cap.length, name);
+      for (let i = 1; i < below.length; i += 3) assert.ok(below[i] <= h + 1e-6, `${name} at ${h}`);
+      for (let i = 1; i < cap.length; i += 3) assert.equal(cap[i], h);
     }
   }
 });
 
-test('the head follows the outline of the layer, over the plate', () => {
+test('the head follows the outline at the cut, over the plate', () => {
   for (const name of NAMES) {
     const model = part(name);
-    for (const layer of [1, Math.round(model.layers / 2), model.layers]) {
-      const path = model.path(layer);
+    for (const share of [0.01, 0.5, 1]) {
+      const path = model.path(model.height * share);
       assert.ok(path.length > 10);
-      for (let i = 0; i <= 50; i++) for (const v of path.at(i / 50)) assert.ok(Math.abs(v) < 100, `${name} ${layer}: ${v}`);
+      for (let i = 0; i <= 50; i++) for (const v of path.at(i / 50)) assert.ok(Math.abs(v) < 100, `${name} ${share}: ${v}`);
     }
   }
+});
+
+test('reads STL files, centered and standing on the plate', () => {
+  const model = stl(shapes.stl('box'));
+  assert.equal(Math.round(model.height), 28);
+  assert.equal(model.outlines(10).length, 1);
+  assert.ok(model.outlines(10)[0].every(([x, z]) => Math.abs(Math.max(Math.abs(x), Math.abs(z)) - 20) < 1));
+  assert.equal(stl(Buffer.from('not a model')), null);
 });
 
 test('the nozzle meets the part the same way on both printers', () => {
@@ -53,10 +71,12 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   enclosed.tick();
   open.tick();
   assert.equal(enclosed.state.camera, 'virtual');
-  assert.deepEqual(enclosed.state.scene, { kind: 'enclosed', part: 'boat', color: [224, 136, 58] });
+  const { cut, ...scene } = enclosed.state.scene;
+  assert.deepEqual(scene, { kind: 'enclosed', part: 'boat', model: null, color: [224, 136, 58] });
+  assert.ok(cut > 0 && cut < 0.5);
   assert.equal(open.state.scene.part, null, 'an empty plate');
   await open.startPrint('calibration_cube.gcode', { mapping: { 0: 1 } });
-  assert.deepEqual(open.state.scene, { kind: 'open', part: 'cube', color: [239, 96, 163] });
+  assert.deepEqual(open.state.scene, { kind: 'open', part: 'cube', model: null, cut: 0, color: [239, 96, 163] });
   const before = enclosed.captureFrame(), again = enclosed.captureFrame();
   assert.equal(before.type, 'image/png');
   assert.deepEqual([before.data.readUInt32BE(16), before.data.readUInt32BE(20)], [640, 360]);
@@ -65,4 +85,63 @@ test('the simulator says what its camera shows, and draws it for timelapses', as
   assert.ok(!enclosed.captureFrame().data.equals(before.data), 'the part grew');
   await enclosed.setLight(false);
   assert.ok(open.captureFrame().data.length > 1000);
+});
+
+test('the model is cut at the height the G-code gives the layer being printed', async () => {
+  for (const file of FILES) {
+    const lines = sampleGcode(file).split('\n'), { plan } = readPlan(() => lines), sim = new MockDriver({ id: 'a' }, {});
+    assert.ok(Math.abs(plan.z.at(-1) - part(partFor(file)).height) < 0.01, `${file} is sliced from the model shown`);
+    await sim.startPrint(file);
+    for (const progress of [0, 1, 40, 100]) {
+      Object.assign(sim.sim, { status: 'paused', progress });
+      sim.tick();
+      const { job: { layer }, scene } = sim.state;
+      assert.equal(scene.cut, layer ? plan.z[layer - 1] / plan.z.at(-1) : 0);
+    }
+  }
+});
+
+test('uses the model a file was sliced from only if it is as high as the G-code', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camera-model-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'a.stl'), sim = new MockDriver({ id: 'a' }, {});
+  await sim.upload('gear_1.gcode', shapes.gcode({ shape: 'gear', grams: 5, min: 30 }).data);
+  await sim.startPrint('gear_1.gcode');
+  for (const [shape, key] of [['gear', 'k'], ['vase', null]]) {
+    fs.writeFileSync(file, shapes.stl(shape));
+    sim.useModel({ key: 'k', item: 'i', file });
+    sim.tick();
+    assert.equal(sim.state.scene.model, key, shape);
+  }
+});
+
+test('the hub finds the model of a print, and gives it only for that print', async (t) => {
+  const hub = await startHub({ printers: [{ id: 'sim', name: 'Sim', type: 'mock', multiColor: true, speed: 1 }] });
+  t.after(() => hub.stop());
+  const cookie = hub.admin;
+  const send = async (url, body) => {
+    const res = await fetch(hub.base + url, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body });
+    assert.equal(res.status, 200, await res.text());
+  };
+  const model = shapes.stl('gear');
+  await send('/api/library?name=gear.stl', model);
+  await send('/api/printers/sim/upload?name=Gear_KobraX.gcode', shapes.gcode({ shape: 'gear', grams: 5, min: 30, printer: 'kobrax' }).data);
+  await hub.call('/api/spools', { cookie, body: { printerId: 'sim', slot: 0, material: 'PLA' } });
+  const options = (await hub.call('/api/printers/sim/print-options?file=Gear_KobraX.gcode', { cookie })).data;
+  const roll = options.slots.find((slot) => slot.index === 0).roll.id;
+  const start = await hub.call('/api/printers/sim/print', { cookie, body: { file: 'Gear_KobraX.gcode', mapping: { 0: 0 }, confirmedRolls: { 0: roll } } });
+  assert.equal(start.status, 200, start.data.error);
+  let key = null;
+  for (let i = 0; i < 50 && !key; i++) {
+    await sleep(100);
+    key = (await hub.call('/api/printers', { cookie })).data[0].scene.model;
+  }
+  assert.ok(key, 'the camera shows the model');
+  const url = `${hub.base}/api/printers/sim/model?key=`;
+  const got = await fetch(url + key, { headers: { Cookie: cookie } });
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(model));
+  assert.equal((await fetch(url + key)).status, 401);
+  assert.equal((await fetch(`${url}other`, { headers: { Cookie: cookie } })).status, 404);
+  await hub.call('/api/printers/sim/cancel', { cookie, body: {} });
+  assert.equal((await fetch(url + key, { headers: { Cookie: cookie } })).status, 404);
 });
