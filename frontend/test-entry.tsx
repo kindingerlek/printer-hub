@@ -457,7 +457,11 @@ export function renderNotice(notice: Notice, today: string) {
   return renderToStaticMarkup(<NoticeRow notice={notice} today={today} act={() => {}} />);
 }
 import { Recipients } from './maintenance/PlanDialog';
-export { initials } from './components/Avatar';
+import { ColorPreview } from './components/Avatar';
+export { initials, textOn, userColor } from './components/Avatar';
+export function renderColorPreview(username: string) {
+  return renderToStaticMarkup(<ColorPreview username={username} />);
+}
 export function renderRecipients(owners: string[], recipients: string[] | null) {
   const people = ['Ana Lima', 'bruno'].map((username, i) => ({ id: String(i), username }));
   return renderToStaticMarkup(<Recipients people={people} owners={owners} recipients={recipients} change={() => {}} />);
@@ -512,3 +516,4 @@ export function renderClosing(data: Closing) {
 export function renderFinalCosts(list: FinalCost[]) {
   return renderToStaticMarkup(<FinalCosts list={list} />);
 }
+export { suggestUsername } from './account/suggestUsername';

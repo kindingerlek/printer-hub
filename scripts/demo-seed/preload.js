@@ -13,6 +13,16 @@ if (isMainThread && process.argv[1]?.endsWith('server.js')) {
     if (t) offset = Math.max(offset, t - Real.now());
     res.end(String(now()));
   }).listen(3999, '127.0.0.1');
+  // Demo accounts may have a 6-digit PIN. The hub itself keeps its longer minimum.
+  const Module = require('node:module'), { _compile } = Module.prototype;
+  Module.prototype._compile = function (code, file) {
+    if (file === '/app/lib/auth.js') {
+      const relaxed = code.replace(/^const MIN_PASSWORD = \d+;/m, 'const MIN_PASSWORD = 6;');
+      if (relaxed === code) throw new Error('Seeding: MIN_PASSWORD not found in lib/auth.js');
+      code = relaxed;
+    }
+    return _compile.call(this, code, file);
+  };
   const { MockDriver } = require('/app/drivers/mock.js');
   const info = new Map(), { upload, printOptions } = MockDriver.prototype, base = Object.getPrototypeOf(MockDriver.prototype).update;
   // Idle and fast while seeding; the saved settings stay those of config.demo.json.

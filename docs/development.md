@@ -38,8 +38,8 @@ scripts/demo-seed/reset.sh --yes
 This **deletes everything** in the demo of `compose.demo.yaml`, including its
 Spoolman, and fills it with seven weeks of fictional use: people, filament,
 files, requests, prints, timelapses, maintenance and shared costs. It takes a few
-minutes. All accounts get the password in `DEMO_PASSWORD`, or a random one shown
-at the end. Worktrees that share this Spoolman lose its data too.
+minutes. All accounts get the password in `DEMO_PASSWORD`, or a random
+6-digit PIN shown at the end. Worktrees that share this Spoolman lose its data too.
 
 ## How it works
 

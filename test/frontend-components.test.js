@@ -1171,8 +1171,29 @@ test('the event settings list what the account can get, by subject', () => {
   assert.doesNotMatch(componentModule.exports.renderEvents(every), /undefined|NaN|Invalid Date|<span><\/span>/);
 });
 
+test('a name suggests a free username', () => {
+  const { suggestUsername } = componentModule.exports;
+  assert.equal(suggestUsername('Élio Maria Souza'), 'elio.souza');
+  assert.equal(suggestUsername('Ana'), 'ana');
+  assert.equal(suggestUsername('Carla Dias Mendes', ['carla.mendes']), 'carla.dmendes');
+  assert.equal(suggestUsername('Ana Lima', ['ana.lima']), 'ana.lima-00');
+  assert.equal(suggestUsername(' 123 '), '');
+});
+
+test('a new user sees the color their username gives', () => {
+  const { renderColorPreview, userColor } = componentModule.exports;
+  const color = userColor('ana.souza');
+  assert.match(renderColorPreview(' Ana.Souza '), new RegExp(`background:${color}.*>AS<`));
+  assert.doesNotMatch(renderColorPreview('ana.souza'), />[^<]*#/);
+  assert.doesNotMatch(renderColorPreview(' '), /background/);
+});
+
 test('reminders light up the printer owners, or the chosen people', () => {
-  const { initials, renderRecipients } = componentModule.exports;
+  const { initials, renderRecipients, textOn, userColor } = componentModule.exports;
+  assert.match(userColor('ana.souza'), /^#[0-9a-f]{6}$/);
+  assert.equal(userColor('Ana.Souza'), userColor('ana.souza'));
+  assert.notEqual(userColor('ana.souza'), userColor('bruno.lima'));
+  assert.deepEqual(['#ffffff', '#ffff00', '#000000', '#0000ff'].map(textOn), ['black', 'black', 'white', 'white']);
   assert.deepEqual(['Ana Lima', 'bruno', 'ana.maria-souza', 'élio', ''].map(initials), ['AL', 'BR', 'AS', 'ÉL', '']);
   const owners = renderRecipients(['0'], null);
   assert.match(owners, /checked=""\/><span class="avatar" aria-hidden="true"[^>]*>AL<.*bruno/);
