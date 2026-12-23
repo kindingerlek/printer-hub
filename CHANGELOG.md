@@ -8,7 +8,8 @@ the app's top bar.
 ### Added
 - **A virtual camera for the simulator.** Its camera now shows a 3D printer at
   work: the bed and toolhead move, and the part grows with the print's progress.
-  Multi-color simulators are an open printer, the others an enclosed one. Its
+  Multi-color simulators are an open printer, with the camera on the beam as on a
+  Kobra X, so it goes up with the nozzle; the others are an enclosed one. Its
   timelapses show the same scene.
 - **Print attempts in job history.** Review which request and version a print
   belongs to, resolve ambiguous matches, and reconcile filament by roll.
@@ -101,7 +102,7 @@ the app's top bar.
 - The simulator's camera, print timeline and layer pictures show the same part at
   the same layer. The camera shows the 3D model, cut at the height the G-code gives
   the layer being printed. For files from the library it uses the STL they were
-  sliced from, if there is one.
+  sliced from, or else a rough solid model made once from the G-code.
 - Cameras no longer freeze or disappear until the page is refreshed. The hub and
   the browser notice a stream that ended, broke or went quiet and reconnect by
   themselves, with still pictures in the meantime, and go back to live video

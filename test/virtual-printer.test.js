@@ -1,14 +1,14 @@
 // The simulator's virtual printer (lib/virtual-printer.js) and its timelapse frames.
 const test = require('node:test');
 const assert = require('node:assert');
-const { part, partFor, pose, parked, printer, stl } = require('../lib/virtual-printer');
+const { camera, part, partFor, pose, parked, printer, stl } = require('../lib/virtual-printer');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { MockDriver } = require('../drivers/mock');
 const { FILES, sampleGcode } = require('../drivers/sample-gcode');
-const { readPlan } = require('../lib/layer-preview');
+const { bake, readPlan } = require('../lib/layer-preview');
 const shapes = require('../scripts/demo-seed/shapes');
 const { startHub } = require('./start-hub');
 
@@ -65,6 +65,13 @@ test('the nozzle meets the part the same way on both printers', () => {
   }
 });
 
+test('the open printer’s camera goes up with the beam, the enclosed one’s stays', () => {
+  for (const [kind, up] of [['open', 40], ['enclosed', 0]]) {
+    const low = camera(kind, 10), high = camera(kind, 50);
+    for (const key of ['from', 'at']) assert.deepEqual(high[key].map((v, i) => v - low[key][i]), [0, up, 0]);
+  }
+});
+
 test('the simulator says what its camera shows, and draws it for timelapses', async () => {
   const enclosed = new MockDriver({ id: 'a', startPrinting: true }, {});
   const open = new MockDriver({ id: 'b', multiColor: true }, {});
@@ -113,6 +120,43 @@ test('uses the model a file was sliced from only if it is as high as the G-code'
     sim.tick();
     assert.equal(sim.state.scene.model, key, shape);
   }
+});
+
+test('bakes G-code into a light solid with the same outlines and height', () => {
+  for (const file of FILES) {
+    const lines = sampleGcode(file).split('\n'), whole = part(partFor(file)), rough = stl(bake(() => lines, true));
+    assert.ok(Math.abs(rough.height - whole.height) < 0.6, `${file}: ${rough.height}`);
+    assert.ok(rough.mesh.count / 3 < 20000);
+    const area = (model) => { const cap = model.cap(whole.height * 0.52).position; let sum = 0; for (let i = 0; i < cap.length; i += 18) sum += Math.abs(cap[i + 3] - cap[i]); return sum; };
+    assert.ok(Math.abs(area(rough) / area(whole) - 1) < 0.1, `${file}: as wide, with the same hollows`);
+  }
+  // Without the names of the walls, the outside is enough.
+  const plain = sampleGcode('calibration_cube.gcode').split('\n').filter((line) => !line.startsWith(';TYPE:'));
+  assert.ok(Math.abs(stl(bake(() => plain, true)).height - 52) < 0.6);
+  assert.equal(bake(() => ['G28'], true), null);
+});
+
+test('a file without a model shows the baked one, never a ready-made part', async (t) => {
+  const hub = await startHub({ printers: [{ id: 'sim', name: 'Sim', type: 'mock', multiColor: true, speed: 1 }] });
+  t.after(() => hub.stop());
+  const cookie = hub.admin;
+  const { data } = shapes.gcode({ shape: 'gear', grams: 5, min: 30, printer: 'kobrax' });
+  await fetch(`${hub.base}/api/printers/sim/upload?name=benchy_custom.gcode`, { method: 'POST', headers: { Origin: hub.base, Cookie: cookie }, body: data });
+  await hub.call('/api/spools', { cookie, body: { printerId: 'sim', slot: 0, material: 'PLA' } });
+  const options = (await hub.call('/api/printers/sim/print-options?file=benchy_custom.gcode', { cookie })).data;
+  const mapping = Object.fromEntries(options.colors.map((c) => [c.index, 0])), roll = options.slots.find((slot) => slot.index === 0).roll.id;
+  const start = await hub.call('/api/printers/sim/print', { cookie, body: { file: 'benchy_custom.gcode', mapping, confirmedRolls: Object.fromEntries(options.colors.map((c) => [c.index, roll])) } });
+  assert.equal(start.status, 200, start.data.error);
+  let scene;
+  for (let i = 0; i < 80 && !scene?.model; i++) {
+    await sleep(100);
+    scene = (await hub.call('/api/printers', { cookie })).data[0].scene;
+    assert.equal(scene.part, null);
+  }
+  assert.match(scene.model, /^baked-/);
+  const got = await fetch(`${hub.base}/api/printers/sim/model?key=${scene.model}`, { headers: { Cookie: cookie } });
+  assert.equal(got.status, 200);
+  assert.ok(Math.abs(stl(new Uint8Array(await got.arrayBuffer())).height - 12) < 0.4);
 });
 
 test('the hub finds the model of a print, and gives it only for that print', async (t) => {

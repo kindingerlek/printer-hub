@@ -2,7 +2,17 @@
 // One WebGL renderer draws every open camera and copies each picture to its own
 // canvas, as browsers allow only a few WebGL contexts per page.
 import * as THREE from 'three';
-import { CAMERAS, LIGHTS, glow, linear, parked, part, pose, printer, stl } from '../../lib/virtual-printer.js';
+import {
+  camera as cameraAt,
+  LIGHTS,
+  glow,
+  linear,
+  parked,
+  part,
+  pose,
+  printer,
+  stl,
+} from '../../lib/virtual-printer.js';
 
 const FPS = 24;
 const MAX_WIDTH = 1280;
@@ -57,7 +67,7 @@ function stage(kind) {
   };
   for (const [name, mesh] of Object.entries(printer(kind))) add(name, geometry(mesh));
   const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0));
-  add('part', new THREE.BufferGeometry(), { clippingPlanes: [plane], clipShadows: true });
+  add('part', new THREE.BufferGeometry(), { clippingPlanes: [plane], clipShadows: true, side: THREE.DoubleSide });
   add('top', new THREE.BufferGeometry());
   parts.top.castShadow = false;
   const sky = new THREE.HemisphereLight();
@@ -68,10 +78,7 @@ function stage(kind) {
   Object.assign(sun.shadow.camera, { left: -210, right: 210, top: 210, bottom: -210, near: 1, far: 900 });
   sun.shadow.normalBias = 1.2;
   scene.add(sky, sun);
-  const { from, at, fov } = CAMERAS[kind];
-  const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 5, 4000);
-  camera.position.set(...from);
-  camera.lookAt(...at);
+  const camera = new THREE.PerspectiveCamera(cameraAt(kind, 0).fov, 16 / 9, 5, 4000);
   const made = { scene, camera, parts, sky, sun, plane, cut: '' };
   stages.set(kind, made);
   return made;
@@ -108,7 +115,7 @@ const PRINTING = new Set(['printing', 'pausing']);
 const fallback = { kind: 'enclosed', part: null, color: [224, 136, 58], cut: 0 };
 
 // The library's model of the running print, where the hub has one the person may see.
-// Undefined while it loads, null to use the ready-made part.
+// Undefined while it loads, null if there is none.
 const models = new Map();
 function loaded(id, key) {
   const url = `/api/printers/${encodeURIComponent(id)}/model?key=${encodeURIComponent(key)}`;
@@ -122,15 +129,19 @@ function loaded(id, key) {
     fetch(url)
       .then(async (res) => (res.ok ? stl(new Uint8Array(await res.arrayBuffer())) : null))
       .catch(() => null)
-      .then((model) => models.set(url, model));
+      .then((model) => {
+        models.set(url, model);
+        // It may still be on its way.
+        if (!model) window.setTimeout(() => models.get(url) === null && models.delete(url), 5000);
+      });
   }
   return models.get(url);
 }
 function modelOf(state) {
   const { part: name, model } = state.scene || fallback;
-  if (!state.job || !name) return null; // a cleared print leaves the plate empty
+  if (!state.job) return null; // a cleared print leaves the plate empty
   const own = model ? loaded(state.id, model) : null;
-  return own === undefined ? null : own || part(name);
+  return own === undefined ? null : own || (name ? part(name) : null);
 }
 
 // Moves a view along by `dt` seconds. The part is cut at the layer the G-code says is
@@ -190,6 +201,9 @@ function draw(view, dt) {
   if (shown === view.shown || renderer.getContext().isContextLost()) return;
   const made = stage(scene.kind);
   const at = pose(scene.kind, view.spot);
+  const eye = cameraAt(scene.kind, view.spot.h);
+  made.camera.position.set(...eye.from);
+  made.camera.lookAt(...eye.at);
   light(made, scene.kind, on);
   setPart(made, model, cut, scene.color, at.bed[1]);
   for (const key of ['bed', 'plate', 'part', 'top']) made.parts[key].position.set(...at.bed);

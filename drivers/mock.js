@@ -145,12 +145,31 @@ class MockDriver extends PrinterDriver {
   // The hub hands over the 3D model a file was sliced from: { key, item, file }.
   // It is only used if it stands as high as the G-code, so not if it was turned.
   useModel(source) {
-    this.model = null;
-    const { height } = this.position(), solid = source && height && stl(fs.readFileSync(source.file));
-    if (solid && Math.abs(solid.height - height) <= Math.max(1, height * 0.03)) this.model = { ...source, print: this.sim.file, solid };
+    this.models = { print: this.sim.file };
+    if (source) this.models.own = this.fitting({ ...source, data: fs.readFileSync(source.file) });
   }
 
-  modelSource() { return this.model?.print === this.sim.file ? this.model : null; }
+  // The rough one baked from the G-code, for files without a model.
+  useBaked(key, data) {
+    if (this.models?.print !== this.sim.file) this.models = { print: this.sim.file };
+    this.models.baked = this.fitting({ key, data });
+  }
+
+  fitting(source) {
+    const { height } = this.position(), solid = height && stl(source.data);
+    return solid && Math.abs(solid.height - height) <= Math.max(1, height * 0.03) ? { ...source, solid } : null;
+  }
+
+  // { own, baked }: what there is for the file on the plate.
+  modelSources() { return (this.models?.print === this.sim.file && this.models) || {}; }
+
+  model() { const { own, baked } = this.modelSources(); return own || baked || null; }
+
+  // A ready-made part only stands for the simulator's own files.
+  readyPart() {
+    const { file, status } = this.sim;
+    return status !== 'idle' && FILES.includes(file) && !this.plans.has(file) ? partFor(file) : null;
+  }
 
   async pause() { if (this.sim.status === 'printing') this.sim.status = 'paused'; this.tick(); }
   async resume() { if (this.sim.status === 'paused') this.sim.status = 'printing'; this.tick(); }
@@ -200,12 +219,14 @@ class MockDriver extends PrinterDriver {
     if (plan) this.plans.set(name, plan);
   }
 
-  // What the virtual camera shows: the printer, the model the hub handed over or else
-  // the ready-made part that suits the file's name, where it is cut (0-1), and its color.
+  // What the virtual camera shows: the printer, the model on its plate (`model` from the
+  // hub or else a ready-made `part`), where it is cut (0-1), and its color.
   scene() {
-    const { file, status } = this.sim;
-    const slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
-    return { kind: this.cfg.multiColor ? 'open' : 'enclosed', part: file && status !== 'idle' ? partFor(file) : null, model: this.modelSource()?.key || null, cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58] };
+    const { file } = this.sim, slot = this.cfg.multiColor ? SLOTS[Number(this.lastStart?.mapping?.[0] ?? 0)] : null;
+    return {
+      kind: this.cfg.multiColor ? 'open' : 'enclosed', part: this.readyPart(), model: this.model()?.key || null,
+      cut: file ? this.position().cut : 0, color: slot?.color || [224, 136, 58],
+    };
   }
 
   // The browser draws the live picture itself (frontend/camera/virtual-camera.js).
@@ -213,7 +234,7 @@ class MockDriver extends PrinterDriver {
   captureFrame({ still = true } = {}) {
     const { status, light, nozzle, bed } = this.sim, scene = this.scene();
     const data = drawFrame({
-      scene, model: scene.part && (this.modelSource()?.solid || part(scene.part)), light, finished: status === 'completed', still: still || status !== 'printing',
+      scene, model: this.model()?.solid || (scene.part && part(scene.part)), light, finished: status === 'completed', still: still || status !== 'printing',
       temps: { nozzle: { cur: nozzle }, bed: { cur: bed } },
     });
     return { data, type: 'image/png' };

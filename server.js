@@ -3075,13 +3075,15 @@ async function handle(req, res) {
         return file ? sendThumb(res, file) : json(res, 404, { error: 'No preview' });
       }
       if (resource === 'layers') return json(res, 200, layersOf(printer));
-      // Seeing the camera isn't enough to get someone's model.
+      // Seeing the camera isn't enough to get someone's model; the rough one shows
+      // no more than the pictures of the layers.
       if (resource === 'model') {
-        const source = printer.modelSource?.(), item = source && library.items.find((i) => i.id === source.item);
-        if (!item || source.key !== url.searchParams.get('key') || !seesItem(user, item) || !fs.existsSync(source.file))
-          return json(res, 404, { error: 'No model' });
+        const { own, baked } = printer.modelSources?.() || {};
+        const item = own && library.items.find((i) => i.id === own.item);
+        const source = own && item && seesItem(user, item) ? own : baked;
+        if (!source || (own || baked).key !== url.searchParams.get('key')) return json(res, 404, { error: 'No model' });
         res.writeHead(200, { 'Content-Type': 'model/stl', 'Cache-Control': 'private, no-store', ...SECURITY_HEADERS });
-        return void fs.createReadStream(source.file).on('error', () => res.destroy()).pipe(res);
+        return void res.end(source.data);
       }
       if (resource === 'files') return json(res, 200, await printer.listFiles());
       if (resource === 'print-options') {
