@@ -124,7 +124,7 @@ export function renderTimelapses() {
   return renderToStaticMarkup(<TimelapsesPage />);
 }
 
-export function renderPrinter(user: User) {
+export function renderPrinter(user: User, state: Partial<Parameters<typeof PrinterCard>[0]['printer']> = {}) {
   return renderToStaticMarkup(
     <PrinterCard
       printer={{
@@ -135,6 +135,7 @@ export function renderPrinter(user: User) {
         online: true,
         capabilities: { pause: true, cancel: true },
         job: { file: 'part.gcode', progress: 35 },
+        ...state,
       }}
       user={user}
     />

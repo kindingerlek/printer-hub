@@ -13,6 +13,18 @@ node test/fake-printers.js    # fake Klipper, OctoPrint and PrusaLink printers t
 npm test                      # driver and API tests
 ```
 
+To try the power button, `node test/fake-home-assistant.js ad5m kobrax` runs a
+pretend Home Assistant (port 8123) and MQTT broker (port 1883) with a smart plug
+for each printer:
+
+1. In **Settings → Home Assistant**, connect to `mqtt://127.0.0.1:1883`.
+2. Under **Power and automations**, use the webhook
+   `http://127.0.0.1:8123/api/webhook/ad5m-power` or the topic `plugs/ad5m/set`,
+   and `plugs/ad5m/state` as the power state.
+3. For the simulator to go offline with its plug, add
+   `"plugUrl": "http://127.0.0.1:8123/plugs/ad5m"` to it in `data/printers.json`
+   and restart the hub.
+
 `npm start` runs with your own `config.json` (created from
 `config.example.json`). Slicing needs the `slicer` container:
 `docker compose up -d --build` builds and runs both from source.

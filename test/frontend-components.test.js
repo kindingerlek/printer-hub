@@ -251,6 +251,35 @@ test('printer card renders simulated job status and actions', () => {
   }
 });
 
+test('power, light and controls keep their order in every state, and the light needs a printer that is on', () => {
+  global.window = { PrinterDashboard: { recording: () => false } };
+  try {
+    const admin = { id: 'a', role: 'admin', username: 'a' };
+    const render = (state, on = true) =>
+      renderPrinter(admin, {
+        light: true, capabilities: { pause: true, resume: true, cancel: true, files: true, light: true },
+        power: { on, active: false, scheduled: false, error: null }, ...state,
+      });
+    const order = (html) => html.match(/device-btn act-\w+/g).map((c) => c.split('act-')[1]);
+    const light = (html) => /<button[^>]*act-light[^>]*>/.exec(html)[0];
+    for (const status of ['idle', 'preparing', 'heating', 'printing', 'paused', 'completed', 'error']) {
+      const html = render({ status });
+      assert.deepEqual(order(html), ['power', 'light', 'controls'], status);
+      assert.ok(html.indexOf('device-actions') < html.indexOf('class="actions"'), status);
+      assert.match(light(html), /aria-checked="true"/);
+      assert.doesNotMatch(light(html), /disabled/);
+    }
+    for (const html of [render({ status: 'offline', online: false }), render({ status: 'offline', online: false, light: null }, false), render({ status: 'idle' }, false)]) {
+      assert.deepEqual(order(html), ['power', 'light', 'controls']);
+      assert.match(light(html), /aria-checked="false"/);
+      assert.match(light(html), /disabled=""/);
+    }
+    assert.doesNotMatch(render({ capabilities: {} }), /act-light/);
+  } finally {
+    delete global.window;
+  }
+});
+
 test('print options explain each slot problem independently', () => {
   const empty = componentModule.exports.renderSlotProblem('PLA', false, 'PLA');
   assert.match(empty, /printer reports that this slot is empty/);
@@ -1164,7 +1193,7 @@ test('power buttons follow permissions and never offer to end a print without on
     id: 'sim', name: 'Sim', online: true, automations: [{ id: 'x', name: 'Exhaust fan' }],
     ...state, power: { on: true, active: false, scheduled: false, error: null, ...power },
   });
-  assert.equal(renderPower(printer(), user()), '');
+  assert.doesNotMatch(renderPower(printer(), user()), /<button/);
   const off = user('printers:power-off');
   assert.match(renderPower(printer(), off), /aria-checked="true"[^>]*Click to turn it off/);
   assert.doesNotMatch(renderPower(printer(), off), /Exhaust fan|disabled/);

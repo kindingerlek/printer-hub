@@ -144,8 +144,8 @@ actions:
 With MQTT, use `trigger: mqtt` with your topic, and `trigger.payload == 'ON'` in
 the action.
 
-**Sent to Home Assistant** means the message was delivered, not that the plug
-switched. Home Assistant also accepts webhooks with an ID it doesn't know, so
+The hub shows an error when the message can't be delivered. No error doesn't mean
+the plug switched. Home Assistant also accepts webhooks with an ID it doesn't know, so
 check the ID if nothing happens.
 
 ### Whether the plug is on

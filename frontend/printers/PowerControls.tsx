@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import i18n from '../i18n';
 import { api } from '../api';
 import { can } from '../permissions';
 import type { User } from '../types';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import { DeviceIcon } from './DeviceButtons';
 
 export interface PowerPrinter {
   id: string;
@@ -74,23 +75,34 @@ export function PowerOffDialog({
   );
 }
 
-// Power and automation buttons for a printer, on its card and its control page.
-export function PowerControls({ printer, user }: { printer: PowerPrinter; user: User | null }) {
+// Every button for a printer, on its card and its control page: first the ones
+// for the device, starting with power, then the print's own (`actions`), which
+// come and go. Automations and messages from Home Assistant go below.
+export function PowerControls({
+  printer,
+  user,
+  actions,
+  children,
+}: {
+  printer: PowerPrinter;
+  user: User | null;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
   const [busy, setBusy] = useState(false),
     [asking, setAsking] = useState(false),
-    [message, setMessage] = useState({ text: '', bad: false });
+    [error, setError] = useState('');
   const { power, automations = [] } = printer,
     mayOff = !!power && can(user, 'printers:power-off'),
     shownAutomations = can(user, 'printers:automations') ? automations : [];
-  const run = async (path: 'power' | 'automation', body: object, done = '') => {
+  const run = async (path: 'power' | 'automation', body: object) => {
     setBusy(true);
-    setMessage({ text: '', bad: false });
+    setError('');
     try {
       await api(`/api/printers/${encodeURIComponent(printer.id)}/${path}`, 'POST', body);
       setAsking(false);
-      setMessage({ text: done, bad: false });
     } catch (err) {
-      setMessage({ text: (err as Error).message, bad: true });
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -98,38 +110,41 @@ export function PowerControls({ printer, user }: { printer: PowerPrinter; user: 
   const on = !!power?.on,
     mayOn = !!power && can(user, 'printers:power-on'),
     showPower = mayOn || mayOff;
-  if (!showPower && !power?.scheduled && !power?.error && !shownAutomations.length) return null;
-  const sent = i18n.t('Sent to Home Assistant');
   return (
-    <div className="power-controls">
-      <div className="actions">
-        {showPower && (
-          <button
-            type="button"
-            className="switch power-switch"
-            role="switch"
-            aria-checked={on}
-            aria-label={i18n.t('Printer power')}
-            title={on ? i18n.t('Power is on. Click to turn it off.') : i18n.t('Power is off. Click to turn it on.')}
-            disabled={busy || !(on ? mayOff : mayOn)}
-            onClick={() => {
-              if (!on) return void run('power', { action: 'on' }, sent);
-              setMessage({ text: '', bad: false });
-              setAsking(true);
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v9M6.6 6.6a7.6 7.6 0 1 0 10.8 0" />
-            </svg>
-            <span className="switch-track" aria-hidden="true" />
-          </button>
-        )}
-        {shownAutomations.map(({ id, name }) => (
-          <Button key={id} variant="ghost" disabled={busy} onClick={() => void run('automation', { id }, sent)}>
-            {name}
-          </Button>
-        ))}
+    <>
+      <div className="printer-actions">
+        <div className="device-actions">
+          {showPower && (
+            <button
+              type="button"
+              className="device-btn act-power"
+              role="switch"
+              aria-checked={on}
+              aria-label={i18n.t('Printer power')}
+              title={on ? i18n.t('Power is on. Click to turn it off.') : i18n.t('Power is off. Click to turn it on.')}
+              disabled={busy || !(on ? mayOff : mayOn)}
+              onClick={() => {
+                if (!on) return void run('power', { action: 'on' });
+                setError('');
+                setAsking(true);
+              }}
+            >
+              <DeviceIcon name="power" />
+            </button>
+          )}
+          {children}
+        </div>
+        <div className="actions">{actions}</div>
       </div>
+      {!!shownAutomations.length && (
+        <div className="actions">
+          {shownAutomations.map(({ id, name }) => (
+            <Button key={id} variant="ghost" disabled={busy} onClick={() => void run('automation', { id })}>
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       {power?.scheduled && (
         <p className="dlg-hint power-scheduled">
           {power.active
@@ -143,9 +158,9 @@ export function PowerControls({ printer, user }: { printer: PowerPrinter; user: 
         </p>
       )}
       {power?.error && <p className="err">{i18n.t(power.error)}</p>}
-      {message.text && !asking && (
-        <p className={message.bad ? 'err' : 'dlg-hint'} role={message.bad ? 'alert' : 'status'}>
-          {message.text}
+      {error && !asking && (
+        <p className="err" role="alert">
+          {error}
         </p>
       )}
       {asking && (
@@ -153,11 +168,11 @@ export function PowerControls({ printer, user }: { printer: PowerPrinter; user: 
           printer={printer}
           user={user}
           busy={busy}
-          error={message.bad ? message.text : ''}
+          error={error}
           onClose={() => setAsking(false)}
-          onPick={(body) => void run('power', body, body.action === 'off' ? sent : '')}
+          onPick={(body) => void run('power', body)}
         />
       )}
-    </div>
+    </>
   );
 }

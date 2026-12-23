@@ -38,6 +38,9 @@ the app's top bar.
   print ends and the nozzle cools. New permissions: turn on, turn off idle, turn
   off during a print (admins only by default) and run automations. See
   [Home Assistant](docs/home-assistant.md#power-and-automation-buttons).
+- **Printer buttons that stay in place.** Power, light and controls are now square
+  icon buttons at the start of the printer card's buttons, in the same order
+  whatever the print is doing. The light is disabled while the printer is off or offline.
 - **Print timeline on the fullscreen camera.** Move the mouse to the bottom edge
   for a progress bar: hovering over it shows the part as it is at that layer,
   with the material used by then and when the layer was, or will be, printed. The

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { DeviceIcon, LightButton } from './DeviceButtons';
 import { PowerControls, type PowerPrinter } from './PowerControls';
 import { FullscreenButton } from '../components/FullscreenButton';
 import { CameraEmpty } from '../camera/CameraEmpty';
@@ -205,75 +206,76 @@ export function PrinterCard({ printer, user }: { printer: Printer; user: User | 
             </div>
           )}
           {(printer.error || error) && <p className="err">{printer.error || error}</p>}
-          <div className="actions">
-            {online && can(user, 'print:control') && caps.pause && ['printing', 'heating'].includes(state) && (
-              <Button className="act-pause" disabled={!!busy} onClick={() => void run('pause')}>
-                {i18n.t('Pause')}
-              </Button>
-            )}
-            {online && can(user, 'print:control') && caps.resume && state === 'paused' && (
-              <Button variant="primary" className="act-resume" disabled={!!busy} onClick={() => void run('resume')}>
-                {i18n.t('Resume')}
-              </Button>
-            )}
-            {online &&
-              mayStop(user, printer) &&
-              caps.cancel &&
-              ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
-                <Button
-                  variant="danger"
-                  className="act-cancel"
-                  disabled={!!busy}
-                  onClick={() =>
-                    window.PrinterDashboard.confirmCancel(printer.id, () => void run('cancel', { job: printer.ownJob }))
-                  }
-                >
-                  {i18n.t('Cancel')}
-                </Button>
-              )}
-            {online && can(user, 'print:control') && state === 'completed' && (
-              <Button
-                className="act-clear"
-                title={i18n.t('The plate is clear: mark the printer ready for the next print')}
-                disabled={!!busy}
-                onClick={() => void run('clear')}
-              >
-                {i18n.t('Clear')}
-              </Button>
-            )}
-            {online && can(user, 'print:start') && caps.files && ['idle', 'completed'].includes(state) && (
-              <Button
-                variant="primary"
-                className="act-print"
-                onClick={() => window.PrinterDashboard.openFiles(printer.id)}
-              >
-                {i18n.t('Start print…')}
-              </Button>
-            )}
-            {online && caps.light && printer.light != null && (
-              <button
-                className="switch act-light"
-                type="button"
-                role="switch"
-                aria-checked={!!printer.light}
-                tabIndex={can(user, 'printers:light') ? 0 : -1}
-                title={
-                  printer.light
-                    ? i18n.t('Light is on. Click to turn it off.')
-                    : i18n.t('Light is off. Click to turn it on.')
-                }
-                disabled={!!busy || !can(user, 'printers:light')}
-                onClick={() => void run('light', { on: !printer.light })}
-              >
-                <span className="switch-track" aria-hidden="true" />
-                {i18n.t('Light')}
-              </button>
-            )}
-            <a className="btn ghost act-controls" href={`#control/${encodeURIComponent(printer.id)}`}>
-              {i18n.t('Controls')}
+          <PowerControls
+            printer={printer}
+            user={user}
+            actions={
+              <>
+                {online && can(user, 'print:control') && caps.pause && ['printing', 'heating'].includes(state) && (
+                  <Button className="act-pause" disabled={!!busy} onClick={() => void run('pause')}>
+                    {i18n.t('Pause')}
+                  </Button>
+                )}
+                {online && can(user, 'print:control') && caps.resume && state === 'paused' && (
+                  <Button variant="primary" className="act-resume" disabled={!!busy} onClick={() => void run('resume')}>
+                    {i18n.t('Resume')}
+                  </Button>
+                )}
+                {online &&
+                  mayStop(user, printer) &&
+                  caps.cancel &&
+                  ['preparing', 'printing', 'heating', 'pausing', 'paused'].includes(state) && (
+                    <Button
+                      variant="danger"
+                      className="act-cancel"
+                      disabled={!!busy}
+                      onClick={() =>
+                        window.PrinterDashboard.confirmCancel(
+                          printer.id,
+                          () => void run('cancel', { job: printer.ownJob })
+                        )
+                      }
+                    >
+                      {i18n.t('Cancel')}
+                    </Button>
+                  )}
+                {online && can(user, 'print:control') && state === 'completed' && (
+                  <Button
+                    className="act-clear"
+                    title={i18n.t('The plate is clear: mark the printer ready for the next print')}
+                    disabled={!!busy}
+                    onClick={() => void run('clear')}
+                  >
+                    {i18n.t('Clear')}
+                  </Button>
+                )}
+                {online && can(user, 'print:start') && caps.files && ['idle', 'completed'].includes(state) && (
+                  <Button
+                    variant="primary"
+                    className="act-print"
+                    onClick={() => window.PrinterDashboard.openFiles(printer.id)}
+                  >
+                    {i18n.t('Start print…')}
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <LightButton
+              printer={printer}
+              allowed={can(user, 'printers:light')}
+              busy={!!busy}
+              onToggle={(on) => void run('light', { on })}
+            />
+            <a
+              className="device-btn act-controls"
+              href={`#control/${encodeURIComponent(printer.id)}`}
+              aria-label={i18n.t('Controls')}
+              title={i18n.t('Controls')}
+            >
+              <DeviceIcon name="controls" />
             </a>
-          </div>
-          <PowerControls printer={printer} user={user} />
+          </PowerControls>
         </div>
       </div>
     </Card>
