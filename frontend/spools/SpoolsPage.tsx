@@ -1,6 +1,6 @@
-import { PersonSelect } from '../components/PersonSelect';
 import { Person } from '../components/Avatar';
 import { FilamentInventory } from './FilamentInventory';
+import { PendingUsage } from './PendingUsage';
 import { SpoolDetails, SpoolStock, SpoolSummary } from './SpoolDetails';
 import { ExpenseDialog } from '../finance/ExpenseDialog';
 import { ExpenseHistory } from '../finance/ExpenseHistory';
@@ -37,8 +37,34 @@ export type Report = {
     request?: string;
     version?: number;
   })[];
-  pending: { job: string; spool: number; grams: number; consumer?: string; consumerName?: string }[];
-  requests: { id: string; title: string; version: number; owner_id?: string; ownerName: string }[];
+  pending: {
+    job: string;
+    spool: number;
+    grams: number;
+    consumer?: string;
+    consumerName?: string;
+    matches?: string[]; // requests that asked for this print
+    print?: {
+      item: string;
+      file: string;
+      printer: string;
+      startedAt: number;
+      endedAt?: number;
+      seconds?: number;
+      outcome: string;
+      library?: { id: string; version: number } | null;
+      request?: { id: string; title: string; version: number; fileName: string } | null;
+    } | null;
+  }[];
+  requests: {
+    id: string;
+    title: string;
+    version: number;
+    owner_id?: string;
+    ownerName: string;
+    fileName: string;
+    created: number;
+  }[];
 };
 
 type Section = 'filaments' | 'usage' | 'expenses';
@@ -145,12 +171,11 @@ export function SpoolsPage() {
       />
     );
   }
-  async function save(body: object, form: HTMLFormElement) {
+  async function save(body: object) {
     setBusy(true);
     setError('');
     try {
       await api('/api/spool-accounts', 'POST', body);
-      form.reset();
       reload();
     } catch (e) {
       setError((e as Error).message);
@@ -301,57 +326,15 @@ export function SpoolsPage() {
             <Panel.Title>{i18n.t('Confirmed usage awaiting assignment')}</Panel.Title>
           </Panel.Header>
           {report.pending.map((p) => (
-            <form
-              className="finance-review-row"
+            <PendingUsage
               key={p.job + ':' + p.spool}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const choice = String(new FormData(form).get('assignment') || '');
-                const request = report.requests.find((r) => 'request:' + r.id === choice);
-                const assignment = request
-                  ? { request: request.id, version: request.version }
-                  : choice
-                    ? { consumer: choice.slice(5) }
-                    : {};
-                void save({ action: 'close', job: p.job, spool: p.spool, ...assignment }, form);
-              }}
-            >
-              <span>
-                #{p.spool} · {p.grams} g · {p.job}
-              </span>
-              {p.consumerName ? (
-                <Person name={p.consumerName} id={p.consumer} />
-              ) : (
-                <PersonSelect required name="assignment" aria-label={i18n.t('Assign usage')} defaultValue="">
-                  <option value="" disabled>
-                    {i18n.t('Assign usage')}
-                  </option>
-                  <optgroup label={i18n.t('Approved requests')}>
-                    {report.requests.map((r) => (
-                      <option
-                        data-person-name={r.ownerName}
-                        data-person-id={r.owner_id}
-                        key={r.id}
-                        value={'request:' + r.id}
-                      >
-                        {r.title} · v{r.version} · {r.ownerName} · {r.id}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={i18n.t('Without request')}>
-                    {users.map((u) => (
-                      <option data-person-name={u.username} data-person-id={u.id} key={u.id} value={'user:' + u.id}>
-                        {i18n.t('Without request')} · {u.username}
-                      </option>
-                    ))}
-                  </optgroup>
-                </PersonSelect>
-              )}
-              <button disabled={busy} className="btn primary">
-                {i18n.t('Confirm usage')}
-              </button>
-            </form>
+              usage={p}
+              spool={inventory.find((s) => s.id === p.spool)}
+              requests={report.requests}
+              users={users}
+              busy={busy}
+              confirm={(assignment) => void save({ action: 'close', job: p.job, spool: p.spool, ...assignment })}
+            />
           ))}
         </Panel>
       )}

@@ -1379,3 +1379,35 @@ test('spool reserves split each owner into balance, own use and what others prin
   assert.match(html, /No balance: Dora/);
   assert.doesNotMatch(html, /Zoe|NaN/);
 });
+
+test('usage awaiting assignment names the filament and the print instead of their ids', () => {
+  const { renderPendingUsage, search } = componentModule.exports;
+  const usage = {
+    job: 'f09181ed-f3db', spool: 4, grams: 62.4, matches: ['r'],
+    print: {
+      item: 'Spiral vase', file: 'vase.gcode', printer: 'Kobra X', startedAt: 1797768000302, endedAt: 1797780907649,
+      seconds: 12848, outcome: 'completed', library: { id: 'lib', version: 2 }, request: null,
+    },
+  };
+  const props = {
+    spool: { id: 4, filament: { id: 1, name: 'Ocean', material: 'PLA' } },
+    requests: ['r', 'other'].map((id) => ({ id, title: 'Asked ' + id, version: 1, ownerName: 'Bia', fileName: 'vase.stl', created: 1 })),
+    users: [{ id: 'a', username: 'alice' }],
+  };
+  const open = renderPendingUsage({ usage, ...props });
+  assert.match(open, /src="\/api\/library\/lib\/versions\/2\/thumb"/);
+  assert.match(open, /62\.4 g.*PLA · Ocean.*Spool #4.*Who was it for\?.*Spiral vase.*Start: 12\/\d+\/26.*End: 12\/\d+\/26.*Kobra X/);
+  assert.match(open, /Search partners or requests.*disabled=""[^>]*>Confirm usage/);
+  assert.doesNotMatch(open, /f09181ed|Completed/);
+  const known = renderPendingUsage({ usage: { ...usage, consumer: 'c', consumerName: 'Carla' }, ...props });
+  assert.match(known, /62\.4 g.*Spool #4.*Carla.*Spiral vase/);
+  assert.doesNotMatch(known, /Search partners|disabled=""/);
+  const gone = renderPendingUsage({ usage: { ...usage, print: null }, ...props, spool: undefined });
+  assert.match(gone, /Spool #4.*Print removed from the log/);
+  const failed = renderPendingUsage({ usage: { ...usage, print: { ...usage.print, outcome: 'failed' } }, ...props });
+  assert.match(failed, /Spiral vase.*Failed/);
+  const loose = renderPendingUsage({ usage: { ...usage, matches: [] }, ...props });
+  assert.match(loose, /Search partners"/);
+  assert.match(loose, /Printed without a linked request/);
+  assert.deepEqual(search(['Vaso Espiral bia', 'Suporte bia'], 'BIA espirál', (t) => t), ['Vaso Espiral bia']);
+});

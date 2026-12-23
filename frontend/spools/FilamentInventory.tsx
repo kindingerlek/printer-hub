@@ -5,6 +5,16 @@ import i18n from '../i18n';
 import { filamentName, type InventorySpool } from './SpoolDialog';
 
 type Filament = InventorySpool['filament'];
+export function FilamentColor({ filament }: { filament: Filament }) {
+  const color = filament.color_hex?.replace(/^#/, '');
+  return (
+    <span
+      aria-hidden="true"
+      className="inventory-color"
+      style={color && /^[a-f0-9]{6}([a-f0-9]{2})?$/i.test(color) ? { background: '#' + color } : undefined}
+    />
+  );
+}
 export function FilamentInventory({
   inventory,
   add,
@@ -28,17 +38,12 @@ export function FilamentInventory({
     <>
       {Array.from(groups, ([id, spools]) => {
         const filament = spools[0].filament;
-        const color = filament.color_hex?.replace(/^#/, '');
         const total = spools.every((s) => s.remaining_weight != null)
           ? spools.reduce((sum, s) => sum + s.remaining_weight!, 0)
           : null;
         const title = (
           <>
-            <span
-              aria-hidden="true"
-              className="inventory-color"
-              style={color && /^[a-f0-9]{6}([a-f0-9]{2})?$/i.test(color) ? { background: '#' + color } : undefined}
-            />
+            <FilamentColor filament={filament} />
             <strong>{filamentName(filament)}</strong>
             <span className="inventory-summary">
               {i18n.t('Spool count', { count: spools.length })} ·{' '}

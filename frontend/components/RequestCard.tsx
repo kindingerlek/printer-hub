@@ -95,7 +95,8 @@ async function normalizeGcodeThumbnail(source: string): Promise<Blob | null> {
   }
 }
 
-export function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: string, error?: boolean) => void }) {
+type RequestFile = Pick<RequestItem, 'id' | 'version' | 'fileName'>;
+function useThumbnail(item: RequestFile) {
   const [src, setSrc] = useState('');
   const supported = /\.(stl|obj|3mf)$/i.test(item.fileName);
   const gcode = /\.(gcode|gx)$/i.test(item.fileName);
@@ -143,6 +144,43 @@ export function Thumbnail({ item, notify }: { item: RequestItem; notify: (messag
       if (url) URL.revokeObjectURL(url);
     };
   }, [item.id, item.version, item.fileName]);
+  return { src, failed: () => setSrc(''), supported, gcode, threeMf, thumbUrl };
+}
+
+const EmptyThumb = () => (
+  <svg className="request-thumb-empty" viewBox="0 0 24 24" role="img" aria-label={i18n.t('No preview')}>
+    <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
+  </svg>
+);
+
+export function Picture({ src, failed }: { src?: string; failed?: () => void }) {
+  const [broken, setBroken] = useState<string>();
+  return (
+    <span className="request-thumb">
+      {src && src !== broken ? (
+        <img
+          src={src}
+          alt=""
+          onError={() => {
+            setBroken(src);
+            failed?.();
+          }}
+        />
+      ) : (
+        <EmptyThumb />
+      )}
+    </span>
+  );
+}
+
+// What a request looks like, without opening it.
+export function RequestPicture({ item }: { item: RequestFile }) {
+  const { src, failed } = useThumbnail(item);
+  return <Picture src={src} failed={failed} />;
+}
+
+export function Thumbnail({ item, notify }: { item: RequestItem; notify: (message: string, error?: boolean) => void }) {
+  const { src, failed, supported, gcode, threeMf, thumbUrl } = useThumbnail(item);
   return (
     <button
       type="button"
@@ -168,13 +206,7 @@ export function Thumbnail({ item, notify }: { item: RequestItem; notify: (messag
         );
       }}
     >
-      {src ? (
-        <img src={src} alt="" onError={() => setSrc('')} />
-      ) : (
-        <svg className="request-thumb-empty" viewBox="0 0 24 24" role="img" aria-label={i18n.t('No preview')}>
-          <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />
-        </svg>
-      )}
+      {src ? <img src={src} alt="" onError={failed} /> : <EmptyThumb />}
     </button>
   );
 }

@@ -1041,6 +1041,34 @@ function sameOrigin(req) {
   }
 }
 
+// What was printed, for whoever says who a usage was for.
+function printSummary({ job: id, request }) {
+  const job = jobs.jobs.find((j) => j.id === id);
+  if (!job) return null;
+  const file = job.libraryFile || library.findByName(job.file);
+  const asked = request && printRequests.get(request);
+  return {
+    item: job.item,
+    file: job.file,
+    printer: job.printerName,
+    startedAt: job.startedAt,
+    endedAt: job.endedAt,
+    seconds: job.printSeconds,
+    outcome: job.outcome,
+    library: file && { id: file.id, version: file.version || 1 },
+    request: asked && { id: asked.id, title: asked.title, version: asked.version, fileName: asked.fileName },
+  };
+}
+
+// The requests that asked for what a print made.
+function requestsLike(id) {
+  const job = jobs.jobs.find((j) => j.id === id);
+  if (!job) return [];
+  const printed = library.items.find((i) => i.id === job.libraryFile?.id) || library.findByName(job.file);
+  const model = printed?.modelId && library.items.find((i) => i.id === printed.modelId);
+  return attempts.matching(id, [{ name: job.file }, printed, model].filter(Boolean));
+}
+
 // /api/auth/* and /api/users/*. Returns true when it handled the request.
 async function authRoutes(req, res, url, parts, ctx) {
   const ip = clientIp(req);
@@ -2174,6 +2202,9 @@ async function handle(req, res) {
       // Pending usage and request titles are only for the person assigning them.
       if (can(user, 'costs:assets')) {
         result.requests = result.requests.filter((r) => isPartner(r.owner_id));
+        for (const p of result.pending) p.print = printSummary(p);
+        for (const p of result.pending) if (!p.consumer) p.matches = requestsLike(p.job);
+        result.requests = result.requests.filter((r) => result.pending.some((p) => p.matches?.includes(r.id)));
         result.expenses = expenses.db
           .prepare(
             `SELECT CAST(c.asset AS INTEGER) spool, s.user_id member, SUM(s.cents) cents
