@@ -8,6 +8,7 @@ export interface User {
   id: string;
   role: Role;
   username: string;
+  name?: string;
   avatarUrl?: string | null;
   locale: 'en' | 'pt-BR';
 }

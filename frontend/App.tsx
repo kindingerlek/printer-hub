@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { followPushes } from './highlight';
 import i18n from './i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { RequestsPage } from './RequestsPage';
 import { MyRequestsPage } from './requests/MyRequestsPage';
 import { RequestDetailPage } from './requests/RequestDetailPage';
@@ -31,6 +31,7 @@ import { MenuBar } from './components/MenuBar';
 import { SettingsTabs, type SettingsView } from './components/SettingsTabs';
 import { MaintenancePage } from './maintenance/MaintenancePage';
 import { NotificationBell } from './notifications/NotificationBell';
+import { api } from './api';
 
 type Hub = { version: string; released?: string };
 type ChromeState = {
@@ -109,6 +110,66 @@ export function StatusLine({ state, summary }: { state: ChromeState; summary: st
     </footer>
   );
 }
+function AccountMenu({ user, role, view }: { user: User; role: string; view: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  return (
+    <div className="account-menu" ref={root}>
+      <button
+        ref={trigger}
+        type="button"
+        className="me"
+        aria-label={t('Your account')}
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen(!open)}
+      >
+        <Avatar id={user.id} name={user.username} src={user.avatarUrl} />
+        <span className="me-name">{user.username}</span>
+        <span className="me-role">{role}</span>
+      </button>
+      {open && (
+        <div id={menuId} className="account-menu-panel">
+          <a href="#account" aria-current={view === 'account' ? 'page' : undefined} onClick={() => setOpen(false)}>
+            {t('Your account')}
+          </a>
+          <button
+            type="button"
+            onClick={async () => {
+              setOpen(false);
+              await api('/api/auth/logout', 'POST', {}).catch(() => {});
+              location.replace('/login');
+            }}
+          >
+            {t('Sign out')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Header({ view, state, summary }: { view: string; state: ChromeState; summary: string }) {
   const { t } = useTranslation();
   const { date, slicer, role } = useHubDetails(state);
@@ -237,11 +298,7 @@ export function Header({ view, state, summary }: { view: string; state: ChromeSt
       <p className="summary">{summary}</p>
       <span className={`conn${state.live ? ' live' : ''}`} title={i18n.t('Live connection to server')} />
       {state.user && <NotificationBell />}
-      <a href="#account" className="me" title={t('Your account')} aria-current={view === 'account' ? 'page' : 'false'}>
-        {state.user && <Avatar id={state.user.id} name={state.user.username} src={state.user.avatarUrl} />}
-        <span className="me-name">{state.user?.username}</span>
-        <span className="me-role">{role}</span>
-      </a>
+      {state.user && <AccountMenu user={state.user} role={role} view={view} />}
     </header>
   );
 }

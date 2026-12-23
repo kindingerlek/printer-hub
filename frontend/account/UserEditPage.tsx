@@ -80,7 +80,8 @@ function GeneralSection({
   dirty: (value: boolean) => void;
   saved: () => void;
 }) {
-  const [username, setUsername] = useState(user.username),
+  const [name, setName] = useState(user.name || user.username),
+    [username, setUsername] = useState(user.username),
     [locale, setLocale] = useState(user.locale),
     [partner, setPartner] = useState(!!user.partner),
     [quota, setQuota] = useState(String(user.quotaMb ?? '')),
@@ -90,6 +91,7 @@ function GeneralSection({
   const limit = quota.trim() ? Number(quota) : null;
   // Only what changed is sent, so saving doesn't undo someone else's edit.
   const changes = {
+    ...(name.trim() !== (user.name || user.username) && { name }),
     ...(username.trim().toLowerCase() !== user.username && { username }),
     ...(locale !== user.locale && { locale }),
     ...(partner !== !!user.partner && { partner }),
@@ -129,6 +131,9 @@ function GeneralSection({
         }}
       >
         <div className="form-row">
+          <label>
+            {i18n.t('Name')} <input value={name} onChange={(event) => setName(event.target.value)} required />
+          </label>
           <label>
             {i18n.t('Username')}{' '}
             <input

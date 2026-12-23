@@ -1100,6 +1100,12 @@ async function authRoutes(req, res, url, parts, ctx) {
     tell(() => notifier.accountChanged(ctx.user, ctx.user, ctx.user.id, { password: true }));
     return (json(res, 200, { ok: true }), true);
   }
+  if (url.pathname === '/api/auth/profile' && req.method === 'PATCH') {
+    const body = await readBody(req);
+    const updated = await auth.updateUser(ctx.user.id, { name: body.name, username: body.username }, ctx);
+    library.emit('change');
+    return (json(res, 200, { user: updated }), true);
+  }
   if (url.pathname === '/api/auth/avatar' && req.method === 'PATCH') {
     const body = await readBody(req);
     return (json(res, 200, { user: auth.setAvatar(ctx.user.id, body.photo) }), true);
@@ -1168,7 +1174,7 @@ async function authRoutes(req, res, url, parts, ctx) {
     if (target && ['PATCH', 'DELETE'].includes(req.method)) {
       const patch = req.method === 'PATCH' ? await readBody(req) : null;
       if (patch && !grants && (patch.role !== undefined || patch.permissions !== undefined)) return deny();
-      const account = ['username', 'locale', 'password', 'partner', 'quotaMb'];
+      const account = ['username', 'name', 'locale', 'password', 'partner', 'quotaMb'];
       if (!manages && (!patch || account.some((key) => patch[key] !== undefined))) return deny();
       // Otherwise resetting an admin's password would be a way to become one.
       if (!grants && !covers(ctx.user, target)) return deny('This account has more access than yours');
@@ -1941,7 +1947,7 @@ async function handle(req, res) {
   if (parts[1] === 'permissions' && parts.length === 2 && req.method === 'GET') {
     return json(res, 200, {
       printers: [...printers.values()].map(({ state }) => ({ id: state.id, name: state.name })),
-      audit: permissionAudit.list(url.searchParams.get('user')),
+      audit: permissionAudit.list(url.searchParams.get('user')).map((row) => ({ ...row, actorName: userName(row.actor) || row.actorName, targetName: userName(row.target) || row.targetName })),
     });
   }
   // Names for the finance forms, without the rest of the account details.

@@ -208,8 +208,8 @@ test('over the API: maintenance and requests reach the right people and settle',
     };
     const inbox = async (who, filter = 'inbox') => (await hub.call(`/api/notifications?filter=${filter}`, { cookie: who })).data;
     const sees = { 'printers:view': 'all', 'maintenance:view': 'all' };
-    const owner = await account('owner1', sees);
-    const author = await account('author1', { 'requests:view': 'own', 'print:submit': 'all' });
+    const owner = await account('ownerone', sees);
+    const author = await account('authorone', { 'requests:view': 'own', 'print:submit': 'all' });
     await hub.call(`/api/users/${owner.id}`, { cookie, method: 'PATCH', body: { partner: true } });
     await hub.call('/api/printer-assets', { cookie, body: { action: 'ownership', printer: 'one', revision: 0, owners: [{ id: owner.id, weight: '1' }] } });
 

@@ -112,6 +112,50 @@ export function AccountPage() {
           <p className="dlg-hint">
             {t(user.customized ? 'Your permissions were adjusted for you.' : hints[user.role])}
           </p>
+          <form
+            className="form"
+            key={user.id}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              setBusy(true);
+              try {
+                const result = await api<{ user: User }>('/api/auth/profile', 'PATCH', {
+                  name: data.get('name'),
+                  username: data.get('username'),
+                });
+                setUser(result.user);
+                window.HubChrome.update({ user: result.user });
+                setError('');
+                setNotice(t('Profile updated'));
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <label>
+              {t('Name')} <input name="name" defaultValue={user.name || user.username} maxLength={100} required />
+            </label>
+            <label>
+              {t('Username')}{' '}
+              <input
+                name="username"
+                defaultValue={user.username}
+                autoCapitalize="none"
+                autoComplete="off"
+                minLength={3}
+                maxLength={32}
+                required
+              />
+            </label>
+            <div>
+              <Button type="submit" disabled={busy}>
+                {t('Save')}
+              </Button>
+            </div>
+          </form>
           <h4>{t('Profile photo')}</h4>
           <FileDrop
             hint={t('Choose a JPEG, PNG or WebP up to 8 MB.')}
