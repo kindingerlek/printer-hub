@@ -4,14 +4,15 @@
 #
 #   scripts/demo-seed/reset.sh --yes
 #
-# Every account gets the password in DEMO_PASSWORD, or a random one shown at the end.
+# Every account gets the password in DEMO_PASSWORD, or a random 6-digit PIN
+# shown at the end.
 set -eu
 [ "${1:-}" = "--yes" ] || { echo "This deletes all demo data, including the demo Spoolman. Run it again with --yes."; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
 demo() { docker compose -f compose.demo.yaml "$@"; }
 seeder="printer-hub-demo-seed"
-password=${DEMO_PASSWORD:-$(openssl rand -hex 6)}
+password=${DEMO_PASSWORD:-$(od -An -N4 -tu4 /dev/urandom | awk 'NR == 1 { printf "%06d", $1 % 1000000 }')}
 trap 'docker rm -f "$seeder" >/dev/null 2>&1 || true' EXIT
 
 demo build printer-hub-demo
