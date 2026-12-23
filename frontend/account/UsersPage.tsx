@@ -12,6 +12,30 @@ import type { AccountUser } from './UserEditPage';
 import { day, when } from './SessionsTable';
 import type { User } from '../types';
 
+function suggestUsername(name: string, taken: string[]) {
+  const parts = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/\s+/)
+    .map((part) => part.replace(/[^a-z]/g, ''))
+    .filter(Boolean);
+  if (!parts.length) return '';
+  const first = parts[0],
+    last = parts.length > 1 ? parts[parts.length - 1] : '';
+  const middle = parts.slice(1, -1).join('');
+  const base = (prefix: string) => (first + (last ? '.' + prefix + last : '')).slice(0, 32);
+  for (let i = 0; i <= middle.length; i++) {
+    const candidate = base(middle.slice(0, i));
+    if (!taken.includes(candidate)) return candidate;
+  }
+  for (let i = 0; i < 256; i++) {
+    const candidate = base(middle).slice(0, 29) + '-' + i.toString(16).padStart(2, '0');
+    if (!taken.includes(candidate)) return candidate;
+  }
+  return '';
+}
+
 // "#settings/users/<id>/<section>" edits one account.
 const target = () => {
   const [, view, id = '', section = ''] = (typeof location === 'undefined' ? '' : location.hash.slice(1)).split('/');
@@ -26,6 +50,9 @@ const target = () => {
 export function UsersPage() {
   const [{ id, section }, setTarget] = useState(target);
   const [newRole, setNewRole] = useState('operator');
+  const [newName, setNewName] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [usernameEdited, setUsernameEdited] = useState(false);
   const [me, setMe] = useState<User | null>(null),
     [users, setUsers] = useState<AccountUser[]>([]),
     [error, setError] = useState(''),
@@ -128,6 +155,9 @@ export function UsersPage() {
                 await api('/api/users', 'POST', { ...Object.fromEntries(data), partner: data.has('partner') });
                 form.reset();
                 setNewRole('operator');
+                setNewName('');
+                setNewUsername('');
+                setUsernameEdited(false);
                 setNotice(i18n.t('Added {{name}}', { name: String(data.get('username')) }));
                 setError('');
                 reload();
@@ -140,8 +170,38 @@ export function UsersPage() {
           >
             <div className="form-row three">
               <label>
+                {i18n.t('Name')}{' '}
+                <input
+                  name="name"
+                  required
+                  value={newName}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setNewName(value);
+                    if (!usernameEdited)
+                      setNewUsername(
+                        suggestUsername(
+                          value,
+                          users.map((u) => u.username)
+                        )
+                      );
+                  }}
+                />
+              </label>
+              <label>
                 {i18n.t('Username')}{' '}
-                <input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+                <input
+                  name="username"
+                  value={newUsername}
+                  onChange={(event) => {
+                    setUsernameEdited(true);
+                    setNewUsername(event.target.value.toLowerCase());
+                  }}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                />
               </label>
               <label>
                 {i18n.t('Password')}{' '}

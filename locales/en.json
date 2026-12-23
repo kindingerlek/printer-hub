@@ -1781,5 +1781,7 @@
   "Filter by status": "Filter by status",
   "All requests": "All requests",
   "No requests with this status.": "No requests with this status.",
-  "Request pages": "Request pages"
+  "Request pages": "Request pages",
+  "Username must be 3–32 characters: lowercase letters, . _ -, optionally followed by a two-character hexadecimal suffix": "Username must be 3–32 characters: lowercase letters, . _ -, optionally followed by a two-character hexadecimal suffix",
+  "Profile updated": "Profile updated"
 }

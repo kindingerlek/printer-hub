@@ -2050,5 +2050,7 @@
   "Filter by status": "Filtrar por situação",
   "All requests": "Todas",
   "No requests with this status.": "Nenhuma solicitação nesta situação.",
-  "Request pages": "Páginas de solicitações"
+  "Request pages": "Páginas de solicitações",
+  "Username must be 3–32 characters: lowercase letters, . _ -, optionally followed by a two-character hexadecimal suffix": "O nome de usuário deve ter de 3 a 32 caracteres: letras minúsculas, . _ -, com sufixo hexadecimal opcional de dois caracteres",
+  "Profile updated": "Perfil atualizado"
 }

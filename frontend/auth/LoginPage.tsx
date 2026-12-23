@@ -59,7 +59,7 @@ export function LoginPage() {
               return;
             }
             const body = setup
-              ? { code: data.get('code'), username: data.get('username'), password }
+              ? { code: data.get('code'), name: data.get('name'), username: data.get('username'), password }
               : { username: data.get('username'), password, remember: data.get('remember') === 'on' };
             setBusy(true);
             try {
@@ -108,6 +108,28 @@ export function LoginPage() {
               </label>
             </>
           )}
+          {setup && (
+            <label>
+              {t('Name')}{' '}
+              <input
+                name="name"
+                required
+                onChange={(event) => {
+                  const username = form.current?.querySelector<HTMLInputElement>('[name=username]');
+                  if (username && !username.dataset.edited) {
+                    const parts = event.target.value
+                      .normalize('NFD')
+                      .replace(/[\u0300-\u036f]/g, '')
+                      .toLowerCase()
+                      .split(/\s+/)
+                      .map((part) => part.replace(/[^a-z]/g, ''))
+                      .filter(Boolean);
+                    username.value = parts.length > 1 ? parts[0] + '.' + parts[parts.length - 1] : parts[0] || '';
+                  }
+                }}
+              />
+            </label>
+          )}
           <label>
             {t('Username')}{' '}
             <input
@@ -115,7 +137,9 @@ export function LoginPage() {
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              defaultValue={setup ? 'admin' : undefined}
+              onChange={(event) => {
+                if (setup) event.currentTarget.dataset.edited = 'true';
+              }}
               required
             />
           </label>

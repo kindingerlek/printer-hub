@@ -246,8 +246,8 @@ test('over the API: printers, costs, attachments and changes follow permissions'
       return { id: data.id, cookie: (await hub.call('/api/auth/login', { body: { username, password } })).cookie };
     };
     const view = { 'printers:view': 'all', 'maintenance:view': 'all' };
-    const viewer = await member('viewer1', view, ['one']);
-    const other = await member('other1', { 'printers:view': 'all' });
+    const viewer = await member('viewerone', view, ['one']);
+    const other = await member('otherone', { 'printers:view': 'all' });
     const one = (await hub.call('/api/maintenance/plans', { cookie, body: { printer: 'one', title: 'Belts', date: day(-1), rrule: 'FREQ=MONTHLY' } })).data;
     const two = (await hub.call('/api/maintenance/plans', { cookie, body: { printer: 'two', title: 'Secret', date: day(-1) } })).data;
     assert.equal(one.status, 'overdue');
@@ -284,8 +284,8 @@ test('over the API: printers, costs, attachments and changes follow permissions'
     assert.equal((await hub.call(file, { cookie })).status, 404);
 
     // Records: the author for a while, or whoever holds the permission.
-    const manager = await member('manager1', { ...view, 'maintenance:manage': 'all' });
-    const editor = await member('editor1', { ...view, 'maintenance:edit': 'all' });
+    const manager = await member('managerone', { ...view, 'maintenance:manage': 'all' });
+    const editor = await member('editorone', { ...view, 'maintenance:edit': 'all' });
     const patch = (id, who, body) => hub.call(`/api/maintenance/records/${id}`, { cookie: who, method: 'PATCH', body });
     assert.equal((await patch(record.id, viewer.cookie, { notes: 'x' })).status, 403);
     const refused = await patch(record.id, manager.cookie, { notes: 'x' });
