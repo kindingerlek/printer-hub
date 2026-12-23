@@ -34,10 +34,10 @@ export function CurrencySettings() {
             }
           }}
         >
-          <option value="BRL">BRL · Real brasileiro</option>
-          <option value="USD">USD · US dollar</option>
-          <option value="EUR">EUR · Euro</option>
-          <option value="GBP">GBP · Pound sterling</option>
+          <option value="BRL">BRL · {i18n.t('Brazilian real')}</option>
+          <option value="USD">USD · {i18n.t('US dollar')}</option>
+          <option value="EUR">EUR · {i18n.t('Euro')}</option>
+          <option value="GBP">GBP · {i18n.t('Pound sterling')}</option>
         </select>
       </label>
       {error && (

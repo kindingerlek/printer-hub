@@ -90,10 +90,10 @@ function fakeSpoolman(spool) {
   return fake;
 }
 
-test('buyers move from the comment to a custom field and keep other fields and notes', async () => {
+test('changing the buyer keeps other fields and the comment', async () => {
   const buyers = [{ id: '1', username: 'Alice' }, { id: '2', username: 'Bruno' }];
-  const fake = fakeSpoolman({ id: 8, extra: { mine: '"x"' }, comment: '[Printer Hub] Comprador: Alice (1)\nOld note' });
-  assert.deepEqual(describePurchase(fake.spool).buyers, buyers.slice(0, 1));
+  const fake = fakeSpoolman({ id: 8, extra: { mine: '"x"' }, comment: 'Old note' });
+  assert.deepEqual(describePurchase(fake.spool).buyers, []);
   await fake.client.updateSpoolBuyers(8, buyers);
   assert.deepEqual(fake.spool, { id: 8, comment: 'Old note', extra: { mine: '"x"', printer_hub_buyer: '"Alice (1), Bruno (2)"' } });
   assert.deepEqual(describePurchase(fake.spool).buyers, buyers);
@@ -103,8 +103,8 @@ test('buyers move from the comment to a custom field and keep other fields and n
   assert.equal(fake.fields[0].field_type, 'text');
 });
 
-test('editing the note of an older spool keeps its buyer', async () => {
-  const fake = fakeSpoolman({ id: 8, comment: '[Printer Hub] Comprador: Alice (1)\nOld note' });
+test('editing the note of a spool keeps its buyer', async () => {
+  const fake = fakeSpoolman({ id: 8, comment: 'Old note', extra: { printer_hub_buyer: '"Alice (1)"' } });
   const original = { filamentId: 2, initialWeight: 1000, remainingWeight: 750, comment: 'Old note' };
   await fake.client.updateSpool(8, { ...original, original, comment: 'New note' });
   assert.equal(fake.spool.comment, 'New note');

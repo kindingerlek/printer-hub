@@ -10,6 +10,7 @@ import { ActivityTable, Pagination, EntryDetails } from './finance/StatementEntr
 import type { Entry } from './finance/types';
 import { SettingsTabs } from './components/SettingsTabs';
 import { OwnershipTable } from './finance/PrinterAssets';
+export { BUILT_IN_CATEGORIES, categoryName, expenseText } from './finance/labels';
 import { StatementPage } from './finance/StatementPage';
 import { SpoolDialog, type InventorySpool } from './spools/SpoolDialog';
 import { FilamentDetails } from './spools/FilamentDetails';

@@ -25,6 +25,7 @@ export interface Entry {
         actor: string;
         id: string;
         description: string;
+        printed?: string | null;
         created: number;
         cents: number;
       }

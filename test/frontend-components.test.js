@@ -945,6 +945,28 @@ test('permission editor groups every claim and reports changes in words', () => 
   assert.deepEqual(lines, ['+ View requests (All)', '+ View the queue (Own only)', 'Printers: Printer X']);
 });
 
+test('built-in categories and closed prints are saved in English and shown in each language', () => {
+  const { BUILT_IN_CATEGORIES, categoryName, expenseText, testI18n } = componentModule.exports;
+  const en = require('../locales/en.json'), pt = require('../locales/pt-BR.json');
+  const { migration } = require('../lib/shared-expenses');
+  const saved = [...migration.matchAll(/^ \('\w+','([^']+)','\[\]',NULL\)/gm)].map((m) => m[1]);
+  assert.equal(saved.length, 10);
+  assert.deepEqual(saved, BUILT_IN_CATEGORIES);
+  for (const name of saved) assert.ok(en[name] === name && pt[name], name);
+  const closed = { category: null, label: null, description: 'Print: box.gcode', printed: 'box.gcode' };
+  assert.equal(expenseText(closed), 'Print: box.gcode');
+  const before = testI18n.language;
+  testI18n.changeLanguage('pt-BR');
+  try {
+    assert.equal(categoryName('Tools'), 'Ferramentas');
+    assert.equal(categoryName('Delete'), 'Delete'); // someone's own category
+    assert.equal(expenseText(closed), 'Impressão: box.gcode');
+    assert.equal(expenseText({ category: 'Electricity', label: 'Kobra X', description: 'Print: typed by hand' }), 'Energia elétrica · Kobra X · Print: typed by hand');
+  } finally {
+    testI18n.changeLanguage(before);
+  }
+});
+
 test('every permission text is translated', () => {
   const { GROUPS } = require('../lib/permissions');
   const pt = require('../locales/pt-BR.json');

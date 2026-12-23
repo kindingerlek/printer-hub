@@ -293,7 +293,7 @@ export function StatementPage() {
                   >
                     <label>
                       {entry.description} · {money(entry.cents)} ·{' '}
-                      {entry.kind === 'expense' ? i18n.t('Paid by') : 'Paid to'}
+                      {entry.kind === 'expense' ? i18n.t('Paid by') : i18n.t('Paid to')}
                       <PersonSelect name="memberId" required defaultValue="">
                         <option value="">{i18n.t('Select a member')}</option>
                         {partners
